@@ -42,10 +42,14 @@ function isNotification(message: JsonRpcRequest): boolean {
 }
 
 export function listToolDescriptors() {
-  return [...MCP_TOOLS, ...WRITE_TOOLS].map((tool) => ({
+  return [
+    ...MCP_TOOLS.map((tool) => ({ ...tool, annotations: { readOnlyHint: true } })),
+    ...WRITE_TOOLS.map((tool) => ({ ...tool, annotations: { readOnlyHint: false } })),
+  ].map((tool) => ({
     name: tool.name,
     description: tool.description,
     inputSchema: tool.inputSchema,
+    annotations: tool.annotations,
   }));
 }
 

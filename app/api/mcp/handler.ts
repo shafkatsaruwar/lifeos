@@ -12,6 +12,7 @@ import {
 } from "@/lib/mcp/httpTransport";
 import { MCP_PROTOCOL_VERSION, MCP_SERVER_NAME, MCP_SERVER_VERSION, handleMcpPayload, listToolDescriptors } from "@/lib/mcp/protocol";
 import { readStoreConfig } from "@/lib/mcp/store";
+import { accessTokenValid, originOf } from "@/lib/mcp/oauth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,9 +30,10 @@ function withCors(request: NextRequest, init: { status?: number; headers?: Recor
 }
 
 function unauthorized(request: NextRequest) {
+  const metadata = `${originOf(request.url)}/.well-known/oauth-protected-resource`;
   return withCors(request, {
     status: 401,
-    headers: { "www-authenticate": "Bearer", "content-type": "application/json" },
+    headers: { "www-authenticate": `Bearer resource_metadata="${metadata}"`, "content-type": "application/json" },
     body: JSON.stringify({ error: "Unauthorized. Send Authorization: Bearer $LIFEOS_MCP_TOKEN." }),
   });
 }
@@ -50,7 +52,7 @@ function authorize(request: NextRequest): NextResponse | null {
   const provided =
     extractBearerToken(header(request, "authorization")) ||
     (header(request, "x-lifeos-token") || "").trim();
-  if (!tokensMatch(provided, expected)) return unauthorized(request);
+  if (!tokensMatch(provided, expected) && !accessTokenValid(provided)) return unauthorized(request);
   return null;
 }
 
