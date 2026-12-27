@@ -109,7 +109,7 @@ Active nav gets an **inset 3px accent bar** in the environment color.
 
 Users can override via Settings → workspace colors.
 
-The mobile tab bar uses the app accent for every selected tab, not the environment color. On iPhone, Now, Tasks, To-do, Calendar, Kept and Library share one pill with a page menu; Home and the enabled environments keep their own tabs. Each of those pages has its own amber shade (`PAGE_COLORS` in `theme.ts`) in the menu and the pill.
+The mobile tab bar uses the app accent for every selected tab, not the environment color. On iPhone, Now, Tasks, To-do, Calendar, Kept and Library share one tab with a page menu. That tab, Home and the enabled environments stay in place, and the pill can be dragged over them (`PhoneTabBar.tsx`). Each of those pages has its own amber shade (`PAGE_COLORS` in `theme.ts`) in the menu and the pill.
 
 ### 3.5 Priority colors
 
