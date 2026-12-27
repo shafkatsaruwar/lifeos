@@ -60,7 +60,7 @@ button,input,textarea,select { font:inherit; color:inherit; } button { cursor:po
 .app-shell { min-height:100vh; display:flex; }
 .sidebar { position:fixed; inset:0 auto 0 0; z-index:30; width:236px; padding:22px 14px 15px; border-right:1px solid var(--line); background:color-mix(in srgb,var(--canvas) 96%, transparent); backdrop-filter:blur(16px); display:flex; flex-direction:column; }
 .brand { display:flex; align-items:center; gap:10px; padding:0 8px; font-weight:700; letter-spacing:-.025em; }
-/* Pre-lock mark: dark tile + white bars (short / tall / mid). */
+/* Midnight Lagoon mark: same art as the favicon. */
 .brand-mark { width:26px; height:26px; background:url("/favicon.svg") center/contain no-repeat; }
 .search-trigger { height:36px; margin:25px 2px 22px; padding:0 9px; border:1px solid var(--line); border-radius:9px; display:flex; align-items:center; gap:8px; color:var(--muted); background:var(--panel); font-size:12px; box-shadow:0 1px 2px rgba(0,0,0,.02); }
 .search-trigger span { flex:1; text-align:left; }.search-trigger kbd,.capture-button kbd,.break-button kbd { font-size:10px; background:var(--canvas); border:1px solid var(--line); padding:2px 5px; border-radius:5px; }
