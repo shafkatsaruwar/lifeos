@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { checkDoubleBooking, toDateKey } from '@/lib/helpers';
+import { postAi } from '@/lib/postAi';
 
 export interface ParsedTask {
   title: string;
@@ -31,18 +32,12 @@ export function useNLTaskCreation() {
     setError(null);
 
     try {
-      const response = await fetch('/api/ai', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          action: 'parse-task',
-          input,
-          spaces: existingProjects.map(project => typeof project === 'string' ? project : project.name).filter(Boolean),
-          today: toDateKey(new Date()),
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        }),
+      const response = await postAi({
+        action: 'parse-task',
+        input,
+        spaces: existingProjects.map(project => typeof project === 'string' ? project : project.name).filter(Boolean),
+        today: toDateKey(new Date()),
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
 
       if (!response.ok) {

@@ -1,3 +1,5 @@
+jest.mock("../lifeos-mobile/src/lib/firebase", () => ({ auth: null }));
+
 import { recolorIcalSubscriptionEvents } from "../lifeos-mobile/src/lib/api";
 import type { CalendarEvent } from "../lifeos-mobile/src/types";
 

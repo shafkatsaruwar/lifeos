@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireKeptAuth } from "@/lib/kept/server";
 
 type Priority = "High" | "Medium" | "Low";
 type Energy = "Low" | "Medium" | "High";
@@ -206,7 +207,14 @@ async function verifyFocusEnforcerProof(body: {
   }
 }
 
+/** Signed-in users only: every action here spends Anthropic credit. */
 export async function POST(request: NextRequest) {
+  try {
+    await requireKeptAuth(request);
+  } catch {
+    return NextResponse.json({ error: "Sign in again, then retry." }, { status: 401 });
+  }
+
   try {
     const body = await request.json();
     const action = body?.action;
