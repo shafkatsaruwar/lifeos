@@ -1,4 +1,5 @@
-import { validateTasks, validateProjects, validateCalendarEvents, TaskSchema } from '@/lib/validation';
+import { normalizeExtractedEvents } from '@/lib/eventExtraction';
+import { parseCalendarFromCloud, validateTasks, validateProjects, TaskSchema } from '@/lib/validation';
 
 describe('Data Validation', () => {
   describe('TaskSchema', () => {
@@ -155,47 +156,48 @@ describe('Data Validation', () => {
     });
   });
 
-  describe('validateCalendarEvents', () => {
-    it('validates correct event', () => {
-      const events = [
-        {
-          id: '1',
-          title: 'Test Event',
-          start: '2026-07-10T09:00:00',
-          source: 'LifeOS',
-          color: '#625af6',
-        },
-      ];
-      const result = validateCalendarEvents(events);
-      expect(result.success).toBe(true);
+  describe('parseCalendarFromCloud', () => {
+    const event = { id: '1', title: 'Class', start: '2027-01-11T18:00', source: 'LifeOS', color: '#625af6' };
+
+    it('keeps the fields only the phone uses', () => {
+      const weekly = {
+        ...event,
+        calendarId: 'cal-school',
+        repeat: 'weekly',
+        repeatUntil: '2027-05-03',
+        repeatExceptions: ['2027-01-18'],
+      };
+      expect(parseCalendarFromCloud([weekly])).toEqual({ events: [weekly], dropped: 0, invalidShape: false });
     });
 
-    it('rejects invalid source', () => {
-      const events = [
-        {
-          id: '1',
-          title: 'Test Event',
-          start: '2026-07-10T09:00:00',
-          source: 'Unknown',
-          color: '#625af6',
-        },
-      ];
-      const result = validateCalendarEvents(events);
-      expect(result.success).toBe(false);
+    it('never loses the calendar over one odd event', () => {
+      const { color: _color, ...noColor } = event;
+      const parsed = parseCalendarFromCloud([
+        event,
+        { ...noColor, id: '2' },
+        { ...event, id: '3', source: 'Unknown', end: 5 },
+        { id: '4', start: '2027-01-12T09:00' },
+        { title: 'No id or start' },
+        null,
+      ]);
+      expect(parsed.events.map((item) => item.id)).toEqual(['1', '2', '3', '4']);
+      expect(parsed.events[1].color).toBe('#0C758A');
+      expect(parsed.events[2]).toMatchObject({ source: 'LifeOS' });
+      expect(parsed.events[2].end).toBeUndefined();
+      expect(parsed.dropped).toBe(2);
     });
 
-    it('accepts Synapse source', () => {
-      const events = [
-        {
-          id: 'synapse-med-1-2026-07-10-0',
-          title: 'Hydrocortisone',
-          start: '2026-07-10T08:00',
-          source: 'Synapse',
-          color: '#4b8bdc',
-        },
-      ];
-      const result = validateCalendarEvents(events);
-      expect(result.success).toBe(true);
+    it('accepts Synapse events and Firebase object maps', () => {
+      expect(parseCalendarFromCloud({ 0: event, 2: { ...event, id: '2', source: 'Synapse' } }).events).toHaveLength(2);
     });
+
+    it('reports nonsense instead of calling it an empty calendar', () => {
+      expect(parseCalendarFromCloud('oops').invalidShape).toBe(true);
+      expect(parseCalendarFromCloud(null).invalidShape).toBe(false);
+    });
+  });
+
+  it('gives imported events a color', () => {
+    expect(normalizeExtractedEvents([{ title: 'Quiz', date: '2027-02-01' }])[0].color).toBeTruthy();
   });
 });
