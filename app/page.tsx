@@ -35,7 +35,6 @@ import { syncDataToFirebase, loadDataFromFirebase, loadTasksFromFirebase, listen
 import { coerceFirebaseList } from "@/lib/validation";
 import { readTaskBackup, writeTaskBackup } from "@/lib/taskBackup";
 import { signInWithGoogle, signOut, onAuthStateChanged, whenClientAuthReady } from "@/lib/firebase";
-import { postAi } from "@/lib/postAi";
 import { shouldPersistOnboardingComplete } from "@/lib/onboardingGate";
 import { mergeSettingsWithEnvironmentDefaults } from "@/lib/settingsDefaults";
 import {
@@ -137,7 +136,6 @@ import {
   type LifeOSNotification,
   type NotificationAction,
 } from "@/lib/notifications";
-import { NLTaskCreationModal } from "@/app/components/NLTaskCreationModal";
 import { TimesheetNowStrip } from "@/app/components/TimesheetNowStrip";
 import { AssistantAccessPanel } from "@/app/components/AssistantAccessPanel";
 import {
@@ -179,13 +177,10 @@ import { TreasuryOSDashboard } from "@/app/components/TreasuryOSDashboard";
 import { MasterOSDashboard } from "@/app/components/MasterOSDashboard";
 import {
   appendHistory,
-  buildStudyAbroadCopilotContext,
   newId,
   nowIso,
   studyAbroadToCalendarEvents,
 } from "@/lib/studyAbroadHelpers";
-import type { ParsedTask } from "@/lib/useNLTaskCreation";
-import { useTaskBreakdown } from "@/lib/useTaskBreakdown";
 import { KeptPage } from "@/app/components/Kept/KeptPage";
 import {
   Aperture, Archive, ArrowRight, Bookmark, Brain, CalendarDays, Check, CheckCircle2,
@@ -812,7 +807,6 @@ export default function LifeOS() {
   const [schoolProfileOpen, setSchoolProfileOpen] = useState(false);
   const [schoolClassAction, setSchoolClassAction] = useState<"coursework" | "lecture" | null>(null);
   const [composer, setComposer] = useState<"task" | "project" | null>(null);
-  const [aiTaskComposer, setAiTaskComposer] = useState(false);
   const [calendarComposer, setCalendarComposer] = useState(false);
   const [defaultEventDate, setDefaultEventDate] = useState<string | null>(null);
   const [calendarImporter, setCalendarImporter] = useState(false);
@@ -1290,7 +1284,6 @@ export default function LifeOS() {
         setPalette(false);
         setCapture(false);
         setComposer(null);
-        setAiTaskComposer(false);
         setCalendarComposer(false);
         setCalendarImporter(false);
         setEditingCalendarEventId(null);
@@ -2241,31 +2234,6 @@ export default function LifeOS() {
     setTasks(items => [...items, ...newTasks]);
     flash(newTasks.length > 1 ? `${newTasks.length} tasks created from note` : "Task created from note");
   };
-  const addAiTask = (task: ParsedTask) => {
-    const requestedSpace = task.project.trim().toLowerCase();
-    const linkedClass = classes.find(item => item.code.toLowerCase() === requestedSpace || item.name.toLowerCase() === requestedSpace);
-    const linkedProject = linkedClass ? undefined : projectItems.find(item => item.name.toLowerCase() === requestedSpace);
-    setTasks(items => [...items, normalizeTask({
-      id: Date.now(),
-      title: task.title,
-      project: linkedProject?.name ?? "Inbox",
-      classId: linkedClass?.id,
-      academicType: linkedClass ? "Assignment" : undefined,
-      color: linkedClass?.color ?? linkedProject?.color ?? "#625af6",
-      due: task.due || toDateKey(new Date()),
-      startTime: task.startTime,
-      priority: task.priority,
-      focusMinutes: task.focusMinutes,
-      energy: task.energy,
-      status: "Not started",
-      notes: task.notes ?? "",
-      customProperties: [],
-      checklist: [],
-      checklistProgress: [],
-    })]);
-    setAiTaskComposer(false);
-    flash(linkedClass ? `AI task linked to ${linkedClass.code}` : linkedProject ? `AI task linked to ${linkedProject.name}` : "AI task added to Inbox");
-  };
   const addProject = (name: string, kind: ProjectKind = "finishable", _taskProject?: string, icon: ProjectIcon = "FolderKanban", description?: string, color = "#625af6") => {
     const iconComponent = projectIcons[icon];
     setProjectItems(items => [...items, { name, desc: description?.trim() || (kind === "maintenance" ? "An ongoing system to keep healthy." : "A focused project with a finish line."), progress: kind === "maintenance" ? 100 : 0, color, icon: iconComponent, iconName: icon, tasks: 0, kind }]);
@@ -2883,7 +2851,6 @@ export default function LifeOS() {
         openFocus,
         openBreak: () => setBreakOpen(true),
         openAmbient: () => setAmbientStartOpen(true),
-        openSmartCapture: () => setAiTaskComposer(true),
         openGuided: () => {
           if (!isNavigationOwner(user?.email)) {
             flash("Navigation is only available on this workspace.");
@@ -3262,7 +3229,7 @@ export default function LifeOS() {
               />
             )}
             {view === "Mastery" && <MasterOSDashboard />}
-            {(view === "Now" || view === "Dashboard") && <NowView tasks={tasks} projects={projectItems} classes={classes} events={calendarFeed} user={user} workspaceName={workspaceName} nowTaskId={settingsState.nowTaskId ?? null} ambientActivity={settingsState.ambientActivity ?? null} currentEnergy={settingsState.currentEnergy ?? "Medium"} momentumLog={settingsState.momentumLog ?? []} onChoose={chooseNowTask} onFocus={openFocus} onOpenTask={openTaskPage} onUpdateTask={updateTaskDetails} onComplete={complete} onCapture={() => setCapture(true)} onSmartCapture={() => setAiTaskComposer(true)} onDailyReset={() => setDailyResetOpen(true)} onWeeklyReview={() => setWeeklyReviewOpen(true)} onStartAmbient={() => setAmbientStartOpen(true)} onWrapAmbient={() => setAmbientWrapupOpen(true)} onGo={go} weeklyPlan={weeklyPlan} setWeeklyPlan={setWeeklyPlan} onSetWorkHub={setWorkHub} onSetStudyAbroadHub={setStudyAbroadHub} studyAbroadHub={studyAbroadHub} timeTracking={timeTracking} onTimeTrackingChange={setTimeTracking} onOpenTimesheet={() => { setWorkView("timesheet"); go("Work"); }} onAddTask={(title, options) => addTask(title, undefined, "", options)} onAddProject={(name) => addProject(name)} onAddNote={(title) => createNote(undefined, undefined, title)} onAddAssignment={(title) => { const activeClasses = classes.filter(item => !isClassArchived(item)); if (!activeClasses.length) { flash("Add a course first"); setSpaceComposer("class"); return; } addAcademicTask(activeClasses[0].id, { title, due: toDateKey(new Date()), priority: "Medium", focusMinutes: settingsState.defaultFocusMinutes, energy: settingsState.defaultEnergy, academicType: "Assignment" }); }} onBreak={() => setBreakOpen(true)} showCaptureCommands={settingsState.showCaptureCommands !== false} onDismissCaptureCommands={() => updateSettings({ showCaptureCommands: false })} nowQueueIds={settingsState.nowQueueIds ?? []} onEnqueue={enqueueNowTask} onSetQueue={setNowQueueIds} enableCareerOS={settingsState.enableCareerOS !== false} enableSchoolOS={settingsState.enableSchoolOS !== false} enableWorkOS={settingsState.enableWorkOS !== false} enableStudyAbroad={settingsState.enableStudyAbroad !== false} enableTreasuryOS={settingsState.enableTreasuryOS !== false} enableMasterOS={settingsState.enableMasterOS !== false} onboardingCompletedAt={settingsState.onboardingCompletedAt} onMarkOnboarded={() => setSettingsState(current => ({ ...current, onboardingCompletedAt: current.onboardingCompletedAt ?? new Date().toISOString(), onboardingVersion: current.onboardingVersion ?? 1 }))} flash={flash} guidedHub={guidedHub} onGuidedChange={setGuidedHub} onOpenGuided={() => go(isNavigationOwner(user?.email) ? "Navigation" : "Now")} />}
+            {(view === "Now" || view === "Dashboard") && <NowView tasks={tasks} projects={projectItems} classes={classes} user={user} workspaceName={workspaceName} nowTaskId={settingsState.nowTaskId ?? null} ambientActivity={settingsState.ambientActivity ?? null} currentEnergy={settingsState.currentEnergy ?? "Medium"} momentumLog={settingsState.momentumLog ?? []} onChoose={chooseNowTask} onFocus={openFocus} onOpenTask={openTaskPage} onUpdateTask={updateTaskDetails} onComplete={complete} onCapture={() => setCapture(true)} onNewTask={() => setComposer("task")} onDailyReset={() => setDailyResetOpen(true)} onWeeklyReview={() => setWeeklyReviewOpen(true)} onStartAmbient={() => setAmbientStartOpen(true)} onWrapAmbient={() => setAmbientWrapupOpen(true)} onGo={go} weeklyPlan={weeklyPlan} setWeeklyPlan={setWeeklyPlan} onSetWorkHub={setWorkHub} onSetStudyAbroadHub={setStudyAbroadHub} studyAbroadHub={studyAbroadHub} timeTracking={timeTracking} onTimeTrackingChange={setTimeTracking} onOpenTimesheet={() => { setWorkView("timesheet"); go("Work"); }} onAddTask={(title, options) => addTask(title, undefined, "", options)} onAddProject={(name) => addProject(name)} onAddNote={(title) => createNote(undefined, undefined, title)} onAddAssignment={(title) => { const activeClasses = classes.filter(item => !isClassArchived(item)); if (!activeClasses.length) { flash("Add a course first"); setSpaceComposer("class"); return; } addAcademicTask(activeClasses[0].id, { title, due: toDateKey(new Date()), priority: "Medium", focusMinutes: settingsState.defaultFocusMinutes, energy: settingsState.defaultEnergy, academicType: "Assignment" }); }} onBreak={() => setBreakOpen(true)} showCaptureCommands={settingsState.showCaptureCommands !== false} onDismissCaptureCommands={() => updateSettings({ showCaptureCommands: false })} nowQueueIds={settingsState.nowQueueIds ?? []} onEnqueue={enqueueNowTask} onSetQueue={setNowQueueIds} enableCareerOS={settingsState.enableCareerOS !== false} enableSchoolOS={settingsState.enableSchoolOS !== false} enableWorkOS={settingsState.enableWorkOS !== false} enableStudyAbroad={settingsState.enableStudyAbroad !== false} enableTreasuryOS={settingsState.enableTreasuryOS !== false} enableMasterOS={settingsState.enableMasterOS !== false} onboardingCompletedAt={settingsState.onboardingCompletedAt} onMarkOnboarded={() => setSettingsState(current => ({ ...current, onboardingCompletedAt: current.onboardingCompletedAt ?? new Date().toISOString(), onboardingVersion: current.onboardingVersion ?? 1 }))} flash={flash} guidedHub={guidedHub} onGuidedChange={setGuidedHub} onOpenGuided={() => go(isNavigationOwner(user?.email) ? "Navigation" : "Now")} />}
             {view === "Spaces" && <SpacesView projects={projectItems} classes={classes} tasks={tasks} notes={notes} resources={resources} selectedProjectName={selectedProjectName} selectedClassId={selectedClassId} onBack={() => { setSelectedProjectName(null); setSelectedClassId(null); }} onNew={() => setSpaceComposer("project")} onActionProject={setActionProjectName} onActionClass={setActionClassId} onOpenProject={openProjectSpace} onOpenClass={openClassSpace} onNewAcademicItem={setAcademicComposerClassId} onNewNote={createNote} onOpenTask={openTaskPage} onOpenNote={(id) => { setSelectedNoteId(id); setSelectedClassId(null); setSelectedProjectName(null); setView("Library"); }} onEditClass={setEditingClassId} onDeleteClass={deleteClass} onUploadResource={uploadResource} onDeleteResource={deleteResource} onReplaceResource={replaceResource} onDownloadResource={downloadResource} linkTask={linkTaskToProject} initialFilter={spacesFilter} onFilterChange={setSpacesFilter} />}
             {view === "Tasks" && <Tasks tasks={tasks} classes={classes} viewMode={normalizeTasksViewMode(settingsState.tasksViewMode)} onViewModeChange={(tasksViewMode) => { if (tasksViewMode === "calendar") { go("Calendar"); return; } updateSettings({ tasksViewMode }); }} onComplete={complete} onNew={() => setComposer("task")} onTaskMenu={setActionTaskId} onOpenTask={openTaskPage} onDeleteMany={deleteTasks} onUpdateStatus={(id, status) => updateTaskDetails(id, statusMutationPatch(status))} />}
             {view === "Navigation" && canAccessNavigation && (
@@ -3352,7 +3319,6 @@ export default function LifeOS() {
         {hubCollection?.scope === "school" && <HubCollectionModal key={`school-${hubCollection.key}`} target={hubCollection} records={schoolHub[hubCollection.key]} close={() => setHubCollection(null)} change={(records) => setSchoolHub(current => ({ ...current, [hubCollection.key]: records }))} />}
         {schoolProfileOpen && <SchoolProfileModal profile={schoolHub.profile} close={() => setSchoolProfileOpen(false)} save={(profile) => setSchoolHub(current => ({ ...current, profile }))} />}
         {schoolClassAction && <SchoolClassPickerModal classes={classes} title={schoolClassAction === "lecture" ? "New lecture note" : "New coursework"} close={() => setSchoolClassAction(null)} pick={(classId) => { const action = schoolClassAction; setSchoolClassAction(null); if (action === "lecture") createNote(classId); else setAcademicComposerClassId(classId); }} />}
-        {aiTaskComposer && <NLTaskCreationModal key="ai-task-modal" close={() => setAiTaskComposer(false)} onSubmit={addAiTask} existingTasks={tasks} existingProjects={[...projectItems.map(project => project.name), ...classes.map(item => item.code)]} />}
         {composer && <CreateModal key={`create-${composer}`} kind={composer} projects={projectItems} classes={classes} close={() => setComposer(null)} submit={(value, projectKind, taskProject) => composer === "task" ? addTask(value, projectKind, taskProject) : addProject(value, projectKind)} />}
         {spaceComposer && <SpaceModal key={`space-modal-${spaceComposer}`} initialKind={spaceComposer} close={() => setSpaceComposer(null)} addProject={(name, kind, description, color, icon) => addProject(name, kind, undefined, icon, description, color)} addClass={addClass} />}
         {academicComposerClassId && classes.find(item => item.id === academicComposerClassId) && <AcademicItemModal key={`academic-${academicComposerClassId}`} classRecord={classes.find(item => item.id === academicComposerClassId)!} close={() => setAcademicComposerClassId(null)} add={(task) => addAcademicTask(academicComposerClassId, task)} defaults={{ focusMinutes: settingsState.defaultFocusMinutes, energy: settingsState.defaultEnergy }} />}
@@ -3386,7 +3352,7 @@ export default function LifeOS() {
   );
 }
 
-function NowView({ tasks, projects, classes, events, user, workspaceName, nowTaskId, ambientActivity, currentEnergy, momentumLog, onChoose, onFocus, onOpenTask, onUpdateTask, onComplete, onCapture, onSmartCapture, onDailyReset, onWeeklyReview, onStartAmbient, onWrapAmbient, onGo, weeklyPlan, setWeeklyPlan, onSetWorkHub, onSetStudyAbroadHub, studyAbroadHub, timeTracking, onTimeTrackingChange, onOpenTimesheet, onAddTask, onAddProject, onAddNote, onAddAssignment, onBreak, showCaptureCommands, onDismissCaptureCommands, nowQueueIds, onEnqueue, onSetQueue, enableCareerOS, enableSchoolOS, enableWorkOS, enableStudyAbroad, enableTreasuryOS, enableMasterOS, onboardingCompletedAt, onMarkOnboarded, flash, guidedHub, onGuidedChange, onOpenGuided}: { tasks: Task[]; projects: Project[]; classes: ClassRecord[]; events: CalendarEvent[]; user?: any; workspaceName: string; nowTaskId: number | null; ambientActivity: AmbientActivity | null; currentEnergy: EnergyLevel; momentumLog: SettingsState["momentumLog"]; onChoose: (id: number | null) => void; onFocus: (id: number) => void; onOpenTask: (id: number) => void; onUpdateTask: (id: number, updates: Partial<Task>) => void; onComplete: (id: number) => void; onCapture: () => void; onSmartCapture: () => void; onDailyReset: () => void; onWeeklyReview: () => void; onStartAmbient: () => void; onWrapAmbient: () => void; onGo: (view: View) => void; weeklyPlan: WeeklyPlan; setWeeklyPlan: (plan: WeeklyPlan) => void; onSetWorkHub: (updater: (current: WorkHubState) => WorkHubState) => void; onSetStudyAbroadHub: (updater: (current: StudyAbroadHub) => StudyAbroadHub) => void; studyAbroadHub: StudyAbroadHub; timeTracking: TimeTrackingState; onTimeTrackingChange: (next: TimeTrackingState) => void; onOpenTimesheet: () => void; onAddTask: (title: string, options?: { energy?: EnergyLevel; priority?: Task["priority"]; focusMinutes?: number; flashLabel?: string }) => number; onAddProject: (name: string) => void; onAddNote: (title: string) => void; onAddAssignment: (title: string) => void; onBreak: () => void; showCaptureCommands: boolean; onDismissCaptureCommands: () => void; nowQueueIds: number[]; onEnqueue: (id: number) => void; onSetQueue: (ids: number[]) => void; enableCareerOS?: boolean; enableSchoolOS?: boolean; enableWorkOS: boolean; enableStudyAbroad: boolean; enableTreasuryOS?: boolean; enableMasterOS: boolean; onboardingCompletedAt?: string; onMarkOnboarded: () => void; flash: (message: string) => void; guidedHub: ExecutiveHub; onGuidedChange: (hub: ExecutiveHub) => void; onOpenGuided: () => void }) {
+function NowView({ tasks, projects, classes, user, workspaceName, nowTaskId, ambientActivity, currentEnergy, momentumLog, onChoose, onFocus, onOpenTask, onUpdateTask, onComplete, onCapture, onNewTask, onDailyReset, onWeeklyReview, onStartAmbient, onWrapAmbient, onGo, weeklyPlan, setWeeklyPlan, onSetWorkHub, onSetStudyAbroadHub, studyAbroadHub, timeTracking, onTimeTrackingChange, onOpenTimesheet, onAddTask, onAddProject, onAddNote, onAddAssignment, onBreak, showCaptureCommands, onDismissCaptureCommands, nowQueueIds, onEnqueue, onSetQueue, enableCareerOS, enableSchoolOS, enableWorkOS, enableStudyAbroad, enableTreasuryOS, enableMasterOS, onboardingCompletedAt, onMarkOnboarded, flash, guidedHub, onGuidedChange, onOpenGuided}: { tasks: Task[]; projects: Project[]; classes: ClassRecord[]; user?: any; workspaceName: string; nowTaskId: number | null; ambientActivity: AmbientActivity | null; currentEnergy: EnergyLevel; momentumLog: SettingsState["momentumLog"]; onChoose: (id: number | null) => void; onFocus: (id: number) => void; onOpenTask: (id: number) => void; onUpdateTask: (id: number, updates: Partial<Task>) => void; onComplete: (id: number) => void; onCapture: () => void; onNewTask: () => void; onDailyReset: () => void; onWeeklyReview: () => void; onStartAmbient: () => void; onWrapAmbient: () => void; onGo: (view: View) => void; weeklyPlan: WeeklyPlan; setWeeklyPlan: (plan: WeeklyPlan) => void; onSetWorkHub: (updater: (current: WorkHubState) => WorkHubState) => void; onSetStudyAbroadHub: (updater: (current: StudyAbroadHub) => StudyAbroadHub) => void; studyAbroadHub: StudyAbroadHub; timeTracking: TimeTrackingState; onTimeTrackingChange: (next: TimeTrackingState) => void; onOpenTimesheet: () => void; onAddTask: (title: string, options?: { energy?: EnergyLevel; priority?: Task["priority"]; focusMinutes?: number; flashLabel?: string }) => number; onAddProject: (name: string) => void; onAddNote: (title: string) => void; onAddAssignment: (title: string) => void; onBreak: () => void; showCaptureCommands: boolean; onDismissCaptureCommands: () => void; nowQueueIds: number[]; onEnqueue: (id: number) => void; onSetQueue: (ids: number[]) => void; enableCareerOS?: boolean; enableSchoolOS?: boolean; enableWorkOS: boolean; enableStudyAbroad: boolean; enableTreasuryOS?: boolean; enableMasterOS: boolean; onboardingCompletedAt?: string; onMarkOnboarded: () => void; flash: (message: string) => void; guidedHub: ExecutiveHub; onGuidedChange: (hub: ExecutiveHub) => void; onOpenGuided: () => void }) {
   const [handoff, setHandoff] = useState("");
   const [captureInput, setCaptureInput] = useState("");
   const [captureFocused, setCaptureFocused] = useState(false);
@@ -3421,7 +3387,6 @@ function NowView({ tasks, projects, classes, events, user, workspaceName, nowTas
     };
     return score(b) - score(a);
   }).filter(task => task.id !== current?.id).slice(0, 5);
-  const todayEvents = events.filter(event => eventOccursOnDate(event, today)).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 3);
   const activeSpace = current?.classId ? classes.find(item => item.id === current.classId)?.code : current?.project;
   const hasDue = (due: string) => /^\d{4}-\d{2}-\d{2}/.test(due);
   const resurfacing = allActive.filter(task => task.id !== current?.id && ((hasDue(task.due) && task.due < today) || (getTaskStatus(task) === "Waiting" && Boolean(task.followUpDate && task.followUpDate <= today)))).slice(0, 3);
@@ -3466,7 +3431,6 @@ function NowView({ tasks, projects, classes, events, user, workspaceName, nowTas
     { shortcut: '/timesheet', label: 'Timesheet', desc: 'Open full timesheet editor' },
     { shortcut: '/spaces', label: 'Spaces', desc: 'Open your spaces' },
     { shortcut: '/w', label: 'I\'m doing something', desc: 'Start ambient activity' },
-    { shortcut: '/a', label: 'AI task', desc: 'Create with AI assistance' },
     ...(enableWorkOS ? [
       { shortcut: '/w proj', label: 'Work project', desc: 'Start a work project' },
       { shortcut: '/w deliver', label: 'Deliverable', desc: 'Add a work deliverable' },
@@ -3513,7 +3477,6 @@ function NowView({ tasks, projects, classes, events, user, workspaceName, nowTas
       return true;
     }
     if (val === '/timesheet') { onOpenTimesheet(); return true; }
-    if (val === '/a') { onSmartCapture(); return true; }
     if (val === '/focus') {
       const target = current ?? recommendations[0];
       if (target) onFocus(target.id);
@@ -3554,7 +3517,7 @@ function NowView({ tasks, projects, classes, events, user, workspaceName, nowTas
       const val = e.currentTarget.value.trim();
       if (suggestedCommandIndex >= 0) {
         const cmd = filtered[suggestedCommandIndex];
-        if (['/w', '/break', '/a', '/focus', '/spaces', '/sa', '/mos'].includes(cmd.shortcut)) {
+        if (['/w', '/break', '/focus', '/spaces', '/sa', '/mos'].includes(cmd.shortcut)) {
           runInstantCommand(cmd.shortcut);
           finishCaptureCommand();
         } else {
@@ -3751,11 +3714,10 @@ function NowView({ tasks, projects, classes, events, user, workspaceName, nowTas
             <div className="ob-brand">LifeOS</div>
             <p className="ob-eyebrow">You&apos;re in</p>
             <h2 id="postauth-onboarding-title" className="ob-title">Ready to start your week?</h2>
-            <p className="ob-body">A few habits that keep Now clear — capture fast, focus on one thing, let Copilot suggest the next move.</p>
+            <p className="ob-body">A few habits that keep Now clear — capture fast and focus on one thing.</p>
             <div className="ob-tips">
               <div className="ob-tip"><span className="ob-tip-icon"><Command size={16} /></span><div><strong>Capture commands</strong><p>Type <code>/t</code> for tasks, <code>/proj</code> for projects, <code>/asg</code> for assignments.</p></div></div>
               <div className="ob-tip"><span className="ob-tip-icon"><Focus size={16} /></span><div><strong>Current task</strong><p>Click any task to focus on it. Your active work shows here with focus tools.</p></div></div>
-              <div className="ob-tip"><span className="ob-tip-icon"><Sparkles size={16} /></span><div><strong>LifeOS Copilot</strong><p>Suggestions based on your priorities and context — you decide what runs.</p></div></div>
             </div>
             <div className="ob-actions">
               <button type="button" className="ob-primary" onClick={closeOnboarding}>Continue</button>
@@ -3767,7 +3729,7 @@ function NowView({ tasks, projects, classes, events, user, workspaceName, nowTas
     )}
     <div className="page-title">
       <div><p className="eyebrow">{new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p><h1>Now</h1><p>LifeOS can suggest the next move. You decide what gets your attention.</p></div>
-      <div className="now-header-actions"><button onClick={onSmartCapture}><Sparkles size={16} /> Add naturally</button><button onClick={onDailyReset}>Daily reset</button><button onClick={onWeeklyReview}>Weekly review</button><button className="primary" onClick={() => onGo("Today")}><CalendarDays size={16} /> Plan today</button></div>
+      <div className="now-header-actions"><button onClick={onDailyReset}>Daily reset</button><button onClick={onWeeklyReview}>Weekly review</button><button className="primary" onClick={() => onGo("Today")}><CalendarDays size={16} /> Plan today</button></div>
     </div>
     {ambientActivity ? (
       <section className="ambient-active-strip">
@@ -3801,7 +3763,7 @@ function NowView({ tasks, projects, classes, events, user, workspaceName, nowTas
                   type="button"
                   className={idx === suggestedCommandIndex ? "suggested" : ""}
                   onClick={() => {
-                    if (['/w', '/break', '/a', '/focus', '/spaces', '/sa', '/mos'].includes(cmd.shortcut)) {
+                    if (['/w', '/break', '/focus', '/spaces', '/sa', '/mos'].includes(cmd.shortcut)) {
                       runInstantCommand(cmd.shortcut);
                       finishCaptureCommand();
                     } else {
@@ -3869,9 +3831,8 @@ function NowView({ tasks, projects, classes, events, user, workspaceName, nowTas
           <h2>{current.title}</h2><p>{current.nextAction || current.handoffNote ? `Next visible step: ${current.nextAction || current.handoffNote}` : `${formatDueDate(current.due)} · ${current.priority} priority`}</p>
           <div className="now-current-actions"><button className="primary" onClick={() => onFocus(current.id)}><Focus size={16} /> Start focus</button><button onClick={() => onOpenTask(current.id)}>Open task</button><button type="button" onClick={() => onComplete(current.id)}><Check size={16} /> Mark as done</button></div>
           <label className="handoff-field"><span>What is the smallest visible next step?</span><input value={handoff} onChange={event => setHandoff(event.target.value)} onBlur={() => handoff.trim() && onUpdateTask(current.id, { handoffNote: handoff.trim(), nextAction: handoff.trim() })} placeholder={current.nextAction || "Next visible step…"} /></label>
-        </div> : <div className="priority-empty now-empty now-empty-productive"><div><strong>Nothing is claiming your attention.</strong><p>That’s not a void — it’s room to choose your next move on purpose.</p></div><div className="now-idle-actions"><button onClick={onStartAmbient}><TimerReset size={15} /><span><strong>I already started</strong><small>Track it without stopping</small></span></button><button onClick={onSmartCapture}><Sparkles size={15} /><span><strong>Make a task</strong><small>Say it naturally</small></span></button><button onClick={() => onGo("Today")}><CalendarDays size={15} /><span><strong>Protect time</strong><small>Plan a spot today</small></span></button></div></div>}
+        </div> : <div className="priority-empty now-empty now-empty-productive"><div><strong>Nothing is claiming your attention.</strong><p>That’s not a void — it’s room to choose your next move on purpose.</p></div><div className="now-idle-actions"><button onClick={onStartAmbient}><TimerReset size={15} /><span><strong>I already started</strong><small>Track it without stopping</small></span></button><button onClick={onNewTask}><Plus size={15} /><span><strong>Make a task</strong><small>Add the next thing</small></span></button><button onClick={() => onGo("Today")}><CalendarDays size={15} /><span><strong>Protect time</strong><small>Plan a spot today</small></span></button></div></div>}
       </section>
-      <LifeOSCopilot tasks={active} classes={classes} events={todayEvents} current={current} recommendations={recommendations} onChoose={switchTo} onFocus={onFocus} onComplete={onComplete} onPlan={() => onGo("Today")} studyAbroadContext={enableStudyAbroad ? buildStudyAbroadCopilotContext(studyAbroadHub) : null} />
     </div>
     <section className="card week-brainstorm">
       <div className="card-head">
@@ -3956,71 +3917,6 @@ function WeeklyReviewModal({ tasks, projects, classes, close, onOpenTask, onGoSp
   const stale = active.filter(task => /^\d{4}-\d{2}-\d{2}/.test(task.due) && task.due < toDateKey(new Date())).slice(0, 4);
   const spaces = [...projects.map(project => ({ label: project.name, count: active.filter(task => task.project === project.name).length, color: project.color })), ...classes.filter(item => !item.archived).map(item => ({ label: item.code, count: active.filter(task => task.classId === item.id).length, color: item.color }))].filter(item => item.count > 0).slice(0, 6);
   return <motion.div className="modal-layer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><motion.section className="review-modal weekly-review" initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 10, opacity: 0 }}><button className="modal-close" aria-label="Close weekly review" onClick={close}><X size={18} /></button><p className="eyebrow">Weekly review</p><h2>Get your worlds back in view.</h2><p>No giant productivity audit. Just notice what is active, stale, or ready to let go.</p><div className="space-review-list">{spaces.map(space => <div key={space.label}><i style={{ background: space.color }} /><strong>{space.label}</strong><span>{space.count} open</span></div>)}{!spaces.length && <div className="review-empty">You have no active work right now.</div>}</div>{stale.length > 0 && <div className="review-task-list"><p>Worth deciding on</p>{stale.map(task => <div key={task.id}><i style={{ background: task.color }} /><div><strong>{task.title}</strong><small>Due {formatDueDate(task.due)}</small></div><button onClick={() => { onOpenTask(task.id); close(); }}>Review</button></div>)}</div>}<button className="review-finish" onClick={onGoSpaces}>Open my spaces</button></motion.section></motion.div>;
-}
-
-function LifeOSCopilot({ tasks, classes, events, current, recommendations, onChoose, onFocus, onComplete, onPlan, studyAbroadContext }: { tasks: Task[]; classes: ClassRecord[]; events: CalendarEvent[]; current?: Task; recommendations: Task[]; onChoose: (task: Task) => void; onFocus: (id: number) => void; onComplete: (id: number) => void; onPlan: () => void; studyAbroadContext?: ReturnType<typeof buildStudyAbroadCopilotContext> | null }) {
-  const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState(current ? "You’ve got something on the plate. Want help making the next step smaller, or just a nudge to start?" : "Nothing’s locked in right now. Ask me what’s worth doing, or pick one good next move.");
-  const [suggestion, setSuggestion] = useState<{ task?: Task; action: "focus" | "choose" | "plan" | "complete" | "none" }>({ action: current ? "focus" : "none", task: current });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const firstTask = current || recommendations[0] || tasks[0];
-  const fallback = (prompt: string) => {
-    const lower = prompt.toLowerCase();
-    const completionWords = /\b(done|finished|completed|complete|wrapped up)\b/.test(lower);
-    const namedTask = tasks.find(task => lower.includes(task.title.toLowerCase()));
-    if (completionWords && (namedTask || current)) return { answer: "Marked " + (namedTask || current)!.title + " as done. Nice work.", action: "complete" as const, task: namedTask || current };
-    if (lower.includes("plan")) return { answer: events.length ? "You’ve got " + events.length + " thing" + (events.length === 1 ? "" : "s") + " on the calendar today. Protect those first, then drop one task into the open space." : "Calendar looks open. Stick one realistic task in Today and leave the rest alone.", action: "plan" as const, task: firstTask };
-    if (lower.includes("urgent") || lower.includes("catch") || lower.includes("abroad") || lower.includes("study")) {
-      if (studyAbroadContext?.whatMattersNow && (lower.includes("abroad") || lower.includes("study") || lower.includes("catch"))) {
-        return { answer: studyAbroadContext.whatMattersNow.title + " — " + studyAbroadContext.whatMattersNow.detail, action: "none" as const, task: firstTask };
-      }
-      return { answer: firstTask ? "Honestly? " + firstTask.title + " looks like the clearest next move. Want me to make it current?" : "You’re clear. When something lands, we’ll sort it.", action: "choose" as const, task: firstTask };
-    }
-    return { answer: firstTask ? "How about " + firstTask.title + (firstTask.focusMinutes <= 30 ? "? It’s small enough to start now." : " as your current task — you can bail anytime.") : "What’s the next tiny thing on your mind? Type it and I’ll help shape it.", action: firstTask ? "focus" as const : "none" as const, task: firstTask };
-  };
-  const ask = async (prompt: string) => {
-    const clean = prompt.trim();
-    if (!clean || busy) return;
-    setBusy(true); setError(""); setQuestion("");
-    const context = {
-      currentTaskId: current?.id || null,
-      tasks: tasks.slice(0, 12).map(task => ({ id: task.id, title: task.title, due: task.due, priority: task.priority, focusMinutes: task.focusMinutes, energy: task.energy, space: task.classId ? classes.find(item => item.id === task.classId)?.code : task.project })),
-      events: events.map(event => ({ title: event.title, start: event.start })),
-      studyAbroad: studyAbroadContext || undefined,
-    };
-    try {
-      const response = await postAi({ action: "copilot", question: clean, context });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "LifeOS Copilot could not answer right now.");
-      const task = tasks.find(item => item.id === data.suggestedTaskId);
-      if (data.suggestedAction === "complete" && task) {
-        onComplete(task.id);
-        setAnswer("Marked " + task.title + " as done. Nice work.");
-        setSuggestion({ action: "none" });
-      } else {
-        setAnswer(data.answer); setSuggestion({ task, action: data.suggestedAction || "none" });
-      }
-    } catch {
-      const local = fallback(clean);
-      if (local.action === "complete" && local.task) {
-        onComplete(local.task.id);
-        setAnswer(local.answer); setSuggestion({ action: "none" });
-      } else {
-        setAnswer(local.answer); setSuggestion({ task: local.task, action: local.action });
-      }
-      setError("Using your LifeOS context while AI is unavailable.");
-    } finally { setBusy(false); }
-  };
-  const act = () => {
-    if (suggestion.action === "plan") return onPlan();
-    if (!suggestion.task) return;
-    if (suggestion.action === "complete") return onComplete(suggestion.task.id);
-    if (suggestion.action === "focus") { onChoose(suggestion.task); onFocus(suggestion.task.id); return; }
-    if (suggestion.action === "choose") onChoose(suggestion.task);
-  };
-  const actionLabel = suggestion.action === "focus" ? "Start this focus" : suggestion.action === "choose" ? "Make this current" : suggestion.action === "plan" ? "Open Today" : suggestion.action === "complete" ? "Mark as done" : "";
-  return <aside className="card copilot-card" aria-label="LifeOS Copilot"><div className="card-head"><div><span className="section-icon violet"><Sparkles size={14} /></span><h2>LifeOS Copilot</h2></div><span className="copilot-status"><i /> Here if you need me</span></div><div className="copilot-body"><p className="copilot-kicker">ASK ANYTHING ABOUT YOUR DAY</p><div className="copilot-orb"><Sparkles size={19} /></div><div className="copilot-answer" aria-live="polite">{busy ? <><span className="copilot-thinking"><i /><i /><i /></span><strong>Thinking with your context…</strong></> : <><strong>{answer}</strong>{error && <small>{error}</small>}</>}</div>{suggestion.task && !busy && <div className="copilot-suggestion"><i style={{ background: suggestion.task.color }} /><div><span>Suggested next move</span><strong>{suggestion.task.title}</strong><small>{suggestion.task.focusMinutes} min · {suggestion.task.energy} energy</small></div></div>}{actionLabel && !busy && <button className="copilot-action" onClick={act}>{suggestion.action === "focus" ? <Focus size={15} /> : suggestion.action === "plan" ? <CalendarDays size={15} /> : <CheckCircle2 size={15} />}{actionLabel}</button>}<div className="copilot-prompts"><button onClick={() => void ask("What is the most urgent thing I should do next?")} disabled={busy}>What’s urgent?</button><button onClick={() => void ask("Help me start with the smallest possible first step.")} disabled={busy}>Help me start</button><button onClick={() => void ask("Plan my day around my calendar and open tasks.")} disabled={busy}>Plan my day</button><button onClick={() => void ask("Catch me up on what matters across my work.")} disabled={busy}>Catch me up</button></div><form className="copilot-input" onSubmit={event => { event.preventDefault(); void ask(question); }}><label htmlFor="copilot-question">Ask LifeOS</label><div><input id="copilot-question" value={question} onChange={event => setQuestion(event.target.value)} placeholder="What’s on your mind?" disabled={busy} /><button aria-label="Ask LifeOS" disabled={!question.trim() || busy}><ArrowRight size={16} /></button></div></form></div></aside>;
 }
 
 function LibraryView({ notes, classes, projects, resources, selectedNoteId, onSelectNote, onCreateNote, onUpdateNote, onDeleteNote, onImportNotes, onCreateTask, onUpload, onDeleteResource, onReplaceResource, onDownload }: { notes: Note[]; classes: ClassRecord[]; projects: Project[]; resources: Resource[]; selectedNoteId: string | null; onSelectNote: (id: string | null) => void; onCreateNote: () => void; onUpdateNote: (id: string, updates: Partial<Note>) => void; onDeleteNote: (id: string) => void; onImportNotes: (notes: Note[]) => void; onCreateTask: (note: Note) => void; onUpload: (file: File) => void | Promise<void>; onDeleteResource: (id: string) => void; onReplaceResource: (id: string, file: File) => void; onDownload: (resource: Resource) => void | Promise<void> }) {
@@ -5586,7 +5482,6 @@ function SettingsView({ dark: _dark, setDark: _setDark, onCommitAppearance, sett
                   <div><kbd>/break</kbd><span>Take a break</span></div>
                   <div><kbd>/focus</kbd><span>Start focus</span></div>
                   <div><kbd>/w</kbd><span>Start ambient activity</span></div>
-                  <div><kbd>/a</kbd><span>AI task</span></div>
                   <div><kbd>/spaces</kbd><span>Open Spaces</span></div>
                   <div><kbd>/mos</kbd><span>Open Mastery (web / iPad)</span></div>
                 </div>
@@ -6130,7 +6025,6 @@ function TaskWorkspace({ task, tasks, projects, classes, calendarEvents = [], on
   const [scheduleDay, setScheduleDay] = useState(() => (/^\d{4}-\d{2}-\d{2}$/.test(task.due) ? task.due : toDateKey(new Date())));
   const [scheduleStart, setScheduleStart] = useState(task.startTime || "09:00");
   const [scheduleEnd, setScheduleEnd] = useState(() => suggestedSessionEnd(task.startTime || "09:00", task.focusMinutes));
-  const { createBreakdown, loading: breakdownLoading, error: breakdownError } = useTaskBreakdown();
   const checklist = task.checklist ?? [];
   const checklistProgress = checklist.map((_, index) => task.checklistProgress?.[index] ?? false);
   const customProperties = task.customProperties ?? [];
@@ -6178,11 +6072,6 @@ function TaskWorkspace({ task, tasks, projects, classes, calendarEvents = [], on
   };
   const updateCustomProperty = (id: string, updates: Partial<TaskProperty>) => {
     onUpdate({ customProperties: customProperties.map(property => property.id === id ? { ...property, ...updates } : property) });
-  };
-  const addAiChecklist = async () => {
-    const steps = await createBreakdown({ title: task.title, notes: task.notes, focusMinutes: task.focusMinutes, energy: task.energy });
-    if (!steps) return;
-    onUpdate({ checklist: [...checklist, ...steps], checklistProgress: [...checklistProgress, ...steps.map(() => false)] });
   };
 
   return <motion.div className="task-workspace" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -6238,8 +6127,7 @@ function TaskWorkspace({ task, tasks, projects, classes, calendarEvents = [], on
         </section>
 
         <section className="task-page-checklist">
-          <div className="task-section-heading"><div><h2>Checklist</h2><p>These steps also appear inside the focus session.</p></div><div style={{ display: "flex", gap: "8px" }}><button onClick={addAiChecklist} disabled={breakdownLoading}><Sparkles size={14} /> {breakdownLoading ? "Making steps…" : "Break into steps"}</button><button onClick={() => onUpdate({ checklist: [...checklist, "New step"], checklistProgress: [...checklistProgress, false] })}><Plus size={14} /> Add step</button></div></div>
-          {breakdownError && <p style={{ color: "#cf625a", fontSize: "12px", margin: "0 0 12px" }}>{breakdownError}</p>}
+          <div className="task-section-heading"><div><h2>Checklist</h2><p>These steps also appear inside the focus session.</p></div><div style={{ display: "flex", gap: "8px" }}><button onClick={() => onUpdate({ checklist: [...checklist, "New step"], checklistProgress: [...checklistProgress, false] })}><Plus size={14} /> Add step</button></div></div>
           {checklist.length ? <div className="task-page-checklist-list">{checklist.map((item, index) => <div className={checklistProgress[index] ? "checked" : ""} key={`${index}-${item}`}>
             <button className="task-page-check" aria-label={checklistProgress[index] ? "Mark incomplete" : "Mark complete"} onClick={() => toggleChecklistItem(index)}>{checklistProgress[index] && <Check size={13} />}</button>
             <input value={item} onChange={event => updateChecklistItem(index, event.target.value)} aria-label={`Checklist step ${index + 1}`} />

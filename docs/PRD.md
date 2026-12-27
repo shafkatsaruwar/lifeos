@@ -178,7 +178,7 @@ Priority: **Must** / **Should** / **Could**
 |----|-------------|-----|
 | N1 | Show preferred / chosen Now task and energy | Must |
 | N2 | Start Focus on the Now task | Must |
-| N3 | Quick capture and smart (AI) capture entry points | Must |
+| N3 | Quick capture entry points | Must |
 | N4 | Daily reset and weekly review prompts/tools | Should |
 | N5 | Ambient activity start/wrap (lightweight “what I’m doing”) | Should |
 | N6 | Momentum log of recent done/focus/capture events | Should |
@@ -205,7 +205,6 @@ Priority: **Must** / **Should** / **Could**
 | T4 | Detail editor: metadata, checklist, notes, scheduling | Must |
 | T5 | Multi-select batch delete (web + iOS) with confirm | Must |
 | T6 | Preserve school linkage fields through save/load/sync | Must |
-| T7 | AI natural-language task creation modal | Should |
 | T8 | Swipe-to-delete on mobile lists | Should |
 
 ### 8.5 Spaces / projects / Life hub
@@ -318,7 +317,7 @@ Priority: **Must** / **Should** / **Could**
 | ID | Requirement | Pri |
 |----|-------------|-----|
 | X1 | Global search / command palette across entities | Must (web) |
-| X2 | AI route for NL task parsing (`/api/ai`) | Should |
+| X2 | Calendar import from a photo or PDF (`/api/calendar-import`) | Should |
 | X3 | MCP tools for live workspace read/write (tasks, school, work, …) | Should |
 | X4 | Assistant access panel: mint tokens, show MCP connection guidance | Should |
 | X5 | iOS Siri “Add Task” intent | Should |
@@ -404,7 +403,7 @@ Priority: **Must** / **Should** / **Could**
 | Vercel | Web hosting + API routes |
 | EAS Build / Update | iOS binaries & OTA |
 | Google / Microsoft / Apple calendar APIs | Calendar sync |
-| LLM provider via `/api/ai` | NL task creation |
+| Anthropic via `/api/calendar-import` | Calendar import from a photo or PDF |
 | PencilKit (native) | Handwriting |
 | Expo Notifications | Mobile alerts |
 
@@ -443,7 +442,7 @@ Priority: **Must** / **Should** / **Could**
 | Treasury | `app/components/TreasuryOSDashboard.tsx` |
 | Study Abroad | `app/components/StudyAbroadDashboard.tsx` |
 | MasterOS | `app/masteros/**`, `app/components/MasterOSDashboard.tsx`, `lifeos-mobile/.../masteros` |
-| AI / MCP | `app/api/ai`, `app/api/mcp/**`, `lib/mcp/**`, `AssistantAccessPanel.tsx` |
+| AI / MCP | `app/api/calendar-import`, `app/api/mcp/**`, `lib/mcp/**`, `AssistantAccessPanel.tsx` |
 | Calendar APIs | `app/api/gmail/**`, `outlook/**`, `icloud/**`, `ical/**` |
 | Sync | `lib/dataSync.ts`, `lib/validation.ts`, `lib/firebase.ts` |
 | Mobile app | `lifeos-mobile/` (screens, notebooks, tab bar, OTA) |

@@ -31,7 +31,7 @@ function privacyFromText(text: string): KeptPrivacy | undefined {
 
 /**
  * Deterministic utterance → command. Returns null when the phrase is too
- * ambiguous for a heuristic (caller may ask AI or CLARIFY).
+ * ambiguous for a heuristic (caller may CLARIFY).
  */
 export function parseKeptUtterance(raw: string): KeptCommand | null {
   const text = cleanPhrase(raw);

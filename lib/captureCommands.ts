@@ -29,7 +29,6 @@ export function listCaptureCommands(flags: CaptureCommandFlags): CaptureCommand[
     { shortcut: "/timesheet", label: "Timesheet", desc: "Open full timesheet editor" },
     { shortcut: "/spaces", label: "Spaces", desc: "Open your spaces" },
     { shortcut: "/w", label: "I'm doing something", desc: "Start ambient activity" },
-    { shortcut: "/a", label: "AI task", desc: "Create with AI assistance" },
     ...(flags.enableWorkOS
       ? [
           { shortcut: "/w proj", label: "Work project", desc: "Start a work project" },
@@ -71,7 +70,6 @@ export function filterCaptureCommands(commands: CaptureCommand[], raw: string): 
 export const INSTANT_COMMANDS = new Set([
   "/w",
   "/break",
-  "/a",
   "/focus",
   "/spaces",
   "/sa",
@@ -91,7 +89,6 @@ export type CaptureCommandContext = {
   openFocus: (taskId?: number) => void;
   openBreak: () => void;
   openAmbient: () => void;
-  openSmartCapture: () => void;
   openGuided: () => void;
   openTimesheet: () => void;
   addTask: (
@@ -158,10 +155,6 @@ export function executeCaptureCommand(
   }
   if (lower === "/timesheet") {
     ctx.openTimesheet();
-    return "ran";
-  }
-  if (lower === "/a") {
-    ctx.openSmartCapture();
     return "ran";
   }
   if (lower === "/focus") {

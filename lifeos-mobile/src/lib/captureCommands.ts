@@ -10,7 +10,6 @@ export type CaptureInstantCommand =
   | "focus"
   | "break"
   | "ambient"
-  | "ai"
   | "spaces"
   | "studyAbroad"
   | "masteros"
@@ -37,7 +36,6 @@ const INSTANT = new Set([
   "/focus",
   "/break",
   "/w",
-  "/a",
   "/spaces",
   "/sa",
   "/mos",
@@ -64,7 +62,6 @@ export function buildCaptureCommands(options: {
     { shortcut: "/executive", label: "Executive", desc: "Commitments — retainers, salah, follow-through" },
     { shortcut: "/guide", label: "Executive", desc: "Alias for /executive" },
     { shortcut: "/w", label: "I'm doing something", desc: "Start ambient activity" },
-    { shortcut: "/a", label: "AI task", desc: "Create with AI assistance" },
   ];
   if (options.enableWorkOS !== false) {
     commands.push(
@@ -119,7 +116,6 @@ export function resolveCaptureAction(
   if (val === "/focus") return { type: "instant", command: "focus" };
   if (val === "/break") return { type: "instant", command: "break" };
   if (val === "/w") return { type: "instant", command: "ambient" };
-  if (val === "/a") return { type: "instant", command: "ai" };
   if (val === "/spaces") return { type: "instant", command: "spaces" };
   if (options.enableStudyAbroad !== false && (val === "/sa" || val === "/study abroad")) {
     return { type: "studyAbroadWebOnly" };

@@ -39,7 +39,7 @@
 
 - **Web:** Web Speech API when available; always-editable transcript + Go; phases Idle/Listening/Processing/Confirm/Done/Error
 - **iOS:** existing `expo-speech-recognition` wrapper; text fallback always; Vibration feedback (no new haptics dependency)
-- Intent: local heuristic parser first; optional Anthropic via `/api/kept` action `intent` with **targeted** candidate retrieval (never whole collection); AI proposes, app executes; fabricated locations rejected
+- Intent: local heuristic parser only
 
 ## 5. Siri status
 
@@ -60,8 +60,7 @@
 
 1. Publish Firebase RTDB rules from `database.rules.json`
 2. Web: `npm run dev` → http://localhost:3000 → Dev Test Login → sidebar **Kept** (or `?view=kept`)
-3. Optional: `ANTHROPIC_API_KEY` for AI-assisted intent when heuristics CLARIFY
-4. iOS: pull branch → `eas build` from `lifeos-mobile/` so speech module + Siri intents are in the binary
+3. iOS: pull branch → `eas build` from `lifeos-mobile/` so speech module + Siri intents are in the binary
 
 ## 9. Limitations
 

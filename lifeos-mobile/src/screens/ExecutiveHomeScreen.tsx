@@ -134,7 +134,9 @@ export function ExecutiveHomeScreen() {
   return (
     <Page>
       <View style={styles.header}>
-        <IconButton icon="arrow-left" label="Back" onPress={() => navigation.goBack()} />
+        {route.name === "ExecutiveTab" ? null : (
+          <IconButton icon="arrow-left" label="Back" onPress={() => navigation.goBack()} />
+        )}
         <View style={{ flex: 1 }}>
           <Eyebrow>Executive Function</Eyebrow>
           <Title>Commitments</Title>

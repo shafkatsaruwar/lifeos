@@ -283,7 +283,7 @@ export function SettingsScreen() {
 
         <Card>
           <Text style={[styles.cardLabel, { color: theme.text }]}>Focus defaults</Text>
-          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8 }}>Used when converting ambient activity or AI tasks into full tasks.</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8 }}>Used when converting ambient activity into full tasks.</Text>
           <Text style={{ color: theme.text, fontSize: 12, fontWeight: "700", marginBottom: 6 }}>Default energy</Text>
           <SegmentedControl
             value={(workspace.settings.defaultEnergy ?? "Medium") as EnergyLevel}

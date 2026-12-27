@@ -7,12 +7,15 @@ export function DashboardModule({
   title,
   action,
   onAction,
+  plain,
   children,
 }: {
   icon: keyof typeof Feather.glyphMap;
   title: string;
   action?: string;
   onAction?: () => void;
+  /** No card around the content, for modules whose items are already tiles. */
+  plain?: boolean;
   children: React.ReactNode;
 }) {
   const { theme } = useLifeOS();
@@ -28,36 +31,14 @@ export function DashboardModule({
           </Pressable>
         ) : null}
       </View>
-      <View style={[styles.moduleBody, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        {children}
-      </View>
+      {plain ? (
+        children
+      ) : (
+        <View style={[styles.moduleBody, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          {children}
+        </View>
+      )}
     </View>
-  );
-}
-
-export function QuickAction({
-  icon,
-  label,
-  onPress,
-  color,
-}: {
-  icon: keyof typeof Feather.glyphMap;
-  label: string;
-  onPress: () => void;
-  color?: string;
-}) {
-  const { theme } = useLifeOS();
-  const tint = color ?? theme.accent;
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [styles.quickAction, { opacity: pressed ? 0.55 : 1 }]}
-      hitSlop={6}
-    >
-      <Feather name={icon} size={22} color={tint} />
-    </Pressable>
   );
 }
 
@@ -123,18 +104,12 @@ export function ModuleEmpty({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  module: { gap: 8 },
+  module: { gap: 2 },
   band: { minHeight: 44, paddingHorizontal: 2, flexDirection: "row", alignItems: "center", gap: 9 },
   bandTitle: { fontSize: 16, fontWeight: "800", flex: 1 },
   bandAction: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 2, marginRight: -6, paddingHorizontal: 6 },
   bandActionText: { fontSize: 12, fontWeight: "800" },
-  moduleBody: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
-  quickAction: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  moduleBody: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   dataRow: { minHeight: 50, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 5 },
   dataIcon: { width: 22, alignItems: "center", justifyContent: "center" },
   grow: { flex: 1, minWidth: 0 },

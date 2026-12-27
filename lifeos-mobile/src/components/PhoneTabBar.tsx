@@ -181,7 +181,7 @@ export function PhoneTabBar({ routes, activeKey, descriptors, goTo }: Props) {
         visible={menuAnchor !== null}
         onClose={() => setMenuAnchor(null)}
         anchor={menuAnchor}
-        width={220}
+        width={264}
         align="leading"
         style={styles.menu}
       >

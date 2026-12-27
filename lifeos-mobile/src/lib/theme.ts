@@ -97,6 +97,7 @@ export function personalityFromDark(dark: boolean): MobilePersonality {
 /** Amber, deep to pale: one shade per page in the iPhone page menu. Works on light and dark. */
 export const PAGE_COLORS: Record<string, { fill: string; ink: string; paint: string }> = {
   NowTab: { fill: "#744205", ink: "#FFFFFF", paint: "Burnt Honey" },
+  ExecutiveTab: { fill: "#8C5207", ink: "#FFFFFF", paint: "Toasted Pecan" },
   TasksTab: { fill: "#A5630A", ink: "#FFFFFF", paint: "Copper Kettle" },
   ListsTab: { fill: "#D98F14", ink: "#2E1A01", paint: "Maple Syrup" },
   CalendarTab: { fill: "#F2AE2E", ink: "#432602", paint: "Harvest Sun" },

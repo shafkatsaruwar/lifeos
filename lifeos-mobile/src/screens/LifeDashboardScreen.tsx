@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { PlanTomorrowModal } from "../components/PlanTomorrowModal";
 import { useState } from "react";
-import { DashboardModule, DashboardRow, ModuleEmpty, ProgressBar, QuickAction } from "../components/HubDashboard";
+import { DashboardModule, DashboardRow, ProgressBar } from "../components/HubDashboard";
 import { Eyebrow, Page } from "../components/UI";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { useLifeOS } from "../lib/LifeOSContext";
@@ -98,8 +98,8 @@ export function LifeDashboardScreen() {
           weekday: "short",
           month: "short",
           day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
+          // Holidays and other all-day events start at midnight.
+          ...(e.start.slice(11, 16) === "00:00" ? {} : { hour: "numeric", minute: "2-digit" }),
         }),
         color: e.color || theme.blue,
         icon: "calendar" as const,
@@ -148,7 +148,6 @@ export function LifeDashboardScreen() {
   }, [lifeProjects, workspace.tasks, theme]);
 
   const inboxCount = buildInbox(workspace).filter((i) => i.bucket === "today").length;
-  const habitsDone = workspace.life.habits.filter((habit) => isHabitDone(habit, today)).length;
   const notes = useMemo(() => {
     const pageNotes = workspace.notebookHub.notebooks
       .filter((nb) => nb.context?.type !== "class" && !nb.trashedAt)
@@ -257,9 +256,6 @@ export function LifeDashboardScreen() {
             </Eyebrow>
             <Text style={[styles.title, { color: theme.text }]}>HomeOS</Text>
             <Text style={[styles.greeting, { color: theme.muted }]}>{getGreeting(now, name)}</Text>
-            <Text style={[styles.subGreeting, { color: theme.muted }]}>
-              A quiet look at what’s going on — execution stays in Now.
-            </Text>
           </View>
           <View style={styles.headerActions}>
             <Pressable
@@ -284,49 +280,17 @@ export function LifeDashboardScreen() {
           </View>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
-          <QuickAction icon="edit-3" label="New note" onPress={createNote} />
-          <QuickAction icon="check-square" label="New task" onPress={createTask} color={theme.blue} />
-          <QuickAction icon="folder-plus" label="New project" onPress={createProject} color={theme.warning} />
-          <QuickAction
-            icon="calendar"
-            label="Day signals"
-            onPress={() => navigation.navigate("LifeDay")}
-            color={theme.success}
-          />
-          <QuickAction icon="sun" label="Plan tomorrow" onPress={() => setPlanTomorrowOpen(true)} color={theme.accent} />
-          <QuickAction icon="map" label="Trip idea" onPress={() => openCollection("trips", true)} color={theme.success} />
+        <View style={styles.addRow}>
+          <AddButton icon="edit-3" label="Note" onPress={createNote} />
+          <AddButton icon="check-square" label="Task" onPress={createTask} />
+          <AddButton icon="folder-plus" label="Project" onPress={createProject} />
+          <AddButton icon="map" label="Trip" onPress={() => openCollection("trips", true)} />
           {isTablet && workspace.settings.enableMasterOS !== false ? (
-            <QuickAction
-              icon="book-open"
-              label="Mastery"
-              onPress={() => navigation.navigate("MasterOS")}
-              color={theme.blue}
-            />
+            <AddButton icon="book-open" label="Mastery" onPress={() => navigation.navigate("MasterOS")} />
           ) : null}
-        </ScrollView>
+        </View>
 
-        <DashboardModule
-          icon="activity"
-          title="Day signals"
-          action="Open"
-          onAction={() => navigation.navigate("LifeDay")}
-        >
-          <DashboardRow
-            icon="calendar"
-            title="Day log calendar"
-            meta="Colored dots for habits, focus, memories, body, and more"
-            color={theme.accent}
-            onPress={() => navigation.navigate("LifeDay")}
-          />
-        </DashboardModule>
-
-        <DashboardModule
-          icon="alert-circle"
-          title="Needs attention"
-          action="Tasks"
-          onAction={() => navigation.navigate("TasksTab")}
-        >
+        <DashboardModule icon="sun" title="Today" action="Tasks" onAction={() => navigation.navigate("TasksTab")}>
           {attention.length ? (
             attention.map((task) => {
               const overdue = Boolean(task.due && task.due.slice(0, 10) < today);
@@ -342,76 +306,8 @@ export function LifeDashboardScreen() {
               );
             })
           ) : (
-            <ModuleEmpty text="Nothing pressing. Enjoy the calm — or pick something up in Now." />
+            <DashboardRow icon="check-circle" title="Nothing urgent" color={theme.success} />
           )}
-        </DashboardModule>
-
-        <DashboardModule
-          icon="calendar"
-          title="This week"
-          action="Calendar"
-          onAction={() => navigation.navigate("CalendarTab")}
-        >
-          {weekPulse.length ? (
-            weekPulse.map((item) => (
-              <DashboardRow
-                key={item.id}
-                icon={item.icon}
-                title={item.title}
-                meta={item.meta}
-                color={item.color}
-                onPress={item.onPress}
-              />
-            ))
-          ) : (
-            <ModuleEmpty text="No events or deadlines in the next seven days." />
-          )}
-        </DashboardModule>
-
-        <DashboardModule
-          icon="layers"
-          title="Active areas"
-          action="Projects"
-          onAction={() => navigation.navigate("ProjectsDirectory")}
-        >
-          {areas.length ? (
-            <View style={styles.areaGrid}>
-              {areas.map(({ project, open, icon, color }) => (
-                <Pressable
-                  key={project.name}
-                  onPress={() => navigation.navigate("ProjectDetail", { projectName: project.name })}
-                  style={[styles.areaCard, { borderColor: theme.border, backgroundColor: theme.surface }]}
-                >
-                  <View style={[styles.areaIcon, { backgroundColor: `${color}22` }]}>
-                    <Feather name={icon} size={16} color={color} />
-                  </View>
-                  <Text style={[styles.areaTitle, { color: theme.text }]} numberOfLines={1}>
-                    {project.name}
-                  </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "600" }}>
-                    {open} open · {project.kind === "maintenance" ? "Ongoing" : "Finishable"}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : (
-            <ModuleEmpty text="Projects become life areas here — Career, School, Home, and the rest." />
-          )}
-        </DashboardModule>
-
-        <DashboardModule icon="trending-up" title="Momentum">
-          <ProgressBar label="Day" value={progress.day} color={theme.blue} />
-          <ProgressBar label="Week" value={progress.week} color={theme.success} />
-          <ProgressBar label="Month" value={progress.month} color={theme.warning} />
-          <View style={styles.habitSummary}>
-            <Text style={[styles.habitCount, { color: theme.text }]}>
-              {habitsDone}/{workspace.life.habits.length || 0}
-            </Text>
-            <Text style={[styles.habitMeta, { color: theme.muted }]}>habits today</Text>
-            <Pressable onPress={() => openCollection("habits")} hitSlop={8}>
-              <Text style={{ color: theme.accent, fontWeight: "800", fontSize: 12 }}>Manage</Text>
-            </Pressable>
-          </View>
           {workspace.life.habits.slice(0, 3).map((habit) => {
             const done = isHabitDone(habit, today);
             const kind = habitKind(habit);
@@ -438,6 +334,73 @@ export function LifeDashboardScreen() {
               />
             );
           })}
+          <DashboardRow
+            icon="activity"
+            title="Day log"
+            meta="Habits, focus, memories and more"
+            color={theme.muted}
+            onPress={() => navigation.navigate("LifeDay")}
+          />
+          <DashboardRow
+            icon="sunrise"
+            title="Plan tomorrow"
+            color={theme.muted}
+            onPress={() => setPlanTomorrowOpen(true)}
+          />
+        </DashboardModule>
+
+        <DashboardModule
+          icon="calendar"
+          title="This week"
+          action="Calendar"
+          onAction={() => navigation.navigate("CalendarTab")}
+        >
+          {weekPulse.length ? (
+            weekPulse.map((item) => (
+              <DashboardRow
+                key={item.id}
+                icon={item.icon}
+                title={item.title}
+                meta={item.meta}
+                color={item.color}
+                onPress={item.onPress}
+              />
+            ))
+          ) : (
+            <DashboardRow icon="calendar" title="Nothing scheduled" color={theme.muted} />
+          )}
+        </DashboardModule>
+
+        <DashboardModule
+          icon="folder"
+          title="Projects"
+          action="See all"
+          onAction={() => navigation.navigate("ProjectsDirectory")}
+          plain
+        >
+          {areas.length ? (
+            <View style={styles.areaGrid}>
+              {areas.map(({ project, open, icon, color }) => (
+                <Pressable
+                  key={project.name}
+                  onPress={() => navigation.navigate("ProjectDetail", { projectName: project.name })}
+                  style={[styles.areaCard, { borderColor: theme.border, backgroundColor: theme.surface }]}
+                >
+                  <View style={[styles.areaIcon, { backgroundColor: `${color}22` }]}>
+                    <Feather name={icon} size={16} color={color} />
+                  </View>
+                  <Text style={[styles.areaTitle, { color: theme.text }]} numberOfLines={1}>
+                    {project.name}
+                  </Text>
+                  <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "600" }}>
+                    {open ? `${open} open` : "Nothing open"}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            <Text style={{ color: theme.muted, fontSize: 13 }}>No projects yet.</Text>
+          )}
         </DashboardModule>
 
         <DashboardModule icon="edit-3" title="Recent notes" action="Library" onAction={() => navigation.navigate("LibraryTab")}>
@@ -447,16 +410,16 @@ export function LifeDashboardScreen() {
                 key={note.id}
                 icon="edit-3"
                 title={note.title}
-                meta={new Date(note.updatedAt).toLocaleDateString()}
+                meta={new Date(note.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                 onPress={note.open}
               />
             ))
           ) : (
-            <ModuleEmpty text="Handwritten and typed notes will appear here." />
+            <DashboardRow icon="edit-3" title="No notes yet" color={theme.muted} />
           )}
         </DashboardModule>
 
-        <DashboardModule icon="compass" title="Life databases">
+        <DashboardModule icon="grid" title="Collections" plain>
           <View style={styles.databaseGrid}>
             <DatabaseButton icon="check-circle" label="Habits" onPress={() => openCollection("habits")} />
             <DatabaseButton icon="coffee" label="Recipes" onPress={() => openCollection("recipes")} />
@@ -469,33 +432,60 @@ export function LifeDashboardScreen() {
           </View>
         </DashboardModule>
 
-        <DashboardModule icon="image" title="Vision board" action="Open" onAction={() => openCollection("vision")}>
-          {workspace.life.vision.length ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.visionRow}>
-              {workspace.life.vision.slice(0, 5).map((item) => (
-                <Pressable
-                  key={item.id}
-                  onPress={() => openCollection("vision")}
-                  style={[styles.visionTile, { backgroundColor: theme.soft }]}
-                >
-                  {item.imageUrl ? (
-                    <Image source={{ uri: item.imageUrl }} style={styles.visionImage} />
-                  ) : (
-                    <Feather name="image" size={24} color={theme.accent} />
-                  )}
-                  <Text style={styles.visionLabel} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          ) : (
-            <ModuleEmpty text="Add images or links that keep the bigger picture visible." />
-          )}
+        {workspace.life.vision.length ? (
+          <DashboardModule icon="image" title="Vision board" action="Open" onAction={() => openCollection("vision")} plain>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.visionRow}>
+                {workspace.life.vision.slice(0, 5).map((item) => (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => openCollection("vision")}
+                    style={[styles.visionTile, { backgroundColor: theme.soft }]}
+                  >
+                    {item.imageUrl ? (
+                      <Image source={{ uri: item.imageUrl }} style={styles.visionImage} />
+                    ) : (
+                      <Feather name="image" size={24} color={theme.accent} />
+                    )}
+                    <Text style={styles.visionLabel} numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+          </DashboardModule>
+        ) : null}
+
+        <DashboardModule icon="clock" title="Time gone by">
+          <ProgressBar label="Day" value={progress.day} color={theme.accent} />
+          <ProgressBar label="Week" value={progress.week} color={theme.accent} />
+          <ProgressBar label="Month" value={progress.month} color={theme.accent} />
         </DashboardModule>
       </ScrollView>
       <PlanTomorrowModal visible={planTomorrowOpen} onClose={() => setPlanTomorrowOpen(false)} />
     </Page>
+  );
+}
+
+function AddButton({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  onPress: () => void;
+}) {
+  const { theme } = useLifeOS();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label === "Mastery" ? "Open Mastery" : `New ${label.toLowerCase()}`}
+      style={({ pressed }) => [styles.addButton, { backgroundColor: theme.soft, opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Feather name={icon} size={18} color={theme.accent} />
+      <Text style={[styles.addLabel, { color: theme.text }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -510,8 +500,8 @@ function DatabaseButton({
 }) {
   const { theme } = useLifeOS();
   return (
-    <Pressable onPress={onPress} style={[styles.databaseButton, { borderColor: theme.border }]}>
-      <Feather name={icon} size={15} color={theme.blue} />
+    <Pressable onPress={onPress} style={[styles.databaseButton, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+      <Feather name={icon} size={15} color={theme.accent} />
       <Text style={[styles.databaseText, { color: theme.text }]}>{label}</Text>
       <Feather name="chevron-right" size={14} color={theme.muted} />
     </Pressable>
@@ -524,7 +514,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   title: { fontSize: 32, fontWeight: "800", marginTop: 2, letterSpacing: -0.4 },
   greeting: { fontSize: 15, marginTop: 4, fontWeight: "600" },
-  subGreeting: { fontSize: 12, marginTop: 4, lineHeight: 17 },
   headerActions: { flexDirection: "row", gap: 8 },
   iconBtn: {
     width: 44,
@@ -545,26 +534,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
   },
   badgeText: { color: "#FFF", fontSize: 9, fontWeight: "800" },
-  quickRow: { flexGrow: 1, justifyContent: "center", alignItems: "center", gap: 14 },
-  areaGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 6 },
+  addRow: { flexDirection: "row", gap: 8 },
+  addButton: { flex: 1, minHeight: 60, borderRadius: 14, alignItems: "center", justifyContent: "center", gap: 5 },
+  addLabel: { fontSize: 12, fontWeight: "700" },
+  areaGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   areaCard: {
-    width: "48.5%",
+    flexGrow: 1,
+    flexBasis: "46%",
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 12,
     gap: 6,
-    minHeight: 88,
   },
   areaIcon: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   areaTitle: { fontSize: 14, fontWeight: "800" },
-  habitSummary: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 8,
-    paddingVertical: 8,
-  },
-  habitCount: { fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  habitMeta: { fontSize: 12, flex: 1 },
   habitPlus: {
     width: 32,
     height: 32,
@@ -573,19 +556,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  databaseGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 8 },
+  databaseGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   databaseButton: {
-    width: "48.5%",
+    flexGrow: 1,
+    flexBasis: "46%",
     minHeight: 48,
     borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 10,
+    borderRadius: 14,
+    paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
   },
   databaseText: { flex: 1, fontSize: 12, fontWeight: "800" },
-  visionRow: { gap: 10, paddingVertical: 8 },
+  visionRow: { gap: 10 },
   visionTile: {
     width: 142,
     height: 112,

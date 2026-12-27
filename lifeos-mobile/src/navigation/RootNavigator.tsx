@@ -4,7 +4,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { DarkTheme, DefaultTheme, NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
-import { Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { OnboardingFlow } from "../components/OnboardingFlow";
 import { PaywallGate } from "../components/PaywallGate";
 import { FloatingTabBar } from "../components/FloatingTabBar";
@@ -66,9 +66,13 @@ const SchoolStack = createNativeStackNavigator();
 const WorkStack = createNativeStackNavigator();
 const CareerStack = createNativeStackNavigator();
 
+/** Only the iPhone bar has the page menu this tab lives in. */
+const IS_IPHONE = Platform.OS === "ios" && !Platform.isPad;
+
 /** Feather stroke icons — lighter and less boxy than filled Ionicons squares. */
 const TAB_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
   NowTab: "zap",
+  ExecutiveTab: "compass",
   TasksTab: "check-square",
   ListsTab: "list",
   CalendarTab: "calendar",
@@ -368,6 +372,13 @@ export function RootNavigator() {
           })}
         >
           <Tab.Screen name="NowTab" component={NowStackNavigator} options={{ title: "Now", tabBarLabel: "Now" }} />
+          {IS_IPHONE ? (
+            <Tab.Screen
+              name="ExecutiveTab"
+              component={ExecutiveHomeScreen}
+              options={{ title: "Executive Function", tabBarLabel: "Executive" }}
+            />
+          ) : null}
           <Tab.Screen name="TasksTab" component={TasksStackNavigator} options={{ title: "Tasks", tabBarLabel: "Tasks" }} />
           <Tab.Screen
             name="ListsTab"

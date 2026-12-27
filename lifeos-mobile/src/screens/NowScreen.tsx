@@ -8,14 +8,13 @@ import { ExecutiveStrip } from "../components/ExecutiveStrip";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { SearchModal } from "../components/SearchModal";
 import { useLifeOS } from "../lib/LifeOSContext";
-import { formatAmbientDuration, getGreeting, taskIsOpen, toDateKey } from "../lib/helpers";
+import { formatAmbientDuration, formatEventRange, getGreeting, taskIsOpen, toDateKey } from "../lib/helpers";
 import { useLayout } from "../lib/layout";
 import { clockIn, clockOut, getActiveEntry } from "../lib/timeTracking";
 import { FocusModal } from "../components/FocusModal";
 import { TodayBriefSection } from "../components/TodayBriefSection";
 import { buildNowGlance } from "../lib/nowGlance";
 import { AmbientStartModal, AmbientWrapupModal, BreakModal } from "../components/AmbientModals";
-import { AiTaskModal } from "../components/AiTaskModal";
 import { RecordMemoryModal } from "../components/RecordMemoryModal";
 import {
   buildCaptureCommands,
@@ -23,14 +22,17 @@ import {
   isInstantCaptureShortcut,
   resolveCaptureAction,
 } from "../lib/captureCommands";
-import { createNotebook, createPage } from "../lib/notebooks";
+import { createNotebook, createPage, primaryPageForNotebook } from "../lib/notebooks";
+import { CAL_PERSONAL_ID, findCalendar } from "../lib/calendars";
+import { findNotebooks, parseQuickCommand } from "../lib/quickCommand";
+import { isSpeechRecognitionAvailable, startDictation } from "../lib/speechRecognition";
 import {
   captureAddWorkDeliverable,
   captureAddWorkMeeting,
   captureAddWorkProject,
   captureAddWorkTask,
 } from "../lib/workos";
-import type { Project, Task } from "../types";
+import type { CalendarEvent, Notebook, Project, Task } from "../types";
 
 export function NowScreen() {
   const {
@@ -38,6 +40,7 @@ export function NowScreen() {
     theme,
     updateSettings,
     updateTasks,
+    updateCalendar,
     updateProjects,
     updateWork,
     updateTimeTracking,
@@ -49,7 +52,6 @@ export function NowScreen() {
   const { isTablet } = useLayout();
   const tabBarPad = useFloatingTabBarContentPadding(28);
   const [focusOpen, setFocusOpen] = useState(false);
-  const [aiTaskOpen, setAiTaskOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [ambientWrapupOpen, setAmbientWrapupOpen] = useState(false);
@@ -59,6 +61,10 @@ export function NowScreen() {
   const [captureFocused, setCaptureFocused] = useState(false);
   const captureBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [listening, setListening] = useState(false);
+  const stopListening = useRef<(() => void) | null>(null);
+  const calendarRef = useRef(workspace.calendar);
+  calendarRef.current = workspace.calendar;
 
   const openTimesheet = () =>
     navigation.navigate("WorkTab", { screen: "WorkDashboard", params: { openTimesheet: true } });
@@ -71,6 +77,7 @@ export function NowScreen() {
   useEffect(
     () => () => {
       if (captureBlurTimer.current) clearTimeout(captureBlurTimer.current);
+      stopListening.current?.();
     },
     [],
   );
@@ -208,9 +215,6 @@ export function NowScreen() {
         case "ambient":
           setAmbientStartOpen(true);
           break;
-        case "ai":
-          setAiTaskOpen(true);
-          break;
         case "spaces":
           navigation.navigate("LifeTab", { screen: "ProjectsDirectory" });
           break;
@@ -289,6 +293,92 @@ export function NowScreen() {
     return false;
   };
 
+  const openNotebook = (notebook: Notebook) => {
+    const page = primaryPageForNotebook(workspace.notebookPages, notebook.id);
+    navigation.navigate(
+      "LibraryTab",
+      page
+        ? { screen: "PageCanvas", params: { notebookId: notebook.id, pageId: page.id } }
+        : { screen: "NotebookDetail", params: { notebookId: notebook.id } },
+    );
+  };
+
+  /** "Add Q4 Meeting at 2pm on Wednesday to my calendar", "open notebook chem 204". */
+  const runQuickCommand = (raw: string) => {
+    const command = parseQuickCommand(raw);
+    if (!command) return false;
+    if (command.type === "incomplete") {
+      // Leave the text in the box so it can be finished.
+      Alert.alert("Almost", command.message);
+      return true;
+    }
+    if (command.type === "openNotebook") {
+      const matches = findNotebooks(workspace.notebookHub.notebooks, command.name);
+      if (!matches.length) {
+        Alert.alert("No notebook found", `Nothing in your Library matches “${command.name}”.`);
+        return true;
+      }
+      finishCaptureCommand();
+      if (matches.length === 1) openNotebook(matches[0]);
+      else {
+        Alert.alert("Which one?", undefined, [
+          ...matches.slice(0, 6).map((notebook) => ({ text: notebook.name, onPress: () => openNotebook(notebook) })),
+          { text: "Cancel", style: "cancel" as const },
+        ]);
+      }
+      return true;
+    }
+    const calendar = findCalendar(workspace.calendars, CAL_PERSONAL_ID) ?? workspace.calendars[0];
+    const event: CalendarEvent = {
+      id: `lifeos-${Date.now()}`,
+      title: command.title,
+      start: command.start,
+      end: command.end,
+      source: "LifeOS",
+      calendarId: calendar?.id ?? CAL_PERSONAL_ID,
+      color: calendar?.color,
+    };
+    void updateCalendar([...workspace.calendar, event]);
+    finishCaptureCommand();
+    const day = new Date(event.start).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+    Alert.alert("Added to your calendar", `${event.title}\n${day}\n${formatEventRange(event)}`, [
+      { text: "Undo", onPress: () => void updateCalendar(calendarRef.current.filter((item) => item.id !== event.id)) },
+      { text: "OK", style: "cancel" },
+    ]);
+    return true;
+  };
+
+  /** Tap to talk, tap again to run it. Anything that isn't a command stays in the box. */
+  const toggleListening = async () => {
+    if (listening) {
+      stopListening.current?.();
+      stopListening.current = null;
+      setListening(false);
+      runQuickCommand(captureInput);
+      return;
+    }
+    let heard = "";
+    setCaptureInput("");
+    setListening(true);
+    stopListening.current = await startDictation({
+      onEnd: () => {
+        stopListening.current?.();
+        stopListening.current = null;
+        setListening(false);
+      },
+      onResult: (spoken, isFinal) => {
+        const next = `${heard} ${spoken}`.trim();
+        setCaptureInput(next);
+        if (isFinal) heard = next;
+      },
+      onError: (message) => {
+        setListening(false);
+        if (message === "not-allowed") Alert.alert("Microphone needed", "Allow speech recognition in Settings to talk to LifeOS.");
+        else if (message !== "no-speech") Alert.alert("Couldn’t hear that", "Try again, or type it in.");
+      },
+    });
+  };
+
   const handleCaptureFocus = () => {
     if (captureBlurTimer.current) clearTimeout(captureBlurTimer.current);
     setCaptureFocused(true);
@@ -339,13 +429,13 @@ export function NowScreen() {
               <TextInput
                 value={captureInput}
                 onChangeText={setCaptureInput}
-                placeholder="Tap for commands, or type /"
+                placeholder={listening ? "Listening… tap the square when you’re done" : "Tell LifeOS what to do, or type /"}
                 placeholderTextColor={theme.muted}
                 returnKeyType="go"
                 onFocus={handleCaptureFocus}
                 onBlur={handleCaptureBlur}
                 onSubmitEditing={() => {
-                  if (runCaptureCommand(captureInput)) return;
+                  if (runCaptureCommand(captureInput) || runQuickCommand(captureInput)) return;
                   if (captureInput.trim()) {
                     addCapturedTask(captureInput.trim());
                     finishCaptureCommand();
@@ -353,9 +443,22 @@ export function NowScreen() {
                 }}
                 style={[styles.captureInput, { color: theme.text }]}
               />
+              {isSpeechRecognitionAvailable() ? (
+                <Pressable
+                  onPress={() => void toggleListening()}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel={listening ? "Stop and run command" : "Speak a command"}
+                >
+                  <Feather name={listening ? "square" : "mic"} size={18} color={listening ? theme.danger : theme.accent} />
+                </Pressable>
+              ) : null}
             </View>
             <Text style={[styles.captureHint, { color: theme.muted }]}>
-              /t · /tm · /asg · /break · /focus · /a · /clock
+              Try “add lunch at noon on Friday” or “open notebook chem 204”
+            </Text>
+            <Text style={[styles.captureHint, { color: theme.muted }]}>
+              /t · /tm · /asg · /break · /focus · /clock
               {enableWorkOS ? " · /w task" : ""}
               {enableMasterOS ? " · /mos" : ""}
             </Text>
@@ -551,7 +654,6 @@ export function NowScreen() {
       />
       <AmbientStartModal visible={ambientStartOpen} onClose={() => setAmbientStartOpen(false)} />
       <BreakModal visible={breakOpen} onClose={() => setBreakOpen(false)} />
-      <AiTaskModal visible={aiTaskOpen} onClose={() => setAiTaskOpen(false)} />
     </Page>
   );
 }

@@ -1,4 +1,4 @@
-import { matchKeptItems, retrievalSnippet } from "./match";
+import { matchKeptItems } from "./match";
 import { parseKeptUtterance, summarizeCommand } from "./parse";
 import type { KeptCommand, KeptHub, KeptIntentResult } from "./types";
 
@@ -83,11 +83,7 @@ function asCommand(raw: unknown): KeptCommand | null {
   }
 }
 
-/**
- * Schema-validate an AI-proposed command. Rejects fabricated locations by
- * requiring SAVE/UPDATE location strings to be non-empty client/AI text —
- * never inventing a place from thin air here.
- */
+/** Schema-validate a command from the client. */
 export function validateKeptCommand(raw: unknown): KeptCommand | null {
   return asCommand(raw);
 }
@@ -170,73 +166,5 @@ export function resolveKeptIntent(
     command: parsed,
     confidence: 0.85,
     summary: summarizeCommand(parsed),
-  };
-}
-
-/** Build a compact AI prompt context — never the whole hub. */
-export function keptAiContext(utterance: string, hub: KeptHub, includePrivate = false) {
-  return {
-    utterance: utterance.trim().slice(0, 500),
-    candidates: retrievalSnippet(hub, utterance, { includePrivate, limit: 6 }),
-    knownLocations: [
-      ...new Set(
-        hub.items
-          .filter((i) => !i.forgottenAt && !i.archived && (includePrivate || i.privacy !== "private"))
-          .map((i) => i.location)
-          .slice(0, 20),
-      ),
-    ],
-    rules: [
-      "Only physical objects and locations.",
-      "Never invent a location that was not said or listed.",
-      "Reply with one command JSON: kind SAVE|FIND|UPDATE|LIST_BY_LOCATION|FORGET|CLARIFY.",
-      "Use candidate ids when matching existing items.",
-    ],
-  };
-}
-
-export function mergeAiIntent(
-  utterance: string,
-  hub: KeptHub,
-  aiRaw: unknown,
-  opts?: { includePrivate?: boolean },
-): KeptIntentResult {
-  const local = resolveKeptIntent(utterance, hub, opts);
-  if (local.confidence >= 0.8 && local.command.kind !== "CLARIFY") {
-    return local;
-  }
-
-  const validated = validateKeptCommand(aiRaw);
-  if (!validated) return local;
-
-  // Reject fabricated locations: SAVE must have a location that appears in
-  // the utterance or known locations (case-insensitive substring).
-  if (validated.kind === "SAVE" || (validated.kind === "UPDATE" && validated.location)) {
-    const location =
-      validated.kind === "SAVE" ? validated.location : validated.location || "";
-    const said = utterance.toLowerCase();
-    const known = keptAiContext(utterance, hub, opts?.includePrivate).knownLocations.map((l) =>
-      l.toLowerCase(),
-    );
-    const ok =
-      !location ||
-      said.includes(location.toLowerCase()) ||
-      known.some((k) => k === location.toLowerCase() || k.includes(location.toLowerCase()));
-    if (!ok) {
-      return {
-        command: {
-          kind: "CLARIFY",
-          question: `I heard a place I can't verify (“${location}”). Where is it, exactly?`,
-        },
-        confidence: 0.3,
-        summary: "Unverified location",
-      };
-    }
-  }
-
-  return {
-    command: validated,
-    confidence: 0.7,
-    summary: summarizeCommand(validated),
   };
 }

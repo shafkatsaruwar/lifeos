@@ -230,7 +230,7 @@ All under `app/api/**` (Next.js Route Handlers on Vercel):
 
 | Route area | Purpose |
 |------------|---------|
-| `/api/ai` | NL task parsing / AI assists |
+| `/api/calendar-import` | Calendar events from a photo or PDF (Anthropic); sign-in required |
 | `/api/mcp`, `/api/mcp/http` | MCP JSON-RPC (+ SSE); gated by `LIFEOS_MCP_TOKEN` |
 | `/api/gmail/**` | Gmail OAuth + calendar sync helpers |
 | `/api/outlook/**` | Outlook OAuth + calendar sync |
