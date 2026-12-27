@@ -4,7 +4,7 @@ import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "rea
 import { ActionButton } from "./UI";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { mergeCalendarEvents } from "../lib/api";
-import { formatEventRange } from "../lib/helpers";
+import { formatEventRange, getEventDateRange } from "../lib/helpers";
 import {
   clearPendingIcsImport,
   selectedIcsImportEvents,
@@ -13,7 +13,25 @@ import {
   type IcsImportBatch,
 } from "../lib/icsImportQueue";
 import { eventNotesLabel, eventPlaceLabel, resolveEventMeeting } from "../lib/meetingLinks";
+import { repeatLabel } from "../lib/recurrence";
 import { navigationRef } from "../navigation/navigationRef";
+import type { CalendarEvent } from "../types";
+
+const dayLabel = (dateKey: string) =>
+  new Date(`${dateKey}T12:00`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+
+/** The date matters most here: it's what people check before adding. */
+function whenLabel(event: CalendarEvent) {
+  const { startKey, endKey } = getEventDateRange(event);
+  const range = startKey === endKey ? `${dayLabel(startKey)}, ${formatEventRange(event)}` : formatEventRange(event);
+  if (!event.repeat || event.repeat === "never") return range;
+  return `${range} · ${repeatLabel(event.repeat)}${event.repeatUntil ? ` until ${dayLabel(event.repeatUntil)}` : ""}`;
+}
 
 /** Global review sheet: stage ICS → pick events → only then write calendar. */
 export function IcsImportReviewHost() {
@@ -106,7 +124,7 @@ export function IcsImportReviewHost() {
                       {event.title}
                     </Text>
                     <Text style={{ color: theme.muted, fontSize: 12, marginTop: 2 }}>
-                      {formatEventRange(event)}
+                      {whenLabel(event)}
                       {duplicate ? " · already on calendar" : ""}
                     </Text>
                     {place ? (

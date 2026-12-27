@@ -48,6 +48,7 @@ import {
   toDateKey,
 } from "../lib/helpers";
 import { fetchIcsFromUrl, hashIcalUrl, parseIcsEvents, recolorIcalSubscriptionEvents, removeIcalSubscriptionEvents, replaceIcalSubscriptionEvents } from "../lib/api";
+import { extractEventsFromFile, pickEventPdf, pickEventPhoto, type EventFile } from "../lib/eventFileImport";
 import { stageIcsImport } from "../lib/icsImportQueue";
 import { looksLikeIcalFeedUrl } from "../lib/lifeosUrl";
 import {
@@ -715,6 +716,19 @@ export function CalendarScreen() {
       }
     } catch (err: any) {
       Alert.alert("Import failed", err?.message || "Could not read that .ics file.");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const doImportFromFile = async (pick: () => Promise<EventFile | null>) => {
+    if (importing) return;
+    setImporting(true);
+    try {
+      const file = await pick();
+      if (file && stageParsed(await extractEventsFromFile(file), file.name)) setImportOpen(false);
+    } catch (err: any) {
+      Alert.alert("Import failed", err?.message || "Could not read that file.");
     } finally {
       setImporting(false);
     }
@@ -1434,6 +1448,26 @@ export function CalendarScreen() {
               <Text style={[styles.importSub, { color: theme.muted }]}>
                 Subscribe to public webcal / .ics feeds, or preview a one-time .ics import before anything is added.
               </Text>
+
+              <Text style={[styles.fieldLabel, { color: theme.muted }]}>From a photo or PDF</Text>
+              <Text style={[styles.importSub, { color: theme.muted }]}>
+                Pick a flyer, schedule or syllabus and check the events before they’re added. The file is sent to
+                Claude, Anthropic’s AI, to find the dates. LifeOS doesn’t keep it.
+              </Text>
+              <View style={styles.row}>
+                <ActionButton
+                  label={importing ? "Reading…" : "Photo"}
+                  icon="image"
+                  onPress={() => void doImportFromFile(pickEventPhoto)}
+                  disabled={importing}
+                />
+                <ActionButton
+                  label={importing ? "Reading…" : "PDF"}
+                  icon="file-text"
+                  onPress={() => void doImportFromFile(pickEventPdf)}
+                  disabled={importing}
+                />
+              </View>
 
               {subscriptions.length ? (
                 <View style={{ gap: 10, marginBottom: 4 }}>
