@@ -22,6 +22,7 @@ export const metadata: Metadata = {
   description: "A calm personal operating system for deciding what matters now.",
   icons: {
     icon: "/favicon.svg",
+    apple: "/apple-touch-icon.png",
   },
   appleWebApp: {
     capable: true,

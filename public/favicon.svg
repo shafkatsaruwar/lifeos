@@ -1,8 +1,1 @@
-<svg width="192" height="192" viewBox="0 0 192 192" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="192" height="192" rx="45" fill="#1a1a1a"/>
-  <g transform="translate(54, 54)">
-    <rect x="4" y="36" width="16" height="48" fill="white" rx="3"/>
-    <rect x="28" y="12" width="16" height="72" fill="white" rx="3"/>
-    <rect x="52" y="28" width="16" height="56" fill="white" rx="3"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="LifeOS"><title>LifeOS</title><rect width="32" height="32" rx="7.5" fill="#10273B"></rect><g transform="translate(4.8 4.8) scale(.7)"><rect x="2" y="2" width="10" height="17" rx="3.4" fill="#4AD3D0"></rect><rect x="13.5" y="2" width="16.5" height="17" rx="3.4" fill="#C4FBF1"></rect><rect x="2" y="20.5" width="28" height="9.5" rx="3.4" fill="#1C93AB"></rect></g></svg>
