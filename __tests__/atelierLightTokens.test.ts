@@ -2,33 +2,33 @@ import fs from "fs";
 import path from "path";
 
 /**
- * Guards Atelier Light freeze across LifeOS 3.0 phases.
+ * Guards the Midnight Lagoon Atelier Light tokens (rebranded Dec 2026).
  * Dark may change under `.dark` / `[data-personality="atelier-dark"]` only.
  */
 
 const LIGHT_HEXES = {
-  "--canvas": "#F7F9FC",
+  "--canvas": "#F3F9FA",
   "--panel": "#FFFFFF",
-  "--surface-2": "#EEF3FA",
-  "--ink": "#111827",
-  "--muted": "#64748B",
-  "--line": "#E2E8F0",
-  "--accent": "#2563EB",
-  "--accent-2": "#7C3AED",
+  "--surface-2": "#E2F3F5",
+  "--ink": "#0A2233",
+  "--muted": "#557080",
+  "--line": "#D8E6EA",
+  "--accent": "#0C758A",
+  "--accent-2": "#1C93AB",
   "--accent-teal": "#0D9488",
   "--accent-coral": "#F43F5E",
 } as const;
 
 const DARK_HEXES = {
-  "--canvas": "#0B1020",
-  "--sidebar": "#101729",
-  "--panel": "#141C2E",
-  "--surface-2": "#1A2438",
-  "--ink": "#E8EEF8",
-  "--muted": "#8B9BB4",
-  "--line": "#1E2A3F",
-  "--accent": "#5B8DEF",
-  "--accent-2": "#8B7EC8",
+  "--canvas": "#0B1729",
+  "--sidebar": "#0E1D31",
+  "--panel": "#122438",
+  "--surface-2": "#18304A",
+  "--ink": "#E6F4F6",
+  "--muted": "#8BA6B8",
+  "--line": "#203A52",
+  "--accent": "#1E96AE",
+  "--accent-2": "#4AD3D0",
 } as const;
 
 function extractBlock(css: string, startPattern: RegExp): string {
@@ -40,7 +40,7 @@ function extractBlock(css: string, startPattern: RegExp): string {
   return from.slice(0, end + 2);
 }
 
-describe("Atelier token freeze / Phase 2 Dark", () => {
+describe("Atelier token freeze (Midnight Lagoon)", () => {
   const cssPath = path.join(process.cwd(), "app/globals.css");
   const css = fs.readFileSync(cssPath, "utf8");
 
@@ -58,17 +58,5 @@ describe("Atelier token freeze / Phase 2 Dark", () => {
     }
     expect(dark).toContain("--glow-accent:");
     expect(dark).toContain("--glow-violet:");
-  });
-
-  it("Light block still matches design-archive snapshot hexes", () => {
-    const archivePath = path.join(
-      process.cwd(),
-      "docs/design-archive/current-2026-10-18/snapshots/globals.css",
-    );
-    const archive = fs.readFileSync(archivePath, "utf8");
-    const archiveRoot = extractBlock(archive, /:root\s*\{/);
-    for (const [token, hex] of Object.entries(LIGHT_HEXES)) {
-      expect(archiveRoot).toContain(`${token}:${hex}`);
-    }
   });
 });

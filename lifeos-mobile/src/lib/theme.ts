@@ -51,19 +51,19 @@ export function workspaceColorFor(
 
 /** Atelier Light — matches web `:root` / `[data-personality="atelier-light"]`. */
 export const LIGHT = {
-  bg: "#F7F9FC",
+  bg: "#F3F9FA",
   surface: "#FFFFFF",
-  text: "#111827",
-  muted: "#64748B",
-  border: "#E2E8F0",
+  text: "#0A2233",
+  muted: "#557080",
+  border: "#D8E6EA",
   /** Web Light default CSS accent; user accent still overrides via resolveTheme. */
-  accent: "#2563EB",
+  accent: "#0C758A",
   danger: "#D95754",
-  soft: "#EEF3FA",
+  soft: "#E2F3F5",
   highlight: "#F5E7DF",
   success: "#31926A",
   warning: "#D38232",
-  blue: "#3F7ED7",
+  blue: "#1C7FA0",
 };
 
 /**
@@ -71,18 +71,18 @@ export const LIGHT = {
  * (navy/charcoal command center — not inverted Light).
  */
 export const DARK = {
-  bg: "#0B1020",
-  surface: "#141C2E",
-  text: "#E8EEF8",
-  muted: "#8B9BB4",
-  border: "#1E2A3F",
-  accent: "#5B8DEF",
+  bg: "#0B1729",
+  surface: "#122438",
+  text: "#E6F4F6",
+  muted: "#8BA6B8",
+  border: "#203A52",
+  accent: "#1E96AE",
   danger: "#E07A8A",
-  soft: "#1A2438",
+  soft: "#18304A",
   highlight: "#302724",
   success: "#3DB8A8",
   warning: "#E0A45A",
-  blue: "#5B8DEF",
+  blue: "#5FB8D6",
 };
 
 export type Theme = typeof LIGHT;
@@ -98,11 +98,12 @@ export function personalityFromDark(dark: boolean): MobilePersonality {
 export function resolveTheme(dark: boolean, accent?: string): Theme {
   const base = dark ? DARK : LIGHT;
   const next = accent?.trim();
-  if (!next) return base;
+  // The brand teal keeps its own light and dark shades; any other pick is used as is.
+  if (!next || next.toLowerCase() === LIGHT.accent.toLowerCase()) return base;
   return {
     ...base,
     accent: next,
-    soft: dark ? "#1A2438" : `${next}18`,
+    soft: dark ? DARK.soft : `${next}18`,
   };
 }
 

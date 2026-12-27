@@ -26,7 +26,7 @@ import {
 } from "../lib/entitlement";
 import { CAREER_IOS_ENABLED } from "../lib/careerFlag";
 import { CAREER_PAGE_ENABLED } from "../lib/careerPage";
-import { SPACE_COLORS, DEFAULT_WORKSPACE_COLORS, workspaceColorFor } from "../lib/theme";
+import { LIGHT, SPACE_COLORS, DEFAULT_WORKSPACE_COLORS, workspaceColorFor } from "../lib/theme";
 import { appearancePatchForThemeMode } from "../../../lib/appearancePrefs";
 import type { CalendarDefaultView, EnergyLevel, ThemeMode } from "../types";
 
@@ -42,7 +42,7 @@ export function SettingsScreen() {
   const [promo, setPromo] = useState("");
   const systemDark = useColorScheme() === "dark";
   const themeMode = workspace.settings.themeMode ?? "system";
-  const accent = workspace.settings.accent?.trim() || theme.accent;
+  const accent = workspace.settings.accent?.trim() || LIGHT.accent;
   const setThemeMode = (mode: ThemeMode) => {
     const { themeMode: nextMode, personality } = appearancePatchForThemeMode(mode, systemDark);
     patchSettings({ themeMode: nextMode, personality });
@@ -78,8 +78,9 @@ export function SettingsScreen() {
 
   const accentOptions = useMemo(() => {
     const normalized = accent.toLowerCase();
-    if (SPACE_COLORS.some((color) => color.toLowerCase() === normalized)) return [...SPACE_COLORS];
-    return [accent, ...SPACE_COLORS];
+    const options: string[] = [LIGHT.accent, ...SPACE_COLORS];
+    if (options.some((color) => color.toLowerCase() === normalized)) return options;
+    return [accent, ...options];
   }, [accent]);
 
   const saveName = () => updateSettings({ ...workspace.settings, preferredName: name.trim() || undefined });

@@ -1,7 +1,7 @@
 # LifeOS Design System
 
 **Status:** Living document — **Atelier Light frozen**; **Atelier Dark Phase 2+**; **Phases 5–8 shipped on stacked branches**  
-**Last updated:** 2026-10-18  
+**Last updated:** 2026-12-26  
 **Canonical implementations:**  
 - Web tokens → `app/globals.css` (`:root` / `.dark` + `[data-personality]`)  
 - Mobile theme → `lifeos-mobile/src/lib/theme.ts` (Phase 8: Atelier Light/Dark hex parity with web)  
@@ -28,8 +28,8 @@ Preference SoT: `settings.themeMode` (`system` \| `light` \| `dark`). Web dual-w
 3. **Single UI font** — SF Pro Display Medium shipped as `LifeOS` for both chrome and display (no Inter / serif stack).  
 4. **Environment color as signal** — Life / School / Work / etc. tint icons and active nav, not the whole chrome.  
 5. **Cards, not dashboards of glass** — Prefer simple bordered panels with light shadow over heavy glassmorphism.  
-6. **One accent, many statuses** — Default CSS accent is blue (`#2563EB`); user/workspace accents override `--accent`.  
-7. **Cross-surface parity** — Mobile maps the same token names to RN styles; don’t drift Light hexes without updating the archive.
+6. **One accent, many statuses** — Default accent is the brand teal (`#0C758A` light, `#1E96AE` dark); user/workspace accents override `--accent`.  
+7. **Cross-surface parity** — Mobile maps the same token names to RN styles; don’t drift hexes between web and mobile.
 
 ---
 
@@ -48,21 +48,21 @@ Do not restore the classic dark `#242428` mark unless explicitly redesigning bra
 
 ## 3. Color
 
-### 3.1 Core semantic tokens (Atelier Light — frozen)
+### 3.1 Core semantic tokens (Midnight Lagoon)
 
 Values match shipped `app/globals.css` `:root`:
 
-| Token | Web CSS | Light (frozen) | Dark (Phase 2) | Mobile key |
+| Token | Web CSS | Light | Dark | Mobile key |
 |-------|---------|----------------|----------------|------------|
-| Canvas / page bg | `--canvas` | `#F7F9FC` | `#0B1020` | `theme.bg` |
-| Sidebar | `--sidebar` | (uses panel mix) | `#101729` | — |
-| Panel / surface | `--panel` | `#FFFFFF` | `#141C2E` | `theme.surface` |
-| Surface 2 | `--surface-2` | `#EEF3FA` | `#1A2438` | — |
-| Ink / text | `--ink` | `#111827` | `#E8EEF8` | `theme.text` |
-| Muted | `--muted` | `#64748B` | `#8B9BB4` | `theme.muted` |
-| Line / border | `--line` | `#E2E8F0` | `#1E2A3F` | `theme.border` |
-| Accent | `--accent` | `#2563EB` | `#5B8DEF` | `theme.accent` |
-| Accent 2 | `--accent-2` | `#7C3AED` | `#8B7EC8` | — |
+| Canvas / page bg | `--canvas` | `#F3F9FA` | `#0B1729` | `theme.bg` |
+| Sidebar | `--sidebar` | (uses panel mix) | `#0E1D31` | — |
+| Panel / surface | `--panel` | `#FFFFFF` | `#122438` | `theme.surface` |
+| Surface 2 | `--surface-2` | `#E2F3F5` | `#18304A` | — |
+| Ink / text | `--ink` | `#0A2233` | `#E6F4F6` | `theme.text` |
+| Muted | `--muted` | `#557080` | `#8BA6B8` | `theme.muted` |
+| Line / border | `--line` | `#D8E6EA` | `#203A52` | `theme.border` |
+| Accent | `--accent` | `#0C758A` | `#1E96AE` | `theme.accent` |
+| Accent 2 | `--accent-2` | `#1C93AB` | `#4AD3D0` | — |
 | Accent teal | `--accent-teal` | `#0D9488` | `#3DB8A8` | — |
 | Accent coral | `--accent-coral` | `#F43F5E` | `#E07A8A` | — |
 
@@ -80,7 +80,7 @@ Mobile `LIGHT` / `DARK` in `theme.ts` match web Atelier Light/Dark hexes (Phase 
 | `danger` | `#D95754` family | Destructive actions |
 | `success` | `#31926A` family | Positive / done accents |
 | `warning` | `#D38232` family | Caution / medium emphasis |
-| `blue` | `#3F7ED7` family | Info / calendar-adjacent |
+| `blue` | `#1C7FA0` family | Info / calendar-adjacent |
 
 ### 3.3 Section icon families (web + mobile)
 
@@ -88,7 +88,7 @@ Used for card header glyphs (`.section-icon`):
 
 | Family | Foreground | Soft fill (~8–15% alpha) |
 |--------|------------|---------------------------|
-| Violet | `#665DF6` | `#665DF615` |
+| Violet (now brand teal) | `var(--accent)` | `--accent` at 9% |
 | Blue | `#3F7ED7` | `#3F7ED715` |
 | Orange | `#D38232` | `#D3823215` |
 | Green | `#31926A` | `#31926A15` |
@@ -108,6 +108,8 @@ Active nav gets an **inset 3px accent bar** in the environment color.
 | Mastery / MasterOS | `#625AF6` | `--env-master` |
 
 Users can override via Settings → workspace colors.
+
+The mobile tab bar uses the app accent for every selected tab, not the environment color.
 
 ### 3.5 Priority colors
 

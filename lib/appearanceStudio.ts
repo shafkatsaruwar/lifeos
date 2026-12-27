@@ -28,7 +28,7 @@ export type AppearanceStudioState = {
   reduceMotion: boolean;
 };
 
-export const DEFAULT_ACCENT = "#625af6";
+export const DEFAULT_ACCENT = "#0C758A";
 export const DEFAULT_WALLPAPER_SOLID = "#0B1020";
 
 export const DEFAULT_APPEARANCE_STUDIO: AppearanceStudioState = {
@@ -42,6 +42,7 @@ export const DEFAULT_APPEARANCE_STUDIO: AppearanceStudioState = {
 };
 
 export const CURATED_ACCENTS = [
+  DEFAULT_ACCENT,
   "#625af6",
   "#2563EB",
   "#5B8DEF",
@@ -168,6 +169,12 @@ export function wallpaperCssFor(draft: Pick<AppearanceStudioState, "wallpaperId"
   return preset?.css ?? null;
 }
 
+/** The brand teal comes from the theme tokens, so it can differ in light and dark. */
+export function applyAccent(accent: string, root: HTMLElement = document.documentElement): void {
+  if (accent.toLowerCase() === DEFAULT_ACCENT.toLowerCase()) root.style.removeProperty("--accent");
+  else root.style.setProperty("--accent", accent);
+}
+
 /**
  * Apply wallpaper + glass chrome to the document without touching Firebase.
  * Safe to call on every draft tick for live preview.
@@ -187,7 +194,7 @@ export function applyAppearanceChrome(
     root.style.removeProperty("--wallpaper");
   }
   if (draft.accent) {
-    root.style.setProperty("--accent", draft.accent);
+    applyAccent(draft.accent, root);
   }
 }
 

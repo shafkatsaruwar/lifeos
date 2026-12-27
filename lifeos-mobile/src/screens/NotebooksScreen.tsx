@@ -49,11 +49,11 @@ type NoteRow =
   | { kind: "new"; id: "new" };
 
 const QUICK_BG = {
-  all: { light: "#E8E9ED", dark: "#2A2C31" },
+  all: { light: "#E1ECF0", dark: "#1B3348" },
   starred: { light: "#F5E7DF", dark: "#3A2E28" },
-  unfiled: { light: "#E4EEF8", dark: "#243040" },
-  trash: { light: "#EEEFF2", dark: "#2C2D32" },
-  templates: { light: "#EEF6E8", dark: "#273328" },
+  unfiled: { light: "#DAF1F4", dark: "#17394C" },
+  trash: { light: "#E9F0F2", dark: "#1D2F40" },
+  templates: { light: "#E0F5EE", dark: "#1A3B3A" },
 } as const;
 
 export function NotebooksScreen() {
@@ -522,7 +522,7 @@ export function NotebooksScreen() {
                 width: coverW,
                 height: coverH,
                 borderColor: theme.border,
-                backgroundColor: dark ? theme.surface : "#F0F1F4",
+                backgroundColor: dark ? theme.surface : "#E9F3F5",
               },
             ]}
           >

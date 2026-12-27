@@ -9,20 +9,20 @@ const themeSrc = readFileSync(join(__dirname, "../lifeos-mobile/src/lib/theme.ts
 
 describe("mobileThemeParity", () => {
   it("ships Atelier Light hexes matching web :root", () => {
-    expect(themeSrc).toContain('bg: "#F7F9FC"');
-    expect(themeSrc).toContain('text: "#111827"');
-    expect(themeSrc).toContain('muted: "#64748B"');
-    expect(themeSrc).toContain('border: "#E2E8F0"');
-    expect(themeSrc).toContain('accent: "#2563EB"');
+    expect(themeSrc).toContain('bg: "#F3F9FA"');
+    expect(themeSrc).toContain('text: "#0A2233"');
+    expect(themeSrc).toContain('muted: "#557080"');
+    expect(themeSrc).toContain('border: "#D8E6EA"');
+    expect(themeSrc).toContain('accent: "#0C758A"');
   });
 
   it("ships Atelier Dark command-center hexes matching web .dark", () => {
-    expect(themeSrc).toContain('bg: "#0B1020"');
-    expect(themeSrc).toContain('surface: "#141C2E"');
-    expect(themeSrc).toContain('text: "#E8EEF8"');
-    expect(themeSrc).toContain('muted: "#8B9BB4"');
-    expect(themeSrc).toContain('border: "#1E2A3F"');
-    expect(themeSrc).toContain('accent: "#5B8DEF"');
+    expect(themeSrc).toContain('bg: "#0B1729"');
+    expect(themeSrc).toContain('surface: "#122438"');
+    expect(themeSrc).toContain('text: "#E6F4F6"');
+    expect(themeSrc).toContain('muted: "#8BA6B8"');
+    expect(themeSrc).toContain('border: "#203A52"');
+    expect(themeSrc).toContain('accent: "#1E96AE"');
   });
 
   it("documents Expo ≠ CSS backdrop-filter port", () => {

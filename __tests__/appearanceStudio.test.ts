@@ -2,6 +2,8 @@ import {
   appearanceSettingsPatchFromStudio,
   appearanceStudioFromSettings,
   CURATED_ACCENTS,
+  DEFAULT_ACCENT,
+  applyAccent,
   DEFAULT_APPEARANCE_STUDIO,
   isGlassLevel,
   isWallpaperId,
@@ -72,5 +74,28 @@ describe("appearanceStudio", () => {
     expect(wallpaperCssFor({ wallpaperId: "aurora", wallpaperSolid: "#000" })).toContain("gradient");
     expect(WALLPAPER_PRESETS.length).toBeGreaterThanOrEqual(4);
     expect(CURATED_ACCENTS.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe("applyAccent", () => {
+  const fakeRoot = () => {
+    const vars: Record<string, string> = { "--accent": "#0ea5e9" };
+    const style = {
+      setProperty: (key: string, value: string) => { vars[key] = value; },
+      removeProperty: (key: string) => { delete vars[key]; },
+    };
+    return { vars, root: { style } as unknown as HTMLElement };
+  };
+
+  it("leaves the brand teal to the theme tokens so dark mode gets its own shade", () => {
+    const { vars, root } = fakeRoot();
+    applyAccent(DEFAULT_ACCENT.toLowerCase(), root);
+    expect(vars["--accent"]).toBeUndefined();
+  });
+
+  it("applies any other accent as picked", () => {
+    const { vars, root } = fakeRoot();
+    applyAccent("#db2777", root);
+    expect(vars["--accent"]).toBe("#db2777");
   });
 });
