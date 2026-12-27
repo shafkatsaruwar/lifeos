@@ -1,0 +1,37 @@
+name: Build iPhone app
+
+# Manual only: GitHub → Actions → Build iPhone app → Run workflow.
+# Starts a production iOS build on EAS, then submits it to TestFlight.
+# Signing files and the App Store Connect key must already be saved in EAS.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and send to TestFlight
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lifeos-mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: lifeos-mobile/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      # --no-wait: the build carries on at expo.dev after this job ends.
+      - name: Start build
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx eas-cli@latest build --platform ios --profile production --auto-submit --non-interactive --no-wait
