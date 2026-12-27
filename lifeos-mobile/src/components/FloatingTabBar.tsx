@@ -217,6 +217,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
         anchor={menuAnchor}
         width={220}
         align="leading"
+        style={styles.menu}
       >
         {pages.map((route) => {
           const options = descriptors[route.key]?.options ?? {};
@@ -233,14 +234,12 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
               }}
               style={({ pressed }) => [
                 styles.menuRow,
-                (selected || pressed) && { backgroundColor: theme.soft },
+                { backgroundColor: shade.fill, opacity: pressed ? 0.8 : 1 },
               ]}
             >
-              <View style={[styles.menuIcon, { backgroundColor: shade.fill }]}>
-                {options.tabBarIcon?.({ focused: selected, color: shade.ink, size: 18 })}
-              </View>
-              <Text style={[styles.menuLabel, { color: theme.text }]}>{options.title ?? route.name}</Text>
-              {selected ? <Feather name="check" size={16} color={theme.text} /> : null}
+              {options.tabBarIcon?.({ focused: selected, color: shade.ink, size: 20 })}
+              <Text style={[styles.menuLabel, { color: shade.ink }]}>{options.title ?? route.name}</Text>
+              {selected ? <Feather name="check" size={18} color={shade.ink} /> : null}
             </Pressable>
           );
         })}
@@ -296,8 +295,9 @@ const styles = StyleSheet.create({
   },
   pagePill: { flex: 1, minWidth: 0, height: "100%", flexDirection: "row", alignItems: "center", zIndex: 1 },
   pagePillCaret: { height: "100%", justifyContent: "center" },
-  menuRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 },
-  menuIcon: { width: 34, height: 34, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  /** Paint strip: the bands run edge to edge. */
+  menu: { paddingVertical: 0 },
+  menuRow: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 18 },
   menuLabel: { flex: 1, fontSize: 16, fontWeight: "600" },
   label: {
     fontSize: 10,
