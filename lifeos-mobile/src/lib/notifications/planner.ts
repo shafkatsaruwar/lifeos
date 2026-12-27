@@ -68,7 +68,9 @@ function planTaskNotifications(
   if (!deadline && !prefs.tasks && !prefs.dueDates) return [];
   if (task.priority === "High" && prefs.important === false && !prefs.tasks) return [];
 
-  const { at, dateOnly } = parseDueMs(task.due);
+  // A task with a clock time is due at that time, not at 9:00.
+  const timed = /^\d{4}-\d{2}-\d{2}$/.test(task.due) && /^\d{2}:\d{2}$/.test(task.startTime ?? "");
+  const { at, dateOnly } = parseDueMs(timed ? `${task.due}T${task.startTime}` : task.due);
   const selected = pickLeads(leads, !dateOnly);
   const out: PlannedNotification[] = [];
 

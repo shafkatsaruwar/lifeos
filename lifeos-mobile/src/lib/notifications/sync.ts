@@ -22,7 +22,7 @@ function fingerprint(workspace: Workspace) {
   const tasks = asList<Workspace["tasks"][number]>(workspace.tasks);
   const calendar = asList<Workspace["calendar"][number]>(workspace.calendar);
   const taskPart = tasks
-    .map((t) => `${t.id}:${t.due ?? ""}:${t.done ? 1 : 0}:${t.canceled ? 1 : 0}:${t.priority ?? ""}:${t.status ?? ""}`)
+    .map((t) => `${t.id}:${t.due ?? ""}:${t.startTime ?? ""}:${t.done ? 1 : 0}:${t.canceled ? 1 : 0}:${t.priority ?? ""}:${t.status ?? ""}`)
     .join("|");
   const calPart = calendar.map((e) => `${e.id}:${e.start}`).join("|");
   return `${prefs.enabled}:${JSON.stringify(prefs)}::${taskPart}::${calPart}`;
