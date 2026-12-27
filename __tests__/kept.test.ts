@@ -6,13 +6,11 @@ import {
   KEPT_MIC_INACTIVITY_MS,
   locationsIndex,
   matchKeptItems,
-  mergeAiIntent,
   normalizeKeptHub,
   normalizeKeptItem,
   parseKeptUtterance,
   recentKept,
   resolveKeptIntent,
-  retrievalSnippet,
   scoreKeptMatch,
   searchKept,
   validateKeptCommand,
@@ -96,7 +94,7 @@ describe("kept parse", () => {
   });
 });
 
-describe("kept match + retrieval", () => {
+describe("kept match", () => {
   const hub: KeptHub = {
     updatedAt: "2026-01-01T00:00:00.000Z",
     items: [
@@ -114,18 +112,6 @@ describe("kept match + retrieval", () => {
 
   it("hides private when includePrivate is false", () => {
     expect(matchKeptItems(hub, "passport", { includePrivate: false })).toHaveLength(0);
-    expect(retrievalSnippet(hub, "passport", { includePrivate: false })).toHaveLength(0);
-    expect(retrievalSnippet(hub, "passport", { includePrivate: true })[0]?.id).toBe("2");
-  });
-
-  it("does not send the whole collection to retrieval", () => {
-    const big: KeptHub = {
-      updatedAt: hub.updatedAt,
-      items: Array.from({ length: 40 }, (_, i) =>
-        baseItem({ id: `i${i}`, name: `Thing ${i}`, location: `Spot ${i}` }),
-      ),
-    };
-    expect(retrievalSnippet(big, "Thing 7", { limit: 5 }).length).toBeLessThanOrEqual(5);
   });
 });
 
@@ -204,17 +190,10 @@ describe("kept intents", () => {
     expect(validateKeptCommand({ kind: "SAVE", name: "Keys" })).toBeNull();
   });
 
-  it("resolves local intents and rejects fabricated AI locations", () => {
+  it("resolves local intents", () => {
     const hub = emptyKeptHub();
     const local = resolveKeptIntent("remember glasses on the nightstand", hub);
     expect(local.command.kind).toBe("SAVE");
-
-    const merged = mergeAiIntent("remember glasses", hub, {
-      kind: "SAVE",
-      name: "glasses",
-      location: "Mars colony locker 9",
-    });
-    expect(merged.command.kind).toBe("CLARIFY");
   });
 });
 

@@ -15,7 +15,6 @@ import { FocusModal } from "../components/FocusModal";
 import { TodayBriefSection } from "../components/TodayBriefSection";
 import { buildNowGlance } from "../lib/nowGlance";
 import { AmbientStartModal, AmbientWrapupModal, BreakModal } from "../components/AmbientModals";
-import { AiTaskModal } from "../components/AiTaskModal";
 import { RecordMemoryModal } from "../components/RecordMemoryModal";
 import {
   buildCaptureCommands,
@@ -49,7 +48,6 @@ export function NowScreen() {
   const { isTablet } = useLayout();
   const tabBarPad = useFloatingTabBarContentPadding(28);
   const [focusOpen, setFocusOpen] = useState(false);
-  const [aiTaskOpen, setAiTaskOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [ambientWrapupOpen, setAmbientWrapupOpen] = useState(false);
@@ -208,9 +206,6 @@ export function NowScreen() {
         case "ambient":
           setAmbientStartOpen(true);
           break;
-        case "ai":
-          setAiTaskOpen(true);
-          break;
         case "spaces":
           navigation.navigate("LifeTab", { screen: "ProjectsDirectory" });
           break;
@@ -355,7 +350,7 @@ export function NowScreen() {
               />
             </View>
             <Text style={[styles.captureHint, { color: theme.muted }]}>
-              /t · /tm · /asg · /break · /focus · /a · /clock
+              /t · /tm · /asg · /break · /focus · /clock
               {enableWorkOS ? " · /w task" : ""}
               {enableMasterOS ? " · /mos" : ""}
             </Text>
@@ -551,7 +546,6 @@ export function NowScreen() {
       />
       <AmbientStartModal visible={ambientStartOpen} onClose={() => setAmbientStartOpen(false)} />
       <BreakModal visible={breakOpen} onClose={() => setBreakOpen(false)} />
-      <AiTaskModal visible={aiTaskOpen} onClose={() => setAiTaskOpen(false)} />
     </Page>
   );
 }

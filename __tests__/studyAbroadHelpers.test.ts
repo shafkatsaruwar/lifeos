@@ -5,7 +5,6 @@ import {
 import {
   applicationReadiness,
   appendHistory,
-  buildStudyAbroadCopilotContext,
   createDocumentVariant,
   daysUntil,
   linkFundingToProgram,
@@ -58,12 +57,6 @@ describe("studyAbroadHelpers", () => {
     const hub = appendHistory(emptyStudyAbroadHub, "Linked funding", "DAAD", "program", "p1");
     expect(hub.history[0].title).toBe("Linked funding");
     expect(hub.history[0].contextId).toBe("p1");
-  });
-
-  it("buildStudyAbroadCopilotContext summarizes what matters", () => {
-    const ctx = buildStudyAbroadCopilotContext(emptyStudyAbroadHub);
-    expect(ctx.whatMattersNow.actionView).toBe("create-country");
-    expect(ctx.counts.programs).toBe(0);
   });
 
   it("createDocumentVariant clones SOP/CV bases", () => {

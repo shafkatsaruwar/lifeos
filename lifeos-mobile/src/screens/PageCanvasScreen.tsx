@@ -35,7 +35,6 @@ import { TemplatePicker } from "../components/TemplatePicker";
 import { Page } from "../components/UI";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { useLayout } from "../lib/layout";
-import { buildPageAiContext, isNotebookAiAvailable, runNotebookAi } from "../lib/notebookAi";
 import {
   isPdfPipelineAvailable,
   notebookPagesForExport,
@@ -667,26 +666,6 @@ export function PageCanvasScreen() {
     persistPage({ title: next });
   };
 
-  const askAi = async () => {
-    if (!page) return;
-    const result = await runNotebookAi({
-      action: "summarize-page",
-      notebookId,
-      pageId,
-      contextText: buildPageAiContext({
-        title: page.title,
-        textElements: texts,
-        recognitionTranscript:
-          page.recognition?.status === "ready" ? page.recognition.transcript : undefined,
-      }),
-      lifeOsContext: {
-        classId: notebook?.context?.classId,
-        projectName: notebook?.context?.projectName,
-      },
-    });
-    if (!result.ok) Alert.alert("Not available yet", result.reason);
-  };
-
   const openMore = () => {
     moreBtnRef.current?.measureInWindow((x, y, width, height) => {
       setMoreAnchor({ x, y, width, height });
@@ -1308,20 +1287,6 @@ export function PageCanvasScreen() {
           />
         </MenuSection>
         <MenuSection label="Other">
-          <MenuRow
-            label={isNotebookAiAvailable() ? "Ask AI about this page" : "AI"}
-            onPress={() =>
-              runMoreAction(() => {
-                if (isNotebookAiAvailable()) void askAi();
-                else {
-                  Alert.alert(
-                    "AI stays quiet for now",
-                    "Write first. Notebook AI actions will plug into LifeOS later without interrupting the page.",
-                  );
-                }
-              })
-            }
-          />
           <MenuRow
             label="Import PDF"
             onPress={() =>

@@ -12,8 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionButton } from "./UI";
 import { useLifeOS } from "../lib/LifeOSContext";
-import { captureLiveProofImage } from "../lib/focusEnforcer/camera";
-import { verifyFocusProof } from "../lib/focusEnforcer/verify";
+import { takeLiveProofPhoto } from "../lib/focusEnforcer/camera";
 import type { FocusProofPhase, FocusProofResult } from "../lib/focusEnforcer/shared";
 
 type Props = {
@@ -56,38 +55,18 @@ export function FocusProofModal({ visible, taskTitle, phase, onResult, onClose }
     [onResult, phase],
   );
 
-  const captureAndVerify = async () => {
+  const takePhoto = async () => {
     if (busy) return;
     setBusy(true);
     setStatusText("Opening camera…");
     try {
-      const shot = await captureLiveProofImage();
-      if (!shot) {
-        setStatusText(null);
-        return;
+      if (await takeLiveProofPhoto()) {
+        emit({ match: true, confidence: 1, reason: "Live photo taken.", manualOverride: false });
       }
-      setStatusText("Verifying…");
-      // Never log base64 — pass through verify only.
-      const verified = await verifyFocusProof({
-        taskTitle,
-        phase,
-        mimeType: shot.mimeType,
-        imageBase64: shot.base64,
-      });
-      emit({
-        match: verified.match,
-        confidence: verified.confidence,
-        reason: verified.reason,
-        manualOverride: false,
-      });
       setStatusText(null);
     } catch (error) {
       const message =
-        error instanceof Error && error.message === "PROOF_TOO_LARGE"
-          ? "Photo is too large. Try again closer / with less detail, or use manual override."
-          : error instanceof Error
-            ? error.message
-            : "Could not capture proof.";
+        error instanceof Error ? error.message : "Could not capture proof.";
       Alert.alert("Focus proof", message);
       setStatusText(null);
     } finally {
@@ -136,7 +115,7 @@ export function FocusProofModal({ visible, taskTitle, phase, onResult, onClose }
             <ActionButton
               label="Take live photo"
               icon="camera"
-              onPress={() => void captureAndVerify()}
+              onPress={() => void takePhoto()}
               disabled={busy}
             />
             <ActionButton

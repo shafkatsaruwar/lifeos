@@ -10,7 +10,6 @@ import {
   Focus,
   GraduationCap,
   Home,
-  Sparkles,
   Target,
 } from "lucide-react";
 
@@ -57,7 +56,6 @@ const RHYTHM_CHIPS = [
   { id: "focus", label: "Start focus", icon: Focus },
   { id: "plan", label: "Plan today", icon: CalendarDays },
   { id: "cmd", label: "Capture /t", icon: Command },
-  { id: "ai", label: "Ask Copilot", icon: Sparkles },
   { id: "class", label: "Link a class", icon: BookOpen },
 ] as const;
 

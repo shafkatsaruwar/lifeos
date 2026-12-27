@@ -60,6 +60,7 @@ When `proofRequired` is on (or a photo check fires):
 
 - Proof type is always **`live_camera`** — library uploads are not verified proof.
 - Phases: `start` | `check` | `complete`.
+- Taking the photo is the proof. It is not checked, saved, or sent.
 - Result: `match`, `confidence`, `reason`, optional `manualOverride`.
 
 Needs a **native EAS / TestFlight build** (not Expo Go).
@@ -99,7 +100,7 @@ Also tracked: started / completed counts, average start delay, checks passed/fai
 | Firebase | `users/{uid}/focusEnforcer` (prefs + sessions) |
 | Notification ids | Prefixed `fe:` — survive workspace sync |
 | Shared logic | `lib/focusEnforcer/` (types, timing, metrics, copy, recurrence) |
-| Mobile | `lifeos-mobile/src/lib/focusEnforcer/` (store, schedule, camera, verify, session actions) |
+| Mobile | `lifeos-mobile/src/lib/focusEnforcer/` (store, schedule, camera, session actions) |
 | Screens | `FocusEnforcerSetupScreen`, `FocusEnforcerSessionScreen`, `FocusEnforcerHistoryScreen` |
 | Bridge | `FocusEnforcerBridge` (reconcile / notifications while app is open) |
 

@@ -18,7 +18,6 @@ describe("captureCommands", () => {
         "/t",
         "/tm",
         "/asg",
-        "/a",
         "/spaces",
         "/break",
         "/focus",
@@ -52,11 +51,6 @@ describe("captureCommands", () => {
 
   it("resolves instant shortcuts", () => {
     expect(isInstantCaptureShortcut("/break")).toBe(true);
-    expect(isInstantCaptureShortcut("/a")).toBe(true);
-    expect(resolveCaptureAction("/a", { enableWorkOS: true })).toEqual({
-      type: "instant",
-      command: "ai",
-    });
     expect(resolveCaptureAction("/spaces", { enableWorkOS: true })).toEqual({
       type: "instant",
       command: "spaces",

@@ -1,34 +1,17 @@
 // Thin client for the deployed LifeOS Next.js backend.
 // Prefer EXPO_PUBLIC_LIFEOS_URL; otherwise production / localhost fallbacks in lifeosUrl.ts.
 
-import { auth } from "./firebase";
 import { resolveLifeosApiBase } from "./lifeosUrl";
 
 export const API_BASE = resolveLifeosApiBase();
 
-export type AiParsedTask = {
-  title: string;
-  space: string;
-  due: string;
-  priority: "High" | "Medium" | "Low";
-  focusMinutes: number;
-  energy: "Low" | "Medium" | "High";
-  notes: string;
-};
-
-/** /api/ai only answers signed-in users. */
-async function aiHeaders(): Promise<Record<string, string>> {
-  const token = await auth?.currentUser?.getIdToken();
-  return token ? { authorization: `Bearer ${token}` } : {};
-}
-
-async function postJson<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
+async function postJson<T>(path: string, body: unknown): Promise<T> {
   if (!API_BASE) {
     throw new Error("Set EXPO_PUBLIC_LIFEOS_URL to your LifeOS web app URL.");
   }
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...headers },
+    headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
   const data = await response.json().catch(() => null);
@@ -36,31 +19,6 @@ async function postJson<T>(path: string, body: unknown, headers: Record<string, 
     throw new Error((data && data.error) || "The request failed. Try again in a moment.");
   }
   return data as T;
-}
-
-// Turn a free-form brain dump into a structured task. Mirrors the exact
-// request shape used by lib/useNLTaskCreation.ts -> POST /api/ai.
-export async function parseTaskFromText(input: string, spaces: string[]): Promise<AiParsedTask> {
-  const data = await postJson<{ task: AiParsedTask }>("/api/ai", {
-    action: "parse-task",
-    input,
-    spaces,
-  }, await aiHeaders());
-  return data.task;
-}
-
-// Break one task into concrete next-actions. Mirrors action: "breakdown".
-export async function breakdownTask(task: { title: string; notes?: string; focusMinutes?: number; energy?: string }): Promise<string[]> {
-  const data = await postJson<{ steps: string[] }>("/api/ai", {
-    action: "breakdown",
-    task,
-  }, await aiHeaders());
-  return data.steps;
-}
-
-// LifeOS Copilot question-answering. Mirrors action: "copilot".
-export async function askCopilot(question: string, context: unknown): Promise<{ answer: string; suggestedTaskId: number | null; suggestedAction: string }> {
-  return postJson("/api/ai", { action: "copilot", question, context }, await aiHeaders());
 }
 
 // Generic iCal URL import — fetch + parse a public calendar subscription link.
@@ -182,73 +140,4 @@ export function mergeCalendarEvents(existing: CalendarEvent[], incoming: Calenda
   for (const event of existing) byId.set(event.id, event);
   for (const event of incoming) byId.set(event.id, event);
   return Array.from(byId.values());
-}
-
-export type FocusEnforcerVerifyRequest = {
-  taskTitle: string;
-  phase: "start" | "check" | "complete";
-  mimeType: "image/jpeg" | "image/png" | "image/webp";
-  imageBase64: string;
-};
-
-export type FocusEnforcerVerifyResponse = {
-  match: boolean;
-  confidence: number;
-  reason: string;
-};
-
-/**
- * Focus Enforcer live-photo verify. Soft-fails; never logs imageBase64.
- */
-export async function verifyFocusEnforcerProof(
-  input: FocusEnforcerVerifyRequest,
-): Promise<FocusEnforcerVerifyResponse> {
-  const softFail = (reason: string): FocusEnforcerVerifyResponse => ({
-    match: false,
-    confidence: 0,
-    reason,
-  });
-
-  if (!API_BASE) {
-    return softFail("LifeOS web URL unavailable for photo verify.");
-  }
-
-  try {
-    const response = await fetch(`${API_BASE}/api/ai`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...(await aiHeaders()) },
-      body: JSON.stringify({
-        action: "focus-enforcer-verify",
-        taskTitle: input.taskTitle,
-        phase: input.phase,
-        mimeType: input.mimeType,
-        imageBase64: input.imageBase64,
-      }),
-    });
-
-    const data = (await response.json().catch(() => null)) as
-      | (FocusEnforcerVerifyResponse & { error?: string })
-      | null;
-
-    if (!response.ok || !data) {
-      return softFail(
-        (data && typeof data.error === "string" && data.error) ||
-          "Could not verify the photo. Try again or use manual override.",
-      );
-    }
-
-    return {
-      match: Boolean(data.match),
-      confidence:
-        typeof data.confidence === "number" ? Math.max(0, Math.min(1, data.confidence)) : 0,
-      reason:
-        typeof data.reason === "string" && data.reason.trim()
-          ? data.reason.trim().slice(0, 280)
-          : data.match
-            ? "Looks like you're on task."
-            : "Could not confirm you're on the task.",
-    };
-  } catch {
-    return softFail("Could not verify the photo. Try again or use manual override.");
-  }
 }

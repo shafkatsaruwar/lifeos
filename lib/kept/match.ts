@@ -85,22 +85,3 @@ export function matchByLocation(
     return loc === q || loc.includes(q) || q.includes(loc);
   });
 }
-
-/** Targeted retrieval for AI — never send the whole collection. */
-export function retrievalSnippet(
-  hub: KeptHub,
-  query: string,
-  opts?: { includePrivate?: boolean; limit?: number },
-): Array<{ id: string; name: string; location: string; aliases: string[] }> {
-  const matches = matchKeptItems(hub, query, {
-    includePrivate: opts?.includePrivate,
-    limit: opts?.limit ?? 6,
-    minScore: 0.2,
-  });
-  return matches.map(({ item }) => ({
-    id: item.id,
-    name: item.name,
-    location: item.location,
-    aliases: item.aliases.slice(0, 4),
-  }));
-}

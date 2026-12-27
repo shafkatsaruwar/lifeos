@@ -505,50 +505,6 @@ export function appendHistory(
   };
 }
 
-/** Compact context for LifeOS Copilot when Study Abroad is relevant. */
-export function buildStudyAbroadCopilotContext(hub: StudyAbroadHub) {
-  const matter = whatMattersNow(hub);
-  const deadline = nextDeadline(hub);
-  const open = openTasks(hub).slice(0, 6).map((task) => ({
-    id: task.id,
-    title: task.title,
-    parent: parentLabel(hub, task),
-    due: task.due,
-  }));
-  return {
-    whatMattersNow: matter,
-    nextDeadline: deadline
-      ? {
-          program: deadline.program.name,
-          university: deadline.university?.name,
-          country: deadline.country?.name,
-          deadline: deadline.deadline,
-          days: deadline.days,
-        }
-      : null,
-    counts: {
-      countries: hub.countries.length,
-      programs: hub.programs.length,
-      shortlisted: shortlistedPrograms(hub).length,
-      applications: hub.applications.length,
-      documentsReadyPercent: documentsReadyPercent(hub),
-      openTasks: openTasks(hub).length,
-    },
-    openTasks: open,
-    shortlist: shortlistedPrograms(hub).slice(0, 5).map((program) => ({
-      id: program.id,
-      name: program.name,
-      university: programUniversity(hub, program)?.name,
-      country: programCountry(hub, program)?.name,
-      status: program.status,
-      fitScore: program.fitScore,
-      deadline: program.deadline,
-    })),
-    lastProgramId: hub.sessionMemory?.lastProgramId,
-    lastNote: hub.sessionMemory?.lastNote,
-  };
-}
-
 export function linkFundingToProgram(hub: StudyAbroadHub, programId: string, fundingId: string) {
   if (hub.programFunding.some((item) => item.programId === programId && item.fundingId === fundingId)) return hub;
   const funding = getFunding(hub, fundingId);
