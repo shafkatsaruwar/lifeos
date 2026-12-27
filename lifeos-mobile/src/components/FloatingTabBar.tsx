@@ -29,12 +29,12 @@ function isHidden(options: BottomTabBarProps["descriptors"][string]["options"]) 
 }
 
 /**
- * Floating tab bar — idle tabs are muted; the selected tab uses its page color or the app accent.
+ * Floating tab bar — idle tabs are muted; the selected tab uses its page shade or the app accent.
  * iPhone folds the page tabs into one pill with a menu; other devices show every tab.
  * Pressable + RN Animated only (no Reanimated worklets).
  */
 export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
-  const { theme, dark, workspace } = useLifeOS();
+  const { theme, workspace } = useLifeOS();
   const insets = useSafeAreaInsets();
   const { isTablet } = useLayout();
   const reduceMotion = Boolean(workspace.settings.reduceMotion);
@@ -65,10 +65,8 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
     cells.findIndex((route) => route.key === activeKey),
   );
 
-  // iPhone pages each have a color; environments and other devices use the app accent.
-  const tint = (name?: string) =>
-    IS_IPHONE && name && PAGE_COLORS[name] ? PAGE_COLORS[name][dark ? 1 : 0] : theme.accent;
-  const activeTint = tint(activeName);
+  // iPhone pages each have an amber shade; environments and other devices use the app accent.
+  const activeShade = IS_IPHONE && activeName ? PAGE_COLORS[activeName] : undefined;
   const pagePillRef = useRef<View>(null);
   const [menuAnchor, setMenuAnchor] = useState<LayoutRectangle | null>(null);
   const openMenu = () =>
@@ -142,8 +140,8 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
                 styles.light,
                 {
                   width: tabW,
-                  borderColor: `${activeTint}55`,
-                  backgroundColor: `${activeTint}1C`,
+                  borderColor: activeShade ? `${activeShade.ink}33` : `${theme.accent}55`,
+                  backgroundColor: activeShade?.fill ?? theme.soft,
                   transform: [{ translateX: lightTranslateX }],
                 },
               ]}
@@ -156,7 +154,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
                 ? options.tabBarLabel
                 : options.title ?? route.name;
             const focused = index === activeIndex;
-            const color = focused ? tint(route.name) : theme.muted;
+            const color = focused ? activeShade?.ink ?? theme.accent : theme.muted;
             const iconName = (options.tabBarIcon
               ? undefined
               : "circle") as keyof typeof Feather.glyphMap;
@@ -223,7 +221,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
         {pages.map((route) => {
           const options = descriptors[route.key]?.options ?? {};
           const selected = route.name === pageName;
-          const color = tint(route.name);
+          const shade = PAGE_COLORS[route.name];
           return (
             <Pressable
               key={route.key}
@@ -235,12 +233,14 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
               }}
               style={({ pressed }) => [
                 styles.menuRow,
-                (selected || pressed) && { backgroundColor: `${color}1C` },
+                (selected || pressed) && { backgroundColor: theme.soft },
               ]}
             >
-              {options.tabBarIcon?.({ focused: selected, color, size: 20 })}
-              <Text style={[styles.menuLabel, { color: selected ? color : theme.text }]}>{options.title ?? route.name}</Text>
-              {selected ? <Feather name="check" size={16} color={color} /> : null}
+              <View style={[styles.menuIcon, { backgroundColor: shade.fill }]}>
+                {options.tabBarIcon?.({ focused: selected, color: shade.ink, size: 18 })}
+              </View>
+              <Text style={[styles.menuLabel, { color: theme.text }]}>{options.title ?? route.name}</Text>
+              {selected ? <Feather name="check" size={16} color={theme.text} /> : null}
             </Pressable>
           );
         })}
@@ -297,6 +297,7 @@ const styles = StyleSheet.create({
   pagePill: { flex: 1, minWidth: 0, height: "100%", flexDirection: "row", alignItems: "center", zIndex: 1 },
   pagePillCaret: { height: "100%", justifyContent: "center" },
   menuRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 },
+  menuIcon: { width: 34, height: 34, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   menuLabel: { flex: 1, fontSize: 16, fontWeight: "600" },
   label: {
     fontSize: 10,
