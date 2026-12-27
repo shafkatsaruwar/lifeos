@@ -1,5 +1,6 @@
 import { Task } from './validation';
 import { logger } from './logger';
+import { toDateKey } from './dateKey';
 
 // Convert time string (HH:MM) to minutes since midnight
 const timeToMinutes = (time: string): number => {
@@ -83,13 +84,7 @@ export const formatDueDate = (dateStr: string): string => {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 };
 
-// Convert Date object to ISO date string (YYYY-MM-DD)
-export const toDateKey = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
+export { toDateKey };
 
 // Format time from minutes since midnight to HH:MM
 export const formatTime = (minutes: number): string => {

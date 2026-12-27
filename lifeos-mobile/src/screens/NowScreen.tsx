@@ -332,7 +332,7 @@ export function NowScreen() {
     ]);
   };
 
-  const moveNamed = (item: Movable, to: When) => {
+  const moveNamed = (item: Movable<CalendarEvent, Task>, to: When) => {
     const result = moveItem(
       item,
       to,

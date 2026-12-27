@@ -51,6 +51,7 @@ describe("open a notebook", () => {
     ["Find the notebook labeled Chem 204.", "Chem 204"],
     ["open notebook “Chem 204”", "Chem 204"],
     ["open my chem 204 notebook", "chem 204"],
+    ["open note chem 204", "chem 204"],
     ["show me the notebook called Physics", "Physics"],
   ])("%s", (text, name) => expect(parseQuickCommand(text, NOW)).toEqual({ type: "openNotebook", name }));
 
