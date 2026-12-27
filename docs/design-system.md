@@ -109,7 +109,7 @@ Active nav gets an **inset 3px accent bar** in the environment color.
 
 Users can override via Settings → workspace colors.
 
-The mobile tab bar uses the app accent for every selected tab, not the environment color.
+The mobile tab bar uses the app accent for every selected tab, not the environment color. On iPhone, Now, Tasks, To-do, Calendar, Kept and Library share one pill with a page menu; Home and the enabled environments keep their own tabs.
 
 ### 3.5 Priority colors
 

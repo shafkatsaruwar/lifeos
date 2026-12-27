@@ -3,19 +3,24 @@ import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { useEffect, useRef, useState } from "react";
 import {
   Animated,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
   type LayoutChangeEvent,
+  type LayoutRectangle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { CAREER_IOS_ENABLED } from "../lib/careerFlag";
 import { useLayout } from "../lib/layout";
+import { AnchoredPopover } from "./AnchoredPopover";
 
 const PILL_H = 64;
-const LIGHT_INSET = 5;
+const IS_IPHONE = Platform.OS === "ios" && !Platform.isPad;
+/** iPhone: these share one pill with a page menu. Home and the environments keep their own tab. */
+const PAGE_TABS = ["NowTab", "TasksTab", "ListsTab", "CalendarTab", "KeptTab", "LibraryTab"];
 
 function isHidden(options: BottomTabBarProps["descriptors"][string]["options"]) {
   const style = options.tabBarItemStyle as { display?: string } | undefined;
@@ -24,6 +29,7 @@ function isHidden(options: BottomTabBarProps["descriptors"][string]["options"]) 
 
 /**
  * Floating tab bar — idle tabs are muted; the selected tab uses the app accent.
+ * iPhone folds the page tabs into one pill with a menu; other devices show every tab.
  * Pressable + RN Animated only (no Reanimated worklets).
  */
 export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
@@ -38,15 +44,34 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
   });
   const activeKey = state.routes[state.index]?.key;
   const activeHidden = Boolean(activeKey) && !visible.some((route) => route.key === activeKey);
+  const activeName = state.routes[state.index]?.name;
+
+  // The page pill keeps showing the last page while an environment is open.
+  const [lastPage, setLastPage] = useState(PAGE_TABS[0]);
+  useEffect(() => {
+    if (activeName && PAGE_TABS.includes(activeName)) setLastPage(activeName);
+  }, [activeName]);
+  const pageName = activeName && PAGE_TABS.includes(activeName) ? activeName : lastPage;
+  const pages = IS_IPHONE ? visible.filter((route) => PAGE_TABS.includes(route.name)) : [];
+  const cells = IS_IPHONE
+    ? [
+        ...pages.filter((route) => route.name === pageName),
+        ...visible.filter((route) => !PAGE_TABS.includes(route.name)),
+      ]
+    : visible;
   const activeIndex = Math.max(
     0,
-    visible.findIndex((route) => route.key === activeKey),
+    cells.findIndex((route) => route.key === activeKey),
   );
+
+  const pagePillRef = useRef<View>(null);
+  const [menuAnchor, setMenuAnchor] = useState<LayoutRectangle | null>(null);
+  const openMenu = () =>
+    pagePillRef.current?.measureInWindow((x, y, width, height) => setMenuAnchor({ x, y, width, height }));
 
   const [trackWidth, setTrackWidth] = useState(0);
   const indexAnim = useRef(new Animated.Value(activeIndex)).current;
-  const count = Math.max(visible.length, 1);
-  const tabW = trackWidth > 0 ? trackWidth / count : 0;
+  const tabW = trackWidth / Math.max(cells.length, 1);
 
   const firstVisibleName = visible[0]?.name;
   useEffect(() => {
@@ -67,9 +92,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
     }).start();
   }, [activeIndex, indexAnim, reduceMotion]);
 
-  const goTo = (nextIndex: number) => {
-    const route = visible[nextIndex];
-    if (!route) return;
+  const goTo = (route: (typeof visible)[number]) => {
     const event = navigation.emit({
       type: "tabPress",
       target: route.key,
@@ -80,12 +103,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
     }
   };
 
-  const lightTranslateX = Animated.add(
-    Animated.multiply(indexAnim, tabW || 0),
-    LIGHT_INSET,
-  );
-
-  const lightWidth = Math.max(0, tabW - LIGHT_INSET * 2);
+  const lightTranslateX = Animated.multiply(indexAnim, tabW);
 
   const onTrackLayout = (e: LayoutChangeEvent) => {
     setTrackWidth(e.nativeEvent.layout.width);
@@ -112,13 +130,13 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
         ]}
       >
         <View onLayout={onTrackLayout} style={styles.track}>
-          {tabW > 0 ? (
+          {trackWidth > 0 ? (
             <Animated.View
               pointerEvents="none"
               style={[
                 styles.light,
                 {
-                  width: lightWidth,
+                  width: tabW,
                   borderColor: `${theme.accent}55`,
                   backgroundColor: theme.soft,
                   transform: [{ translateX: lightTranslateX }],
@@ -126,7 +144,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
               ]}
             />
           ) : null}
-          {visible.map((route, index) => {
+          {cells.map((route, index) => {
             const options = descriptors[route.key]?.options ?? {};
             const label =
               typeof options.tabBarLabel === "string"
@@ -137,13 +155,41 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
             const iconName = (options.tabBarIcon
               ? undefined
               : "circle") as keyof typeof Feather.glyphMap;
+            if (IS_IPHONE && index === 0) {
+              const nested = (route.state?.index ?? 0) > 0;
+              return (
+                <View key="pages" ref={pagePillRef} collapsable={false} style={styles.pagePill}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={focused ? { selected: true } : {}}
+                    accessibilityLabel={String(label)}
+                    onPress={() => (focused && !nested ? openMenu() : goTo(route))}
+                    style={styles.item}
+                  >
+                    {options.tabBarIcon?.({ focused, color, size: 20 })}
+                    <Text numberOfLines={1} style={[styles.label, { color }]}>
+                      {String(label)}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose a page"
+                    accessibilityState={{ expanded: menuAnchor !== null }}
+                    onPress={openMenu}
+                    style={[styles.pagePillCaret, { width: Math.min(34, tabW * 0.28) }]}
+                  >
+                    <Feather name="chevron-down" size={15} color={color} />
+                  </Pressable>
+                </View>
+              );
+            }
             return (
               <Pressable
                 key={route.key}
                 accessibilityRole="button"
                 accessibilityState={focused ? { selected: true } : {}}
                 accessibilityLabel={options.tabBarAccessibilityLabel ?? String(label)}
-                onPress={() => goTo(index)}
+                onPress={() => goTo(route)}
                 onLongPress={() =>
                   navigation.emit({ type: "tabLongPress", target: route.key })
                 }
@@ -162,6 +208,38 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
           })}
         </View>
       </View>
+      <AnchoredPopover
+        visible={menuAnchor !== null}
+        onClose={() => setMenuAnchor(null)}
+        anchor={menuAnchor}
+        width={220}
+        align="leading"
+      >
+        {pages.map((route) => {
+          const options = descriptors[route.key]?.options ?? {};
+          const selected = route.name === pageName;
+          const color = selected ? theme.accent : theme.text;
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityRole="menuitem"
+              accessibilityState={{ selected }}
+              onPress={() => {
+                setMenuAnchor(null);
+                goTo(route);
+              }}
+              style={({ pressed }) => [
+                styles.menuRow,
+                (selected || pressed) && { backgroundColor: theme.soft },
+              ]}
+            >
+              {options.tabBarIcon?.({ focused: selected, color, size: 20 })}
+              <Text style={[styles.menuLabel, { color }]}>{options.title ?? route.name}</Text>
+              {selected ? <Feather name="check" size={16} color={color} /> : null}
+            </Pressable>
+          );
+        })}
+      </AnchoredPopover>
     </View>
   );
 }
@@ -199,7 +277,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     left: 0,
-    borderRadius: 14,
+    borderRadius: 999,
     borderWidth: 1.5,
   },
   item: {
@@ -211,8 +289,12 @@ const styles = StyleSheet.create({
     gap: 2,
     zIndex: 1,
   },
+  pagePill: { flex: 1, minWidth: 0, height: "100%", flexDirection: "row", alignItems: "center", zIndex: 1 },
+  pagePillCaret: { height: "100%", justifyContent: "center" },
+  menuRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 },
+  menuLabel: { flex: 1, fontSize: 16, fontWeight: "600" },
   label: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.1,
   },
