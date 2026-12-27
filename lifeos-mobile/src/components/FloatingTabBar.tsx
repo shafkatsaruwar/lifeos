@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { CAREER_IOS_ENABLED } from "../lib/careerFlag";
 import { useLayout } from "../lib/layout";
+import { PAGE_COLORS } from "../lib/theme";
 import { AnchoredPopover } from "./AnchoredPopover";
 
 const PILL_H = 64;
@@ -28,7 +29,7 @@ function isHidden(options: BottomTabBarProps["descriptors"][string]["options"]) 
 }
 
 /**
- * Floating tab bar — idle tabs are muted; the selected tab uses the app accent.
+ * Floating tab bar — idle tabs are muted; the selected tab uses its page shade or the app accent.
  * iPhone folds the page tabs into one pill with a menu; other devices show every tab.
  * Pressable + RN Animated only (no Reanimated worklets).
  */
@@ -64,6 +65,8 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
     cells.findIndex((route) => route.key === activeKey),
   );
 
+  // iPhone pages each have an amber shade; environments and other devices use the app accent.
+  const activeShade = IS_IPHONE && activeName ? PAGE_COLORS[activeName] : undefined;
   const pagePillRef = useRef<View>(null);
   const [menuAnchor, setMenuAnchor] = useState<LayoutRectangle | null>(null);
   const openMenu = () =>
@@ -137,8 +140,8 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
                 styles.light,
                 {
                   width: tabW,
-                  borderColor: `${theme.accent}55`,
-                  backgroundColor: theme.soft,
+                  borderColor: activeShade ? `${activeShade.ink}33` : `${theme.accent}55`,
+                  backgroundColor: activeShade?.fill ?? theme.soft,
                   transform: [{ translateX: lightTranslateX }],
                 },
               ]}
@@ -151,7 +154,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
                 ? options.tabBarLabel
                 : options.title ?? route.name;
             const focused = index === activeIndex;
-            const color = focused ? theme.accent : theme.muted;
+            const color = focused ? activeShade?.ink ?? theme.accent : theme.muted;
             const iconName = (options.tabBarIcon
               ? undefined
               : "circle") as keyof typeof Feather.glyphMap;
@@ -214,11 +217,12 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
         anchor={menuAnchor}
         width={220}
         align="leading"
+        style={styles.menu}
       >
         {pages.map((route) => {
           const options = descriptors[route.key]?.options ?? {};
           const selected = route.name === pageName;
-          const color = selected ? theme.accent : theme.text;
+          const shade = PAGE_COLORS[route.name];
           return (
             <Pressable
               key={route.key}
@@ -230,12 +234,12 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
               }}
               style={({ pressed }) => [
                 styles.menuRow,
-                (selected || pressed) && { backgroundColor: theme.soft },
+                { backgroundColor: shade.fill, opacity: pressed ? 0.8 : 1 },
               ]}
             >
-              {options.tabBarIcon?.({ focused: selected, color, size: 20 })}
-              <Text style={[styles.menuLabel, { color }]}>{options.title ?? route.name}</Text>
-              {selected ? <Feather name="check" size={16} color={color} /> : null}
+              {options.tabBarIcon?.({ focused: selected, color: shade.ink, size: 20 })}
+              <Text style={[styles.menuLabel, { color: shade.ink }]}>{options.title ?? route.name}</Text>
+              {selected ? <Feather name="check" size={18} color={shade.ink} /> : null}
             </Pressable>
           );
         })}
@@ -291,7 +295,9 @@ const styles = StyleSheet.create({
   },
   pagePill: { flex: 1, minWidth: 0, height: "100%", flexDirection: "row", alignItems: "center", zIndex: 1 },
   pagePillCaret: { height: "100%", justifyContent: "center" },
-  menuRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 },
+  /** Paint strip: the bands run edge to edge. */
+  menu: { paddingVertical: 0 },
+  menuRow: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 18 },
   menuLabel: { flex: 1, fontSize: 16, fontWeight: "600" },
   label: {
     fontSize: 10,
