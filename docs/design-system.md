@@ -39,7 +39,7 @@ Preference SoT: `settings.themeMode` (`system` \| `light` \| `dark`). Web dual-w
 |---------|------|
 | Product name | **LifeOS** |
 | Tagline (metadata) | “Your life, in focus” / “A calm personal operating system…” |
-| Mark | White tile + black equalizer bars (6 / 11 / 8) — `.brand-mark` (+ light border `#e8e8e8`) |
+| Mark | Midnight Lagoon: three teal glass panes on a dark navy tile — `.brand-mark` uses `/favicon.svg` |
 | Wordmark | LifeOS Medium, weight 700, tracking `-0.025em` |
 
 Do not restore the classic dark `#242428` mark unless explicitly redesigning brand.
