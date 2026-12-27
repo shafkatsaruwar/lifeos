@@ -227,12 +227,12 @@ export function FocusModal({ visible, task, onClose }: { visible: boolean; task:
                       onChangeText={(value) => updateItem(index, value)}
                       style={[styles.checkInput, checks[index] && styles.checkInputDone]}
                       placeholder="Step"
-                      placeholderTextColor="#77748A"
+                      placeholderTextColor="#7590A3"
                     />
                   </Pressable>
                 ))}
                 <Pressable onPress={addItem} style={styles.addStepButton}>
-                  <Feather name="plus" size={14} color="#A79DFF" />
+                  <Feather name="plus" size={14} color="#7FDDE6" />
                   <Text style={styles.addStepText}>Add step</Text>
                 </Pressable>
               </>
@@ -245,31 +245,31 @@ export function FocusModal({ visible, task, onClose }: { visible: boolean; task:
 }
 
 const styles = StyleSheet.create({
-  focusPage: { flex: 1, backgroundColor: "#111115" },
+  focusPage: { flex: 1, backgroundColor: "#0B1729" },
   focusHeader: { height: 64, paddingHorizontal: 20, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#303039" },
   closeButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  focusHeaderText: { color: "#CBC7D4", fontSize: 14, fontWeight: "800" },
+  focusHeaderText: { color: "#C5D6DE", fontSize: 14, fontWeight: "800" },
   focusBody: { flexGrow: 1, padding: 28, alignItems: "center", gap: 18 },
-  focusSpace: { color: "#A79DFF", fontSize: 13, fontWeight: "800", textTransform: "uppercase", letterSpacing: 1.2 },
+  focusSpace: { color: "#7FDDE6", fontSize: 13, fontWeight: "800", textTransform: "uppercase", letterSpacing: 1.2 },
   focusTitle: { color: "#FFF", fontSize: 30, fontWeight: "700", lineHeight: 38, textAlign: "center" },
-  focusSub: { color: "#AAA6B3", fontSize: 15, textAlign: "center", lineHeight: 22 },
+  focusSub: { color: "#9DB2BF", fontSize: 15, textAlign: "center", lineHeight: 22 },
   timerRing: { width: 220, height: 220, borderRadius: 110, borderWidth: 7, alignItems: "center", justifyContent: "center", marginVertical: 8 },
   timer: { color: "#FFF", fontSize: 52, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  timerSub: { color: "#AAA6B3", marginTop: 8 },
+  timerSub: { color: "#9DB2BF", marginTop: 8 },
   focusMainButton: { minHeight: 58, borderRadius: 16, alignSelf: "stretch", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10 },
   focusMainText: { color: "#FFF", fontSize: 16, fontWeight: "800" },
   focusDoneButton: { minHeight: 48, alignSelf: "stretch", borderRadius: 14, borderWidth: 1, borderColor: "#255A47", flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
   focusDoneText: { color: "#78E0AF", fontWeight: "800" },
   checklistSection: { alignSelf: "stretch", marginTop: 10, gap: 10 },
   checklistHead: { flexDirection: "row", justifyContent: "space-between" },
-  checklistTitle: { color: "#CBC7D4", fontWeight: "800", fontSize: 14 },
+  checklistTitle: { color: "#C5D6DE", fontWeight: "800", fontSize: 14 },
   templateRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  templateChip: { borderWidth: 1, borderColor: "#33313D", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
-  templateChipText: { color: "#CBC7D4", fontSize: 12, fontWeight: "700" },
+  templateChip: { borderWidth: 1, borderColor: "#203A52", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  templateChipText: { color: "#C5D6DE", fontSize: 12, fontWeight: "700" },
   checkRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  checkBox: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: "#4A4757", alignItems: "center", justifyContent: "center" },
-  checkInput: { flex: 1, color: "#EDEBF2", fontSize: 14, paddingVertical: 6 },
-  checkInputDone: { textDecorationLine: "line-through", color: "#77748A" },
+  checkBox: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: "#3A5670", alignItems: "center", justifyContent: "center" },
+  checkInput: { flex: 1, color: "#E6F4F6", fontSize: 14, paddingVertical: 6 },
+  checkInputDone: { textDecorationLine: "line-through", color: "#7590A3" },
   addStepButton: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6 },
-  addStepText: { color: "#A79DFF", fontWeight: "700", fontSize: 13 },
+  addStepText: { color: "#7FDDE6", fontWeight: "700", fontSize: 13 },
 });

@@ -13,46 +13,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { CAREER_IOS_ENABLED } from "../lib/careerFlag";
 import { useLayout } from "../lib/layout";
-import { workspaceColorFor } from "../lib/theme";
-import type { SettingsState } from "../types";
 
 const PILL_H = 64;
 const LIGHT_INSET = 5;
-/** Idle chrome — bar, highlight, and unselected icons stay monochrome. */
-const INACTIVE = "#8E8E93";
-const MONO_BORDER_LIGHT = "#D1D1D6";
-const MONO_BORDER_DARK = "#3A3A3C";
-const MONO_FILL_LIGHT = "rgba(142,142,147,0.14)";
-const MONO_FILL_DARK = "rgba(142,142,147,0.22)";
-
-function tabTint(routeName: string, accent: string, settings: SettingsState): string {
-  switch (routeName) {
-    case "NowTab":
-      return "#3F7ED7";
-    case "TasksTab":
-      return "#31926A";
-    case "ListsTab":
-      return "#0F766E";
-    case "CalendarTab":
-      return "#3F7ED7";
-    case "KeptTab":
-      return "#3F7ED7";
-    case "LifeTab":
-      return workspaceColorFor(settings, "life");
-    case "SchoolTab":
-      return workspaceColorFor(settings, "school");
-    case "WorkTab":
-      return workspaceColorFor(settings, "work");
-    case "CareerTab":
-      return CAREER_IOS_ENABLED ? workspaceColorFor(settings, "career") : accent;
-    case "CareerPageTab":
-      return workspaceColorFor(settings, "career");
-    case "LibraryTab":
-      return "#DB2777";
-    default:
-      return accent;
-  }
-}
 
 function isHidden(options: BottomTabBarProps["descriptors"][string]["options"]) {
   const style = options.tabBarItemStyle as { display?: string } | undefined;
@@ -60,7 +23,7 @@ function isHidden(options: BottomTabBarProps["descriptors"][string]["options"]) 
 }
 
 /**
- * Floating tab bar — monochrome chrome; only the selected hub is colored.
+ * Floating tab bar — idle tabs are muted; the selected tab uses the app accent.
  * Pressable + RN Animated only (no Reanimated worklets).
  */
 export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
@@ -122,10 +85,6 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
     LIGHT_INSET,
   );
 
-  const dark = theme.bg === "#111214" || theme.surface === "#191A1D" || theme.bg === "#0B1020";
-  const pillBg = dark ? theme.surface : "#FFFFFF";
-  const monoBorder = dark ? MONO_BORDER_DARK : MONO_BORDER_LIGHT;
-  const monoFill = dark ? MONO_FILL_DARK : MONO_FILL_LIGHT;
   const lightWidth = Math.max(0, tabW - LIGHT_INSET * 2);
 
   const onTrackLayout = (e: LayoutChangeEvent) => {
@@ -147,8 +106,8 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
         style={[
           styles.pill,
           {
-            backgroundColor: pillBg,
-            borderColor: monoBorder,
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
           },
         ]}
       >
@@ -160,8 +119,8 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
                 styles.light,
                 {
                   width: lightWidth,
-                  borderColor: monoBorder,
-                  backgroundColor: monoFill,
+                  borderColor: `${theme.accent}55`,
+                  backgroundColor: theme.soft,
                   transform: [{ translateX: lightTranslateX }],
                 },
               ]}
@@ -174,8 +133,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
                 ? options.tabBarLabel
                 : options.title ?? route.name;
             const focused = index === activeIndex;
-            // Color only the selected hub; everything else stays gray.
-            const color = focused ? tabTint(route.name, theme.accent, workspace.settings) : INACTIVE;
+            const color = focused ? theme.accent : theme.muted;
             const iconName = (options.tabBarIcon
               ? undefined
               : "circle") as keyof typeof Feather.glyphMap;

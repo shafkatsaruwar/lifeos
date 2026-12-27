@@ -62,7 +62,7 @@ export function DashboardScreen() {
 
         <Card>
           <View style={styles.cardHead}>
-            <View style={[styles.sectionIcon, { backgroundColor: "#665DF622" }]}><Feather name="zap" size={13} color="#665DF6" /></View>
+            <View style={[styles.sectionIcon, { backgroundColor: theme.soft }]}><Feather name="zap" size={13} color={theme.accent} /></View>
             <Text style={[styles.cardTitle, { color: theme.text }]}>Today's priorities</Text>
             <Pressable onPress={() => navigation.navigate("TasksTab")} style={styles.grow}>
               <Text style={[styles.cardAction, { color: theme.accent }]}>Plan day →</Text>
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
   focusCard: { borderRadius: 20, padding: 18, gap: 4 },
   focusCardTitle: { color: "#FFF", fontWeight: "800", fontSize: 15, flex: 1 },
   focusReady: { color: "#78E0AF", fontSize: 11, fontWeight: "800" },
-  focusSpace: { color: "#A79DFF", fontSize: 12, fontWeight: "700" },
+  focusSpace: { color: "#7FDDE6", fontSize: 12, fontWeight: "700" },
   focusTitle: { color: "#FFF", fontSize: 20, fontWeight: "800", marginTop: 2 },
   focusMeta: { color: "#B7B4C2", fontSize: 12, marginTop: 4 },
   focusStartButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 46, borderRadius: 12, marginTop: 12 },

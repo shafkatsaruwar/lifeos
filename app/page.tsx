@@ -50,6 +50,8 @@ import {
   type AppearanceStudioCommitPatch,
   type GlassLevel,
   type WallpaperId,
+  applyAccent,
+  DEFAULT_ACCENT,
 } from "@/lib/appearanceStudio";
 import {
   DEFAULT_NOW_WIDGET_LAYOUT,
@@ -430,7 +432,7 @@ const initialTasks: Task[] = [
 ];
 
 const initialSettings: SettingsState = {
-  accent: "#625af6",
+  accent: DEFAULT_ACCENT,
   workspaceColors: { ...DEFAULT_WORKSPACE_COLORS },
   dailyDigest: true,
   focusReminders: true,
@@ -1498,7 +1500,7 @@ export default function LifeOS() {
     for (const option of WORKSPACE_COLOR_OPTIONS) {
       document.documentElement.style.setProperty(option.cssVar, workspaceColorFor(settingsState, option.key));
     }
-    document.documentElement.style.setProperty("--accent", accentForView(view, settingsState));
+    applyAccent(accentForView(view, settingsState));
     document.documentElement.classList.toggle("compact", settingsState.compactMode);
     document.documentElement.classList.toggle("reduce-motion", settingsState.reduceMotion);
     try {

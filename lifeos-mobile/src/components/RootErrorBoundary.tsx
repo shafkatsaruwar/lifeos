@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 24,
     gap: 10,
-    backgroundColor: "#111115",
+    backgroundColor: "#0B1729",
   },
   title: { fontSize: 20, fontWeight: "800", color: "#F5F5F7" },
   body: { fontSize: 14, lineHeight: 20, color: "#A1A1AA" },

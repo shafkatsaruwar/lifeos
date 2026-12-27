@@ -199,7 +199,7 @@ export function SignIn() {
   const [ageConfirmed, setAgeConfirmed] = useState(false);
 
   return (
-    <SafeAreaView style={[styles.signIn, { backgroundColor: "#111115" }]}>
+    <SafeAreaView style={[styles.signIn, { backgroundColor: "#0B1729" }]}>
       <StatusBar style="light" />
       <View style={styles.signInInner}>
         <Image source={require("../../assets/icon.png")} style={styles.logo} accessibilityLabel="LifeOS" />
@@ -307,10 +307,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: 1,
   },
-  ageGateBoxChecked: { backgroundColor: "#6D5DFB", borderColor: "#6D5DFB" },
+  ageGateBoxChecked: { backgroundColor: "#0C758A", borderColor: "#0C758A" },
   ageGateLabel: { flex: 1, color: "#D4D4D8", fontSize: 14, lineHeight: 20 },
   ageGateHint: { color: "#F87171", fontSize: 12, lineHeight: 17, marginBottom: 4 },
-  signInButton: { height: 52, borderRadius: 14, backgroundColor: "#6D5DFB", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  signInButton: { height: 52, borderRadius: 14, backgroundColor: "#0C758A", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   signInButtonText: { color: "#FFF", fontSize: 16, fontWeight: "700" },
   appleBlock: { width: "100%", gap: 8 },
   appleButton: { width: "100%", height: 52 },
