@@ -3,15 +3,13 @@ import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { useEffect, useRef, useState } from "react";
 import {
   Animated,
+  PanResponder,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
   type LayoutRectangle,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  type ScrollView,
 } from "react-native";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { PAGE_COLORS } from "../lib/theme";
@@ -26,19 +24,19 @@ type Props = {
   goTo: (route: Route) => void;
 };
 
-const CELL_W = 100;
 const BAR_H = 64;
 /** Border plus padding on both sides, so the pill sits evenly inside the bar. */
 const BAR_INSET = 14;
 
 const isPage = (route: Route) => route.name in PAGE_COLORS;
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
- * iPhone tab bar, modeled on the Camera mode picker. The pill stays centered and the
- * tabs slide under it; whichever one stops in the pill opens. All the pages share one
- * tab with a paint strip menu. Home and the enabled environments follow it.
+ * iPhone tab bar. The tabs stay put and only the pill moves: drag it over the tabs and
+ * the one it stops on opens. All the pages share one tab with a paint strip menu.
+ * Home and the enabled environments follow it.
  */
-export function PhoneTabWheel({ routes, activeKey, descriptors, goTo }: Props) {
+export function PhoneTabBar({ routes, activeKey, descriptors, goTo }: Props) {
   const { theme, workspace } = useLifeOS();
   const { width: windowW } = useWindowDimensions();
   const reduceMotion = Boolean(workspace.settings.reduceMotion);
@@ -58,31 +56,43 @@ export function PhoneTabWheel({ routes, activeKey, descriptors, goTo }: Props) {
   cells.sort((a, b) => Number(isPage(b)) - Number(isPage(a)));
   const activeIndex = Math.max(0, cells.findIndex((route) => route.key === activeKey));
 
-  // Rests three tabs wide and stretches to the full width while a finger is sliding it.
-  const fullW = windowW - 28;
-  const restW = Math.min(fullW, CELL_W * 3 + BAR_INSET);
-  const stretch = useRef(new Animated.Value(0)).current;
-  const setStretched = (on: boolean) => {
-    if (reduceMotion) return;
-    Animated.timing(stretch, { toValue: on ? 1 : 0, duration: 220, useNativeDriver: false }).start();
-  };
+  const barW = windowW - 28;
+  const cellW = (barW - BAR_INSET) / cells.length;
+  const caretW = Math.min(34, cellW * 0.28);
 
-  const scrollRef = useRef<ScrollView>(null);
-  const scrollX = useRef(new Animated.Value(activeIndex * CELL_W)).current;
-  const [initialX] = useState(activeIndex * CELL_W);
+  const pillX = useRef(new Animated.Value(activeIndex * cellW)).current;
+  const movePillTo = (index: number) => {
+    if (reduceMotion) pillX.setValue(index * cellW);
+    else Animated.spring(pillX, { toValue: index * cellW, useNativeDriver: true, friction: 9, tension: 90, overshootClamping: true }).start();
+  };
   useEffect(() => {
-    scrollRef.current?.scrollTo({ x: activeIndex * CELL_W, animated: !reduceMotion });
-  }, [activeIndex, reduceMotion]);
+    movePillTo(activeIndex);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeIndex, cellW]);
 
-  const settle = (x: number) => {
-    setStretched(false);
-    const route = cells[Math.min(cells.length - 1, Math.max(0, Math.round(x / CELL_W)))];
-    if (route && route.key !== activeKey) goTo(route);
-  };
-  const onScrollEndDrag = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, targetContentOffset } = e.nativeEvent;
-    // Released right on a tab: no momentum follows, so settle here.
-    if (targetContentOffset && Math.abs(targetContentOffset.x - contentOffset.x) < 1) settle(contentOffset.x);
+  // The responder is made once, so it reads the latest values from here.
+  const latest = { activeIndex, cellW, cells, goTo, movePillTo };
+  const live = useRef(latest);
+  live.current = latest;
+  const pan = useRef(
+    PanResponder.create({
+      // Taps go to the tabs; a sideways drag anywhere on the bar moves the pill.
+      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 5 && Math.abs(g.dx) > Math.abs(g.dy),
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_, g) => pillX.setValue(dragX(g.dx)),
+      onPanResponderRelease: (_, g) => {
+        const { activeIndex: from, cellW: w, cells: tabs, goTo: open, movePillTo: move } = live.current;
+        // A quick flick carries the pill a little further.
+        const index = Math.round(clamp(dragX(g.dx) + g.vx * 80, 0, (tabs.length - 1) * w) / w);
+        move(index);
+        if (index !== from) open(tabs[index]);
+      },
+      onPanResponderTerminate: () => live.current.movePillTo(live.current.activeIndex),
+    }),
+  ).current;
+  const dragX = (dx: number) => {
+    const { activeIndex: from, cellW: w, cells: tabs } = live.current;
+    return clamp(from * w + dx, 0, (tabs.length - 1) * w);
   };
 
   const pageCellRef = useRef<View>(null);
@@ -104,37 +114,14 @@ export function PhoneTabWheel({ routes, activeKey, descriptors, goTo }: Props) {
 
   return (
     <>
-      <Animated.View
-        style={[
-          styles.bar,
-          {
-            width: stretch.interpolate({ inputRange: [0, 1], outputRange: [restW, fullW] }),
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-          },
-        ]}
-      >
-        <Animated.ScrollView
-          ref={scrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          snapToInterval={CELL_W}
-          decelerationRate="fast"
-          contentOffset={{ x: initialX, y: 0 }}
-          scrollEventThrottle={16}
-          onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true })}
-          onScrollBeginDrag={() => setStretched(true)}
-          onScrollEndDrag={onScrollEndDrag}
-          onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.x)}
-          style={{ width: fullW, flexGrow: 0 }}
-          contentContainerStyle={{ paddingHorizontal: (fullW - CELL_W) / 2 }}
-        >
+      <View {...pan.panHandlers} style={[styles.bar, { width: barW, backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <View style={styles.row}>
           {cells.map((route) => {
             const focused = route.key === activeKey;
             const page = isPage(route);
             const nested = (route.state?.index ?? 0) > 0;
             return (
-              <View key={page ? "page" : route.key} ref={page ? pageCellRef : undefined} collapsable={false} style={styles.cell}>
+              <View key={page ? "page" : route.key} ref={page ? pageCellRef : undefined} collapsable={false} style={[styles.cell, { width: cellW }]}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: focused }}
@@ -150,7 +137,7 @@ export function PhoneTabWheel({ routes, activeKey, descriptors, goTo }: Props) {
                     accessibilityLabel="Choose a page"
                     accessibilityState={{ expanded: menuAnchor !== null }}
                     onPress={openMenu}
-                    style={styles.caret}
+                    style={[styles.caret, { width: caretW }]}
                   >
                     <Feather name="chevron-down" size={15} color={theme.muted} />
                   </Pressable>
@@ -158,26 +145,26 @@ export function PhoneTabWheel({ routes, activeKey, descriptors, goTo }: Props) {
               </View>
             );
           })}
-        </Animated.ScrollView>
+        </View>
 
-        {/* The pill: a second, colored copy of the tabs, seen only through the pill. Taps pass through it. */}
-        <View
+        {/* The pill: a window onto a second, colored copy of the tabs. Taps pass through it. */}
+        <Animated.View
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={[styles.pill, { backgroundColor: (active && PAGE_COLORS[active.name]?.fill) ?? theme.surface }]}
+          style={[styles.pill, { width: cellW, transform: [{ translateX: pillX }] }]}
         >
-          <Animated.View style={[styles.lens, { transform: [{ translateX: Animated.multiply(scrollX, -1) }] }]}>
+          <Animated.View style={[styles.lens, { transform: [{ translateX: Animated.multiply(pillX, -1) }] }]}>
             {cells.map((route) => {
               const shade = PAGE_COLORS[route.name];
               const color = shade?.ink ?? theme.accent;
               return (
                 // theme.soft can be see-through, so it sits on a solid surface.
                 <View key={route.key} style={{ backgroundColor: theme.surface }}>
-                  <View style={[styles.cell, { backgroundColor: shade?.fill ?? theme.soft }]}>
+                  <View style={[styles.cell, { width: cellW, backgroundColor: shade?.fill ?? theme.soft }]}>
                     <View style={styles.face}>{face(route, color)}</View>
                     {isPage(route) ? (
-                      <View style={styles.caret}>
+                      <View style={[styles.caret, { width: caretW }]}>
                         <Feather name="chevron-down" size={15} color={color} />
                       </View>
                     ) : null}
@@ -187,15 +174,15 @@ export function PhoneTabWheel({ routes, activeKey, descriptors, goTo }: Props) {
             })}
           </Animated.View>
           <View style={[StyleSheet.absoluteFill, styles.pillEdge, { borderColor: `${theme.text}22` }]} />
-        </View>
-      </Animated.View>
+        </Animated.View>
+      </View>
 
       <AnchoredPopover
         visible={menuAnchor !== null}
         onClose={() => setMenuAnchor(null)}
         anchor={menuAnchor}
         width={220}
-        align="center"
+        align="leading"
         style={styles.menu}
       >
         {pages.map((route) => {
@@ -233,17 +220,17 @@ const styles = StyleSheet.create({
     height: BAR_H,
     borderRadius: 999,
     borderWidth: 1,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
+    padding: BAR_INSET / 2 - 1,
   },
-  cell: { width: CELL_W, height: BAR_H - BAR_INSET, flexDirection: "row", alignItems: "center" },
+  row: { flexDirection: "row" },
+  cell: { height: BAR_H - BAR_INSET, flexDirection: "row", alignItems: "center" },
   face: { flex: 1, minWidth: 0, height: "100%", alignItems: "center", justifyContent: "center", gap: 2 },
   label: { fontSize: 10, fontWeight: "700", letterSpacing: 0.1 },
-  caret: { width: 30, height: "100%", justifyContent: "center" },
+  caret: { height: "100%", justifyContent: "center" },
   pill: {
     position: "absolute",
-    width: CELL_W,
+    left: BAR_INSET / 2 - 1,
+    top: BAR_INSET / 2 - 1,
     height: BAR_H - BAR_INSET,
     borderRadius: 999,
     overflow: "hidden",

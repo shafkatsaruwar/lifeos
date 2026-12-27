@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { CAREER_IOS_ENABLED } from "../lib/careerFlag";
 import { useLayout } from "../lib/layout";
-import { PhoneTabWheel } from "./PhoneTabWheel";
+import { PhoneTabBar } from "./PhoneTabBar";
 
 const PILL_H = 64;
 const IS_IPHONE = Platform.OS === "ios" && !Platform.isPad;
@@ -26,7 +26,7 @@ function isHidden(options: BottomTabBarProps["descriptors"][string]["options"]) 
 
 /**
  * Floating tab bar — idle tabs are muted; the selected tab uses the app accent.
- * iPhone gets the sliding PhoneTabWheel; other devices show every tab.
+ * iPhone gets the PhoneTabBar with a draggable pill; other devices show every tab.
  * Pressable + RN Animated only (no Reanimated worklets).
  */
 export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
@@ -98,7 +98,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
       ]}
     >
       {IS_IPHONE ? (
-        <PhoneTabWheel routes={visible} activeKey={activeKey} descriptors={descriptors} goTo={goTo} />
+        <PhoneTabBar routes={visible} activeKey={activeKey} descriptors={descriptors} goTo={goTo} />
       ) : (
         <View
           style={[
