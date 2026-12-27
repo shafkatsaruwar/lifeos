@@ -7,6 +7,7 @@ export type ExtractedEvent = {
   /** Local time, YYYY-MM-DDTHH:mm */
   start: string;
   end?: string;
+  color: string;
   source: "LifeOS";
   location?: string;
   notes?: string;
@@ -97,6 +98,8 @@ export function normalizeExtractedEvents(raw: unknown): ExtractedEvent[] {
       title,
       start,
       ...(end && end > start ? { end } : {}),
+      // The website needs a color on every event.
+      color: "#0C758A",
       source: "LifeOS",
       ...(asText(item.location, 200) ? { location: asText(item.location, 200) } : {}),
       ...(notes ? { notes } : {}),

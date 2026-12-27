@@ -31,7 +31,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { syncDataToFirebase, loadDataFromFirebase, loadTasksFromFirebase, listenToFirebaseChanges, stopListeningToFirebaseChanges, pullAllDataFromFirebase, setUserId, clearUserId, getUserId } from "@/lib/dataSync";
+import { syncDataToFirebase, loadCalendarFromFirebase, loadDataFromFirebase, loadTasksFromFirebase, listenToFirebaseChanges, stopListeningToFirebaseChanges, pullAllDataFromFirebase, setUserId, clearUserId, getUserId } from "@/lib/dataSync";
 import { coerceFirebaseList } from "@/lib/validation";
 import { readTaskBackup, writeTaskBackup } from "@/lib/taskBackup";
 import { signInWithGoogle, signOut, onAuthStateChanged, whenClientAuthReady } from "@/lib/firebase";
@@ -1681,18 +1681,19 @@ export default function LifeOS() {
   useEffect(() => {
     if (!cloudUserId) return;
     setCalendarHydrated(false);
+    let cancelled = false;
     (async () => {
-      try {
-        const firebaseEvents = await loadDataFromFirebase('calendar');
-        if (firebaseEvents && Array.isArray(firebaseEvents)) {
-          setCalendarEvents(firebaseEvents);
-        }
-      } catch (error) {
-        console.error('Failed to load calendar events from Firebase:', error);
-      } finally {
-        setCalendarHydrated(true);
+      const loaded = await loadCalendarFromFirebase();
+      if (cancelled) return;
+      if (loaded.status === 'error') {
+        // Stay un-hydrated: saving now would replace the real calendar with an empty one.
+        setNotice("Couldn't load your calendar. Reload before changing events.");
+        return;
       }
+      if (loaded.status === 'ok') setCalendarEvents(loaded.events);
+      setCalendarHydrated(true);
     })();
+    return () => { cancelled = true; };
   }, [cloudUserId]);
   useEffect(() => {
     if (!cloudUserId || !calendarHydrated) return;
@@ -2350,7 +2351,7 @@ export default function LifeOS() {
     flash("Calendar event added");
   };
   const updateCalendarEvent = (event: CalendarEvent) => {
-    setCalendarEvents(items => items.map(item => item.id === event.id ? event : item));
+    setCalendarEvents(items => items.map(item => item.id === event.id ? { ...item, ...event } : item));
     setEditingCalendarEventId(null);
     flash("Calendar event updated");
   };

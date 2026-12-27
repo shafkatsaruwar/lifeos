@@ -84,7 +84,9 @@ export const CalendarEventSchema = z.object({
    * Complements Task.calendarEventId (primary Route-to-Task link).
    */
   linkedTaskId: z.number().optional(),
-});
+  // The website saves this list back, so fields only the phone uses (repeat,
+  // repeatUntil, calendarId…) must survive the round trip.
+}).passthrough();
 
 export const SettingsSchema = z.object({
   accent: z.string().optional(),
@@ -305,11 +307,28 @@ export const validateProjects = (data: unknown) => {
   return z.array(ProjectSchema).safeParse(list);
 };
 
-export const validateCalendarEvents = (data: unknown) => {
+/**
+ * Load events one by one, filling in what's missing. One odd event must never cost
+ * the rest: the website saves whatever it loaded back over the cloud copy.
+ */
+export function parseCalendarFromCloud(data: unknown): { events: CalendarEvent[]; dropped: number; invalidShape: boolean } {
   const list = coerceFirebaseList(data);
-  if (list === null) return z.array(CalendarEventSchema).safeParse(data);
-  return z.array(CalendarEventSchema).safeParse(list);
-};
+  if (list === null) return { events: [], dropped: 0, invalidShape: data != null };
+  const events: CalendarEvent[] = [];
+  for (const raw of list) {
+    const event = raw && typeof raw === 'object' ? { ...(raw as Record<string, unknown>) } : {};
+    if (typeof event.title !== 'string' || !event.title.trim()) event.title = 'Untitled event';
+    if (typeof event.color !== 'string' || !event.color) event.color = '#0C758A';
+    if (!CalendarEventSchema.shape.source.safeParse(event.source).success) event.source = 'LifeOS';
+    for (const key of ['end', 'notes', 'location', 'url', 'weekdaysOnly', 'linkedTaskId'] as const) {
+      if (!CalendarEventSchema.shape[key].safeParse(event[key]).success) delete event[key];
+    }
+    // Without an id or a start there is no event to show.
+    const parsed = CalendarEventSchema.safeParse(event);
+    if (parsed.success) events.push(parsed.data);
+  }
+  return { events, dropped: list.length - events.length, invalidShape: false };
+}
 
 export const validateSettings = (data: unknown) => {
   const parsed = SettingsSchema.safeParse(data);

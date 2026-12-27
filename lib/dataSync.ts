@@ -3,7 +3,7 @@ import { getClientDatabase } from './firebase';
 import { logger } from './logger';
 import { withErrorHandling, retryOperation } from './firebaseErrors';
 import { FIREBASE_PATHS } from './constants';
-import { parseTasksFromCloud, validateProjects, validateCalendarEvents, validateSettings } from './validation';
+import { parseCalendarFromCloud, parseTasksFromCloud, validateProjects, validateSettings, type CalendarEvent } from './validation';
 import { writeTaskBackup } from './taskBackup';
 
 const listeners: Map<string, Unsubscribe> = new Map();
@@ -125,13 +125,13 @@ export async function loadDataFromFirebase(key: string) {
         return validation.data;
       }
       case 'calendar': {
-        const validation = validateCalendarEvents(data);
-        if (!validation.success) {
-          logger.warn('Invalid calendar data from Firebase', { errors: validation.error.errors });
+        const parsed = parseCalendarFromCloud(data);
+        if (parsed.invalidShape) {
+          logger.warn('Invalid calendar data from Firebase');
           return null;
         }
         logger.info('Loaded calendar from Firebase');
-        return validation.data;
+        return parsed.events;
       }
       case 'settings': {
         const validation = validateSettings(data);
@@ -186,6 +186,34 @@ export async function loadTasksFromFirebase(): Promise<TaskCloudLoad> {
     const message = error instanceof Error ? error.message : String(error);
     logger.error('loadTasksFromFirebase failed', error instanceof Error ? error : new Error(message));
     return { status: 'error', message };
+  }
+}
+
+export type CalendarCloudLoad =
+  | { status: 'ok'; events: CalendarEvent[] }
+  | { status: 'missing' }
+  | { status: 'error' };
+
+/** Like loadTasksFromFirebase: a failed load must not look like an empty calendar, or the empty list gets saved. */
+export async function loadCalendarFromFirebase(): Promise<CalendarCloudLoad> {
+  if (!process.env.NEXT_PUBLIC_FIREBASE_DB_URL) return { status: 'missing' };
+  if (typeof window === 'undefined') return { status: 'missing' };
+
+  try {
+    const database = getClientDatabase();
+    const userId = getUserId();
+    if (!database || !userId) return { status: 'error' };
+
+    const snapshot = await retryOperation(() => get(ref(database, FIREBASE_PATHS.calendar(userId))), 3, 1000);
+    if (!snapshot.exists()) return { status: 'missing' };
+
+    const parsed = parseCalendarFromCloud(snapshot.val());
+    if (parsed.invalidShape) return { status: 'error' };
+    if (parsed.dropped > 0) logger.warn(`Skipped ${parsed.dropped} unreadable event(s) from Firebase`);
+    return { status: 'ok', events: parsed.events };
+  } catch (error) {
+    logger.error('loadCalendarFromFirebase failed', error instanceof Error ? error : new Error(String(error)));
+    return { status: 'error' };
   }
 }
 
