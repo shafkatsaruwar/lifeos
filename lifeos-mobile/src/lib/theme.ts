@@ -95,13 +95,13 @@ export function personalityFromDark(dark: boolean): MobilePersonality {
 }
 
 /** Amber, deep to pale: one shade per page in the iPhone page menu. Works on light and dark. */
-export const PAGE_COLORS: Record<string, { fill: string; ink: string }> = {
-  NowTab: { fill: "#744205", ink: "#FFFFFF" },
-  TasksTab: { fill: "#A5630A", ink: "#FFFFFF" },
-  ListsTab: { fill: "#D98F14", ink: "#2E1A01" },
-  CalendarTab: { fill: "#F2AE2E", ink: "#432602" },
-  KeptTab: { fill: "#FFCB5C", ink: "#5A3503" },
-  LibraryTab: { fill: "#FFE3A3", ink: "#5A3503" },
+export const PAGE_COLORS: Record<string, { fill: string; ink: string; paint: string }> = {
+  NowTab: { fill: "#744205", ink: "#FFFFFF", paint: "Burnt Honey" },
+  TasksTab: { fill: "#A5630A", ink: "#FFFFFF", paint: "Copper Kettle" },
+  ListsTab: { fill: "#D98F14", ink: "#2E1A01", paint: "Maple Syrup" },
+  CalendarTab: { fill: "#F2AE2E", ink: "#432602", paint: "Harvest Sun" },
+  KeptTab: { fill: "#FFCB5C", ink: "#5A3503", paint: "Butterscotch" },
+  LibraryTab: { fill: "#FFE3A3", ink: "#5A3503", paint: "Candle Milk" },
 };
 
 /** Apply the user's saved accent (shared with web) onto the base light/dark palette. */

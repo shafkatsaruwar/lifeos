@@ -227,6 +227,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
             <Pressable
               key={route.key}
               accessibilityRole="menuitem"
+              accessibilityLabel={options.title ?? route.name}
               accessibilityState={{ selected }}
               onPress={() => {
                 setMenuAnchor(null);
@@ -238,7 +239,10 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
               ]}
             >
               {options.tabBarIcon?.({ focused: selected, color: shade.ink, size: 20 })}
-              <Text style={[styles.menuLabel, { color: shade.ink }]}>{options.title ?? route.name}</Text>
+              <View style={styles.menuText}>
+                <Text style={[styles.menuLabel, { color: shade.ink }]}>{options.title ?? route.name}</Text>
+                <Text style={[styles.menuPaint, { color: shade.ink }]}>{shade.paint}</Text>
+              </View>
               {selected ? <Feather name="check" size={18} color={shade.ink} /> : null}
             </Pressable>
           );
@@ -297,8 +301,10 @@ const styles = StyleSheet.create({
   pagePillCaret: { height: "100%", justifyContent: "center" },
   /** Paint strip: the bands run edge to edge. */
   menu: { paddingVertical: 0 },
-  menuRow: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 18 },
-  menuLabel: { flex: 1, fontSize: 16, fontWeight: "600" },
+  menuRow: { minHeight: 58, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 18 },
+  menuText: { flex: 1, gap: 1 },
+  menuLabel: { fontSize: 16, fontWeight: "700" },
+  menuPaint: { fontSize: 11, fontWeight: "500", letterSpacing: 0.2 },
   label: {
     fontSize: 10,
     fontWeight: "700",
