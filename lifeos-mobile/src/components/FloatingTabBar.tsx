@@ -18,12 +18,12 @@ import { useLayout } from "../lib/layout";
 import { AnchoredPopover } from "./AnchoredPopover";
 
 const PILL_H = 64;
-const LIGHT_INSET = 5;
 const IS_IPHONE = Platform.OS === "ios" && !Platform.isPad;
 /** iPhone: these share one pill with a page menu. Home and the environments keep their own tab. */
 const PAGE_TABS = ["NowTab", "TasksTab", "ListsTab", "CalendarTab", "KeptTab", "LibraryTab"];
-/** The page pill is this many times wider than an environment tab. */
-const PAGE_PILL_UNITS = 2.5;
+/** The page pill is this many times wider than an environment tab, but never too small for its label. */
+const PAGE_PILL_UNITS = 1.6;
+const PAGE_PILL_MIN_W = 136;
 
 function isHidden(options: BottomTabBarProps["descriptors"][string]["options"]) {
   const style = options.tabBarItemStyle as { display?: string } | undefined;
@@ -74,9 +74,11 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
 
   const [trackWidth, setTrackWidth] = useState(0);
   const indexAnim = useRef(new Animated.Value(activeIndex)).current;
-  const firstUnits = IS_IPHONE ? PAGE_PILL_UNITS : 1;
-  const tabW = trackWidth > 0 ? trackWidth / (firstUnits + Math.max(cells.length - 1, 0)) : 0;
-  const firstW = tabW * firstUnits;
+  const others = Math.max(cells.length - 1, 0);
+  const firstW = IS_IPHONE
+    ? Math.min(trackWidth, Math.max(PAGE_PILL_MIN_W, (trackWidth * PAGE_PILL_UNITS) / (PAGE_PILL_UNITS + others)))
+    : trackWidth / (others + 1);
+  const tabW = others > 0 ? (trackWidth - firstW) / others : 0;
 
   const firstVisibleName = visible[0]?.name;
   useEffect(() => {
@@ -110,10 +112,10 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
 
   const lightTranslateX = indexAnim.interpolate({
     inputRange: [0, 1, 2],
-    outputRange: [LIGHT_INSET, firstW + LIGHT_INSET, firstW + tabW + LIGHT_INSET],
+    outputRange: [0, firstW, firstW + tabW],
   });
 
-  const lightWidth = Math.max(0, (activeIndex === 0 ? firstW : tabW) - LIGHT_INSET * 2);
+  const lightWidth = activeIndex === 0 ? firstW : tabW;
 
   const onTrackLayout = (e: LayoutChangeEvent) => {
     setTrackWidth(e.nativeEvent.layout.width);
@@ -140,7 +142,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
         ]}
       >
         <View onLayout={onTrackLayout} style={styles.track}>
-          {tabW > 0 ? (
+          {trackWidth > 0 ? (
             <Animated.View
               pointerEvents="none"
               style={[
@@ -287,7 +289,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     left: 0,
-    borderRadius: 14,
+    borderRadius: 999,
     borderWidth: 1.5,
   },
   item: {
@@ -307,14 +309,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingLeft: 14,
+    paddingLeft: 16,
   },
-  pagePillLabel: { flexShrink: 1, fontSize: 14, fontWeight: "700" },
+  pagePillLabel: { flexShrink: 1, fontSize: 15, fontWeight: "700" },
   pagePillCaret: { width: 36, height: "100%", alignItems: "center", justifyContent: "center" },
   menuRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 },
   menuLabel: { flex: 1, fontSize: 16, fontWeight: "600" },
   label: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.1,
   },
