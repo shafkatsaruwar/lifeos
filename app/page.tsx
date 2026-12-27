@@ -35,6 +35,7 @@ import { syncDataToFirebase, loadDataFromFirebase, loadTasksFromFirebase, listen
 import { coerceFirebaseList } from "@/lib/validation";
 import { readTaskBackup, writeTaskBackup } from "@/lib/taskBackup";
 import { signInWithGoogle, signOut, onAuthStateChanged, whenClientAuthReady } from "@/lib/firebase";
+import { postAi } from "@/lib/postAi";
 import { shouldPersistOnboardingComplete } from "@/lib/onboardingGate";
 import { mergeSettingsWithEnvironmentDefaults } from "@/lib/settingsDefaults";
 import {
@@ -3989,7 +3990,7 @@ function LifeOSCopilot({ tasks, classes, events, current, recommendations, onCho
       studyAbroad: studyAbroadContext || undefined,
     };
     try {
-      const response = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "copilot", question: clean, context }) });
+      const response = await postAi({ action: "copilot", question: clean, context });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "LifeOS Copilot could not answer right now.");
       const task = tasks.find(item => item.id === data.suggestedTaskId);

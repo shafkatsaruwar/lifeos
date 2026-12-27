@@ -1,6 +1,7 @@
 // Thin client for the deployed LifeOS Next.js backend.
 // Prefer EXPO_PUBLIC_LIFEOS_URL; otherwise production / localhost fallbacks in lifeosUrl.ts.
 
+import { auth } from "./firebase";
 import { resolveLifeosApiBase } from "./lifeosUrl";
 
 export const API_BASE = resolveLifeosApiBase();
@@ -15,13 +16,19 @@ export type AiParsedTask = {
   notes: string;
 };
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
+/** /api/ai only answers signed-in users. */
+async function aiHeaders(): Promise<Record<string, string>> {
+  const token = await auth?.currentUser?.getIdToken();
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
+async function postJson<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
   if (!API_BASE) {
     throw new Error("Set EXPO_PUBLIC_LIFEOS_URL to your LifeOS web app URL.");
   }
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
   const data = await response.json().catch(() => null);
@@ -38,7 +45,7 @@ export async function parseTaskFromText(input: string, spaces: string[]): Promis
     action: "parse-task",
     input,
     spaces,
-  });
+  }, await aiHeaders());
   return data.task;
 }
 
@@ -47,13 +54,13 @@ export async function breakdownTask(task: { title: string; notes?: string; focus
   const data = await postJson<{ steps: string[] }>("/api/ai", {
     action: "breakdown",
     task,
-  });
+  }, await aiHeaders());
   return data.steps;
 }
 
 // LifeOS Copilot question-answering. Mirrors action: "copilot".
 export async function askCopilot(question: string, context: unknown): Promise<{ answer: string; suggestedTaskId: number | null; suggestedAction: string }> {
-  return postJson("/api/ai", { action: "copilot", question, context });
+  return postJson("/api/ai", { action: "copilot", question, context }, await aiHeaders());
 }
 
 // Generic iCal URL import — fetch + parse a public calendar subscription link.
@@ -209,7 +216,7 @@ export async function verifyFocusEnforcerProof(
   try {
     const response = await fetch(`${API_BASE}/api/ai`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(await aiHeaders()) },
       body: JSON.stringify({
         action: "focus-enforcer-verify",
         taskTitle: input.taskTitle,

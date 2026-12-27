@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { postAi } from "@/lib/postAi";
 
 export function useTaskBreakdown() {
   const [loading, setLoading] = useState(false);
@@ -8,11 +9,7 @@ export function useTaskBreakdown() {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/ai", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "breakdown", task }),
-      });
+      const response = await postAi({ action: "breakdown", task });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not make a checklist.");
       return data.steps as string[];
