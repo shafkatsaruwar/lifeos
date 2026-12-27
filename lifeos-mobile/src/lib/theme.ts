@@ -94,6 +94,16 @@ export function personalityFromDark(dark: boolean): MobilePersonality {
   return dark ? "atelier-dark" : "atelier-light";
 }
 
+/** One color per page in the iPhone page menu: [light, dark]. */
+export const PAGE_COLORS: Record<string, readonly [string, string]> = {
+  NowTab: ["#0C758A", "#3CC0D2"],
+  TasksTab: ["#23774A", "#5CC98B"],
+  ListsTab: ["#6D4FC4", "#AE9BF2"],
+  CalendarTab: ["#2566B0", "#73B0F2"],
+  KeptTab: ["#9A5A08", "#E5AC52"],
+  LibraryTab: ["#B4365F", "#F08DAC"],
+};
+
 /** Apply the user's saved accent (shared with web) onto the base light/dark palette. */
 export function resolveTheme(dark: boolean, accent?: string): Theme {
   const base = dark ? DARK : LIGHT;
