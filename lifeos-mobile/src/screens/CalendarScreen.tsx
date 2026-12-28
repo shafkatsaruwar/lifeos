@@ -45,7 +45,7 @@ import {
   toDateKey,
 } from "../lib/helpers";
 import { fetchIcsFromUrl, hashIcalUrl, parseIcsEvents, recolorIcalSubscriptionEvents, removeIcalSubscriptionEvents, replaceIcalSubscriptionEvents } from "../lib/api";
-import { extractEventsFromFile, pickEventPdf, pickEventPhoto, type EventFile } from "../lib/eventFileImport";
+import { extractEventsFromFile, pickEventPdf, pickEventPhoto, takeEventPhoto, type EventFile } from "../lib/eventFileImport";
 import { stageIcsImport } from "../lib/icsImportQueue";
 import { looksLikeIcalFeedUrl } from "../lib/lifeosUrl";
 import {
@@ -926,12 +926,18 @@ export function CalendarScreen() {
 
               <Text style={[styles.fieldLabel, { color: theme.muted }]}>From a photo or PDF</Text>
               <Text style={[styles.importSub, { color: theme.muted }]}>
-                Pick a flyer, schedule or syllabus and check the events before they’re added. The file is sent to
+                Snap or pick a flyer, schedule or syllabus, then check the events before they’re added. The file is sent to
                 Claude, Anthropic’s AI, to find the dates. LifeOS doesn’t keep it.
               </Text>
+              <ActionButton
+                label={importing ? "Reading…" : "Take photo"}
+                icon="camera"
+                onPress={() => void doImportFromFile(takeEventPhoto)}
+                disabled={importing}
+              />
               <View style={styles.row}>
                 <ActionButton
-                  label={importing ? "Reading…" : "Photo"}
+                  label={importing ? "Reading…" : "Choose photo"}
                   icon="image"
                   onPress={() => void doImportFromFile(pickEventPhoto)}
                   disabled={importing}

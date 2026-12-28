@@ -31,6 +31,17 @@ export async function pickEventPhoto(): Promise<EventFile | null> {
   return photoFile(asset.uri, asset.width, "your photo");
 }
 
+export async function takeEventPhoto(): Promise<EventFile | null> {
+  const permission = await ImagePicker.requestCameraPermissionsAsync();
+  if (!permission.granted) {
+    throw new Error("LifeOS can’t use the camera. Turn it on in the Settings app under LifeOS, or pick a photo instead.");
+  }
+  const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
+  const asset = result.assets?.[0];
+  if (result.canceled || !asset) return null;
+  return photoFile(asset.uri, asset.width, "your photo");
+}
+
 export async function pickEventPdf(): Promise<EventFile | null> {
   const result = await DocumentPicker.getDocumentAsync({
     type: "application/pdf",
