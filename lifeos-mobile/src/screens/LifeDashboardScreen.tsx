@@ -1,174 +1,138 @@
 import Feather from "@expo/vector-icons/Feather";
-import { useNavigation } from "@react-navigation/native";
-import { useMemo } from "react";
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { PlanTomorrowModal } from "../components/PlanTomorrowModal";
-import { useState } from "react";
-import { DashboardModule, DashboardRow, ProgressBar } from "../components/HubDashboard";
-import { Eyebrow, Page } from "../components/UI";
-import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
-import { useLifeOS } from "../lib/LifeOSContext";
-import { formatDueDate, getGreeting, taskIsOpen, toDateKey } from "../lib/helpers";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
+import { StatusBar } from "expo-status-bar";
+import { useMemo, useRef, useState } from "react";
 import {
-  bumpHabit,
-  habitKind,
-  habitProgressLabel,
-  isHabitDone,
-  toggleHabitCheck,
-} from "../lib/habits";
-import { buildInbox } from "../lib/notifications";
+  Alert,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutRectangle,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AnchoredPopover } from "../components/AnchoredPopover";
+import { HouseLetter } from "../components/HouseLetter";
+import { PlanTomorrowModal } from "../components/PlanTomorrowModal";
+import { useLifeOS } from "../lib/LifeOSContext";
+import { isHabitDone } from "../lib/habits";
+import { getGreeting, taskIsOpen, toDateKey } from "../lib/helpers";
+import { houseColors, houseLetter, houseLine, partOfDay, skyName, useMinute, type HouseColors, type LetterLink } from "../lib/house";
+import { DAY_HOUSE, GLOW, MOON, NIGHT_HOUSE, SKY_ART, STARS, SUN, type RoomKey } from "../lib/houseArt";
 import { useLayout } from "../lib/layout";
-import { createNotebook, createPage, primaryPageForNotebook } from "../lib/notebooks";
+import { collectLifeDaySignals } from "../lib/lifeDaySignals";
+import { buildInbox } from "../lib/notifications";
+import { createNotebook, createPage } from "../lib/notebooks";
+import { expandEventsInRange } from "../lib/recurrence";
 import { filterLifeProjects, isWorkLinkedTask } from "../lib/workos";
+import type { CalendarEvent, Project } from "../types";
 
-function periodProgress(now: Date) {
-  const day = (now.getHours() * 60 + now.getMinutes()) / 1440;
-  const mondayIndex = (now.getDay() + 6) % 7;
-  const week = (mondayIndex + day) / 7;
-  const month = (now.getDate() - 1 + day) / new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const start = new Date(now.getFullYear(), 0, 1);
-  const end = new Date(now.getFullYear() + 1, 0, 1);
-  const year = (now.getTime() - start.getTime()) / (end.getTime() - start.getTime());
-  return { day, week, month, year };
-}
+// The house is drawn 390 wide, from the smoke (y 228) to its floor (y 710), with 44 of yard below.
+const TOP = 228;
+const FLOOR = 710;
+const YARD = 44;
+const ROOM = { width: 149, height: 112 };
 
-/** Map projects / school into calm “life areas” — overview, not a task dump. */
-const AREA_HINTS: { match: RegExp; icon: keyof typeof Feather.glyphMap; tint: "accent" | "blue" | "success" | "warning" | "danger" }[] = [
-  { match: /synapse|ai|code|dev/i, icon: "zap", tint: "accent" },
-  { match: /career|job|work|interview/i, icon: "briefcase", tint: "blue" },
-  { match: /school|class|study|exam|gre|master/i, icon: "book", tint: "warning" },
-  { match: /photo|camera|gallery/i, icon: "camera", tint: "success" },
-  { match: /home|house|family/i, icon: "home", tint: "danger" },
-  { match: /personal|life|health|habit/i, icon: "heart", tint: "accent" },
+const ROOMS: { key: RoomKey; label: string; x: number; y: number }[] = [
+  { key: "notes", label: "Notes", x: 43, y: 352 },
+  { key: "gallery", label: "Gallery", x: 198, y: 352 },
+  { key: "projects", label: "Projects", x: 43, y: 470 },
+  { key: "recipes", label: "Recipes", x: 198, y: 470 },
+  { key: "habits", label: "Habits", x: 43, y: 588 },
+  { key: "day", label: "Day log", x: 198, y: 588 },
 ];
 
+/**
+ * Kept in memory only: the letter stays away while the app is open or in the
+ * background, and comes back after the app is closed and opened again.
+ */
+let letterRead = false;
+
+type Box = { position: "absolute"; left: number; top: number; width: number; height: number };
+type MenuItem = { icon: keyof typeof Feather.glyphMap; label: string; onPress: () => void };
+
+/** Home, as a house. A room's lights are on when there's something in it. */
 export function LifeDashboardScreen() {
-  const { theme, workspace, updateTasks, updateNotebookHub, upsertNotebookPage, updateProjects, updateLife } =
-    useLifeOS();
+  const { theme, workspace, updateTasks, updateNotebookHub, upsertNotebookPage, updateProjects } = useLifeOS();
   const navigation = useNavigation<any>();
+  const focused = useIsFocused();
+  const insets = useSafeAreaInsets();
   const { isTablet } = useLayout();
-  const tabBarPad = useFloatingTabBarContentPadding(28);
+  const now = useMinute();
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [headerBottom, setHeaderBottom] = useState(insets.top + 140);
+  const [letterOpen, setLetterOpen] = useState(!letterRead);
   const [planTomorrowOpen, setPlanTomorrowOpen] = useState(false);
-  const now = new Date();
+  const [menu, setMenu] = useState<{ items: MenuItem[]; anchor: LayoutRectangle } | null>(null);
+  const addRef = useRef<View>(null);
+  const shedRef = useRef<View>(null);
+
+  const sky = skyName(now);
+  const colors = houseColors(sky);
+  const art = colors.dark ? NIGHT_HOUSE : DAY_HOUSE;
   const today = toDateKey(now);
-  const weekEnd = new Date(now);
-  weekEnd.setDate(now.getDate() + 7);
-  const weekEndKey = toDateKey(weekEnd);
-  const progress = periodProgress(now);
-  const name = workspace.settings.preferredName?.trim() || "there";
+  const { life } = workspace;
 
-  const lifeProjects = useMemo(
-    () => filterLifeProjects(workspace.projects, workspace.work),
-    [workspace.projects, workspace.work],
+  const projects = useMemo(() => filterLifeProjects(workspace.projects, workspace.work), [workspace.projects, workspace.work]);
+
+  const urgent = useMemo(
+    () =>
+      workspace.tasks.filter(
+        (task) =>
+          !task.classId &&
+          !isWorkLinkedTask(task, workspace.work) &&
+          taskIsOpen(task) &&
+          (task.priority === "High" || Boolean(task.due && task.due.slice(0, 10) <= today)),
+      ).length,
+    [workspace.tasks, workspace.work, today],
   );
 
-  const openTasks = useMemo(
-    () => workspace.tasks.filter((t) => !t.classId && !isWorkLinkedTask(t, workspace.work) && taskIsOpen(t)),
-    [workspace.tasks, workspace.work],
+  const next = useMemo(() => nextEvent(workspace.calendar, now), [workspace.calendar, now]);
+
+  const lastNote = useMemo(
+    () =>
+      workspace.notebookHub.notebooks
+        .filter((notebook) => notebook.context?.type !== "class" && !notebook.trashedAt)
+        .reduce((latest, notebook) => (notebook.updatedAt > latest ? notebook.updatedAt : latest), ""),
+    [workspace.notebookHub.notebooks],
   );
 
-  const attention = useMemo(() => {
-    return openTasks
-      .filter((task) => {
-        if (!task.due) return task.priority === "High";
-        const key = task.due.slice(0, 10);
-        return key <= today || task.priority === "High";
-      })
-      .sort((a, b) => {
-        const aOver = (a.due?.slice(0, 10) ?? "9999") < today ? 0 : 1;
-        const bOver = (b.due?.slice(0, 10) ?? "9999") < today ? 0 : 1;
-        if (aOver !== bOver) return aOver - bOver;
-        return (a.due ?? "9999").localeCompare(b.due ?? "9999");
-      })
-      .slice(0, 4);
-  }, [openTasks, today]);
+  const loggedToday = useMemo(
+    () =>
+      collectLifeDaySignals({
+        life,
+        tasks: workspace.tasks,
+        momentumLog: workspace.settings.momentumLog,
+        dayMemories: workspace.settings.dayMemories,
+      }).filter((signal) => signal.dayKey === today).length,
+    [life, workspace.tasks, workspace.settings.momentumLog, workspace.settings.dayMemories, today],
+  );
 
-  const weekPulse = useMemo(() => {
-    const events = [...workspace.calendar]
-      .filter((e) => {
-        const key = e.start.slice(0, 10);
-        return key >= today && key <= weekEndKey;
-      })
-      .sort((a, b) => a.start.localeCompare(b.start))
-      .slice(0, 4)
-      .map((e) => ({
-        id: `e-${e.id}`,
-        title: e.title,
-        meta: new Date(e.start).toLocaleString("en-US", {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-          // Holidays and other all-day events start at midnight.
-          ...(e.start.slice(11, 16) === "00:00" ? {} : { hour: "numeric", minute: "2-digit" }),
-        }),
-        color: e.color || theme.blue,
-        icon: "calendar" as const,
-        onPress: () => navigation.navigate("CalendarTab"),
-      }));
+  const habitsDone = life.habits.filter((habit) => isHabitDone(habit, today)).length;
+  const count = (items: unknown[]) => ({ lit: items.length > 0, detail: items.length ? String(items.length) : "" });
+  const rooms: Record<RoomKey, { lit: boolean; detail: string }> = {
+    trips: count(life.trips),
+    notes: {
+      lit: Boolean(lastNote),
+      detail: lastNote ? new Date(lastNote).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "",
+    },
+    gallery: count(life.gallery),
+    projects: count(projects),
+    recipes: count(life.recipes),
+    habits: { lit: life.habits.length > 0, detail: life.habits.length ? `${habitsDone}/${life.habits.length}` : "" },
+    day: { lit: loggedToday > 0, detail: loggedToday ? String(loggedToday) : "" },
+  };
 
-    const deadlines = openTasks
-      .filter((t) => t.due && t.due.slice(0, 10) >= today && t.due.slice(0, 10) <= weekEndKey)
-      .filter((t) => t.academicType || t.priority === "High")
-      .slice(0, 3)
-      .map((t) => ({
-        id: `t-${t.id}`,
-        title: t.title,
-        meta: `${t.academicType ? `${t.academicType} · ` : ""}${formatDueDate(t.due)}`,
-        color: t.color || theme.warning,
-        icon: "flag" as const,
-        onPress: () => navigation.navigate("TasksTab", { screen: "TaskDetail", params: { taskId: t.id } }),
-      }));
+  const openCollection = (collection: string, startAdd = false) =>
+    navigation.navigate("HubCollection", { scope: "life", collection, startAdd });
 
-    return [...events, ...deadlines].slice(0, 5);
-  }, [workspace.calendar, openTasks, today, weekEndKey, theme.blue, theme.warning, navigation]);
-
-  const areas = useMemo(() => {
-    return lifeProjects.slice(0, 6).map((project) => {
-      const open = workspace.tasks.filter((task) => task.project === project.name && taskIsOpen(task)).length;
-      const hint = AREA_HINTS.find((h) => h.match.test(project.name));
-      const tintKey = hint?.tint ?? "accent";
-      const color =
-        project.color ||
-        (tintKey === "blue"
-          ? theme.blue
-          : tintKey === "success"
-            ? theme.success
-            : tintKey === "warning"
-              ? theme.warning
-              : tintKey === "danger"
-                ? theme.danger
-                : theme.accent);
-      return {
-        project,
-        open,
-        icon: hint?.icon ?? ("folder" as const),
-        color,
-      };
-    });
-  }, [lifeProjects, workspace.tasks, theme]);
-
-  const inboxCount = buildInbox(workspace).filter((i) => i.bucket === "today").length;
-  const notes = useMemo(() => {
-    const pageNotes = workspace.notebookHub.notebooks
-      .filter((nb) => nb.context?.type !== "class" && !nb.trashedAt)
-      .map((nb) => ({
-        id: nb.id,
-        title: nb.name,
-        updatedAt: nb.updatedAt,
-        open: () => {
-          const page = primaryPageForNotebook(workspace.notebookPages, nb.id);
-          if (page) {
-            navigation.navigate("LibraryTab", {
-              screen: "PageCanvas",
-              params: { notebookId: nb.id, pageId: page.id },
-            });
-          } else {
-            navigation.navigate("LibraryTab", { screen: "NotebookDetail", params: { notebookId: nb.id } });
-          }
-        },
-      }));
-    return pageNotes.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [workspace.notebookHub.notebooks, workspace.notebookPages, navigation]);
+  const enter = (room: RoomKey) => {
+    if (room === "notes") navigation.navigate("LibraryTab");
+    else if (room === "projects") navigation.navigate("ProjectsDirectory");
+    else if (room === "day") navigation.navigate("LifeDay");
+    else openCollection(room);
+  };
 
   const createTask = async () => {
     const id = Date.now();
@@ -224,371 +188,308 @@ export function LifeDashboardScreen() {
     );
   };
 
-  const toggleHabit = (id: string) => {
-    updateLife({
-      ...workspace.life,
-      habits: workspace.life.habits.map((habit) => {
-        if (habit.id !== id) return habit;
-        const kind = habitKind(habit);
-        if (kind === "check") return toggleHabitCheck(habit, today);
-        return bumpHabit(habit, today, kind === "scale" ? 5 : 1);
-      }),
-    });
+  const openMenu = (ref: React.RefObject<View | null>, items: MenuItem[]) =>
+    ref.current?.measureInWindow((x, y, width, height) => setMenu({ items, anchor: { x, y, width, height } }));
+
+  const addItems: MenuItem[] = [
+    { icon: "edit-3", label: "New note", onPress: () => void createNote() },
+    { icon: "check-square", label: "New task", onPress: () => void createTask() },
+    { icon: "folder-plus", label: "New project", onPress: createProject },
+    { icon: "map", label: "New trip", onPress: () => openCollection("trips", true) },
+    { icon: "sunrise", label: "Plan tomorrow", onPress: () => setPlanTomorrowOpen(true) },
+    { icon: "bell", label: "Notifications", onPress: () => navigation.navigate("NotificationCenter") },
+  ];
+  if (isTablet && workspace.settings.enableMasterOS !== false) {
+    addItems.push({ icon: "book-open", label: "Mastery", onPress: () => navigation.navigate("MasterOS") });
+  }
+
+  const shedItems: MenuItem[] = [
+    { icon: "tool", label: "Tools", onPress: () => openCollection("tools") },
+    { icon: "book-open", label: "Media", onPress: () => openCollection("media") },
+    { icon: "activity", label: "Trainings", onPress: () => openCollection("trainings") },
+    { icon: "image", label: "Vision board", onPress: () => openCollection("vision") },
+  ];
+
+  const closeLetter = () => {
+    letterRead = true;
+    setLetterOpen(false);
   };
 
-  const adjustHabit = (id: string, delta: number) => {
-    updateLife({
-      ...workspace.life,
-      habits: workspace.life.habits.map((habit) => (habit.id === id ? bumpHabit(habit, today, delta) : habit)),
-    });
+  const followLetter = (link: LetterLink) => {
+    closeLetter();
+    if (link === "tasks") navigation.navigate("TasksTab");
+    else if (link === "calendar") navigation.navigate("CalendarTab");
+    else if (link === "projects" || link === "notes" || link === "habits") enter(link);
+    // iOS can't open one sheet while another is still sliding away.
+    else if (link === "plan") setTimeout(() => setPlanTomorrowOpen(true), 450);
   };
 
-  const openCollection = (collection: string, startAdd = false) =>
-    navigation.navigate("HubCollection", { scope: "life", collection, startAdd });
+  const inboxCount = buildInbox(workspace).filter((item) => item.bucket === "today").length;
+  const name = workspace.settings.preferredName?.trim() || "there";
+
+  const projectNames = new Set(projects.map((project) => project.name));
+  const letter = houseLetter({
+    now,
+    urgent,
+    next,
+    greeting: getGreeting(now, name),
+    projects: projects.length,
+    openInProjects: workspace.tasks.filter((task) => taskIsOpen(task) && projectNames.has(task.project ?? "")).length,
+    lastNote,
+    habits: { done: habitsDone, total: life.habits.length },
+  });
+
+  // Fit the whole house between the greeting and the tab bar, on any phone.
+  const scale = size.width ? Math.min(size.width / 390, (size.height - headerBottom - 6) / (FLOOR - TOP + YARD), 1.8) : 0;
+  const left = (size.width - 390 * scale) / 2;
+  const floorY = size.height - YARD * scale;
+  const at = (x: number, y: number, width: number, height: number): Box => ({
+    position: "absolute",
+    left: left + x * scale,
+    top: floorY - (FLOOR - y) * scale,
+    width: width * scale,
+    height: height * scale,
+  });
 
   return (
-    <Page>
-      <ScrollView contentContainerStyle={[styles.screen, { paddingBottom: tabBarPad }]}>
-        <View style={styles.header}>
-          <View style={styles.grow}>
-            <Eyebrow>
-              {now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }).toUpperCase()}
-            </Eyebrow>
-            <Text style={[styles.title, { color: theme.text }]}>HomeOS</Text>
-            <Text style={[styles.greeting, { color: theme.muted }]}>{getGreeting(now, name)}</Text>
+    <View
+      style={[styles.scene, { backgroundColor: colors.ground }]}
+      onLayout={(event) => setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
+    >
+      {focused ? <StatusBar style={colors.dark ? "light" : "dark"} /> : null}
+      {scale > 0 ? (
+        <View style={StyleSheet.absoluteFill}>
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Image source={SKY_ART[sky]} resizeMode="stretch" style={{ position: "absolute", width: size.width, height: floorY }} />
+            {sky === "night" ? <Image source={STARS} style={{ position: "absolute", width: size.width, height: (size.width * 260) / 390 }} /> : null}
+            <Image source={sky === "night" ? MOON : SUN} style={sky === "night" ? at(310, 242, 40, 40) : at(292, 230, 76, 76)} />
+            <Image
+              source={art.land}
+              resizeMode="stretch"
+              style={{ position: "absolute", left: 0, width: size.width, height: 238 * scale, top: floorY - 238 * scale }}
+            />
+            {colors.dark
+              ? ROOMS.filter((room) => rooms[room.key].lit).map((room) => (
+                  <Image key={room.key} source={GLOW} style={at(room.x + 75 - 130, room.y + 56 - 110, 260, 220)} />
+                ))
+              : null}
+            <Image source={art.shell} style={at(0, 228, 390, 484)} />
           </View>
-          <View style={styles.headerActions}>
-            <Pressable
-              accessibilityLabel="Notification inbox"
-              onPress={() => navigation.navigate("NotificationCenter")}
-              style={[styles.iconBtn, { backgroundColor: theme.soft }]}
+
+          <Room
+            label="Trips"
+            {...rooms.trips}
+            art={art.rooms.trips}
+            style={at(64, 252, 262, 90)}
+            onPress={() => enter("trips")}
+          >
+            <Text style={[styles.attic, { top: 66 * scale, lineHeight: 22 * scale, fontSize: 13 * scale, color: colors.text }]} allowFontScaling={false}>
+              Trips{rooms.trips.detail ? ` · ${rooms.trips.detail}` : ""}
+            </Text>
+          </Room>
+          {ROOMS.map((room) => (
+            <Room
+              key={room.key}
+              label={room.label}
+              {...rooms[room.key]}
+              art={art.rooms[room.key]}
+              style={at(room.x, room.y, ROOM.width, ROOM.height)}
+              onPress={() => enter(room.key)}
             >
-              <Feather name="bell" size={18} color={theme.accent} />
-              {inboxCount > 0 ? (
-                <View style={[styles.badge, { backgroundColor: theme.danger }]}>
-                  <Text style={styles.badgeText}>{inboxCount > 9 ? "9+" : inboxCount}</Text>
-                </View>
-              ) : null}
-            </Pressable>
-            <Pressable
-              accessibilityLabel="Open Now"
-              onPress={() => navigation.navigate("NowTab")}
-              style={[styles.iconBtn, { backgroundColor: theme.text }]}
-            >
-              <Feather name="zap" size={18} color={theme.surface} />
-            </Pressable>
-          </View>
+              {room.key === "projects" ? <PaintCans projects={projects} scale={scale} fallback={theme.accent} /> : null}
+              <View style={[styles.plate, { height: 28 * scale, paddingHorizontal: 10 * scale }]}>
+                <Text numberOfLines={1} allowFontScaling={false} style={[styles.roomLabel, { fontSize: 13.5 * scale, color: colors.text }]}>
+                  {room.label}
+                </Text>
+                <Text numberOfLines={1} allowFontScaling={false} style={{ fontSize: 11.5 * scale, color: colors.sub }}>
+                  {rooms[room.key].detail}
+                </Text>
+              </View>
+            </Room>
+          ))}
+
+          <Pressable
+            ref={shedRef}
+            accessibilityRole="button"
+            accessibilityLabel="Shed. Tools, media, trainings and vision board"
+            onPress={() => openMenu(shedRef, shedItems)}
+            hitSlop={{ top: 6, bottom: 4, left: 12, right: 12 }}
+            style={({ pressed }) => [styles.shed, { right: left + 33 * scale, top: floorY + 4 * scale, gap: 7 * scale, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Text allowFontScaling={false} style={[styles.roomLabel, { fontSize: 13 * scale, color: colors.text }]}>Shed</Text>
+            <Image source={art.shed} style={{ width: 40 * scale, height: 34 * scale }} />
+          </Pressable>
         </View>
+      ) : null}
 
-        <View style={styles.addRow}>
-          <AddButton icon="edit-3" label="Note" onPress={createNote} />
-          <AddButton icon="check-square" label="Task" onPress={createTask} />
-          <AddButton icon="folder-plus" label="Project" onPress={createProject} />
-          <AddButton icon="map" label="Trip" onPress={() => openCollection("trips", true)} />
-          {isTablet && workspace.settings.enableMasterOS !== false ? (
-            <AddButton icon="book-open" label="Mastery" onPress={() => navigation.navigate("MasterOS")} />
-          ) : null}
+      <View
+        style={[styles.header, { paddingTop: insets.top + 8 }]}
+        onLayout={(event) => setHeaderBottom(event.nativeEvent.layout.y + event.nativeEvent.layout.height)}
+      >
+        <View style={styles.grow}>
+          <Text style={[styles.greeting, { color: colors.text }]} maxFontSizeMultiplier={1.2}>
+            {getGreeting(now, name).replace(", ", ",\n")}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => (urgent ? navigation.navigate("TasksTab") : navigation.navigate("CalendarTab"))}
+          >
+            <Text style={[styles.line, { color: colors.sub }]} maxFontSizeMultiplier={1.25} numberOfLines={3}>
+              {houseLine({ now, urgent, next })}
+            </Text>
+          </Pressable>
         </View>
-
-        <DashboardModule icon="sun" title="Today" action="Tasks" onAction={() => navigation.navigate("TasksTab")}>
-          {attention.length ? (
-            attention.map((task) => {
-              const overdue = Boolean(task.due && task.due.slice(0, 10) < today);
-              return (
-                <DashboardRow
-                  key={task.id}
-                  icon={overdue ? "alert-triangle" : "flag"}
-                  title={task.title}
-                  meta={`${task.project ?? "Inbox"} · ${formatDueDate(task.due)}${task.priority === "High" ? " · High" : ""}`}
-                  color={overdue ? theme.danger : task.color || theme.warning}
-                  onPress={() => navigation.navigate("TasksTab", { screen: "TaskDetail", params: { taskId: task.id } })}
-                />
-              );
-            })
-          ) : (
-            <DashboardRow icon="check-circle" title="Nothing urgent" color={theme.success} />
-          )}
-          {workspace.life.habits.slice(0, 3).map((habit) => {
-            const done = isHabitDone(habit, today);
-            const kind = habitKind(habit);
-            return (
-              <DashboardRow
-                key={habit.id}
-                icon={done ? "check" : kind === "check" ? "circle" : "plus-circle"}
-                title={habit.title}
-                meta={habitProgressLabel(habit, today)}
-                color={done ? theme.success : theme.accent}
-                onPress={() => toggleHabit(habit.id)}
-                trailing={
-                  kind !== "check" ? (
-                    <Pressable
-                      accessibilityLabel={`Add progress to ${habit.title}`}
-                      hitSlop={8}
-                      onPress={() => adjustHabit(habit.id, kind === "scale" ? 5 : 1)}
-                      style={[styles.habitPlus, { borderColor: theme.border, backgroundColor: theme.soft }]}
-                    >
-                      <Feather name="plus" size={14} color={theme.accent} />
-                    </Pressable>
-                  ) : undefined
-                }
-              />
-            );
-          })}
-          <DashboardRow
-            icon="activity"
-            title="Day log"
-            meta="Habits, focus, memories and more"
-            color={theme.muted}
-            onPress={() => navigation.navigate("LifeDay")}
-          />
-          <DashboardRow
-            icon="sunrise"
-            title="Plan tomorrow"
-            color={theme.muted}
-            onPress={() => setPlanTomorrowOpen(true)}
-          />
-        </DashboardModule>
-
-        <DashboardModule
-          icon="calendar"
-          title="This week"
-          action="Calendar"
-          onAction={() => navigation.navigate("CalendarTab")}
-        >
-          {weekPulse.length ? (
-            weekPulse.map((item) => (
-              <DashboardRow
-                key={item.id}
-                icon={item.icon}
-                title={item.title}
-                meta={item.meta}
-                color={item.color}
-                onPress={item.onPress}
-              />
-            ))
-          ) : (
-            <DashboardRow icon="calendar" title="Nothing scheduled" color={theme.muted} />
-          )}
-        </DashboardModule>
-
-        <DashboardModule
-          icon="folder"
-          title="Projects"
-          action="See all"
-          onAction={() => navigation.navigate("ProjectsDirectory")}
-          plain
-        >
-          {areas.length ? (
-            <View style={styles.areaGrid}>
-              {areas.map(({ project, open, icon, color }) => (
-                <Pressable
-                  key={project.name}
-                  onPress={() => navigation.navigate("ProjectDetail", { projectName: project.name })}
-                  style={[styles.areaCard, { borderColor: theme.border, backgroundColor: theme.surface }]}
-                >
-                  <View style={[styles.areaIcon, { backgroundColor: `${color}22` }]}>
-                    <Feather name={icon} size={16} color={color} />
-                  </View>
-                  <Text style={[styles.areaTitle, { color: theme.text }]} numberOfLines={1}>
-                    {project.name}
-                  </Text>
-                  <Text style={{ color: theme.muted, fontSize: 11, fontWeight: "600" }}>
-                    {open ? `${open} open` : "Nothing open"}
-                  </Text>
-                </Pressable>
-              ))}
+        {inboxCount > 0 ? (
+          <RoundButton icon="bell" label={`${inboxCount} notifications`} colors={colors} onPress={() => navigation.navigate("NotificationCenter")}>
+            <View style={[styles.badge, { backgroundColor: theme.danger }]}>
+              <Text style={styles.badgeText} allowFontScaling={false}>{inboxCount > 9 ? "9+" : inboxCount}</Text>
             </View>
-          ) : (
-            <Text style={{ color: theme.muted, fontSize: 13 }}>No projects yet.</Text>
-          )}
-        </DashboardModule>
-
-        <DashboardModule icon="edit-3" title="Recent notes" action="Library" onAction={() => navigation.navigate("LibraryTab")}>
-          {notes.length ? (
-            notes.slice(0, 3).map((note) => (
-              <DashboardRow
-                key={note.id}
-                icon="edit-3"
-                title={note.title}
-                meta={new Date(note.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                onPress={note.open}
-              />
-            ))
-          ) : (
-            <DashboardRow icon="edit-3" title="No notes yet" color={theme.muted} />
-          )}
-        </DashboardModule>
-
-        <DashboardModule icon="grid" title="Collections" plain>
-          <View style={styles.databaseGrid}>
-            <DatabaseButton icon="check-circle" label="Habits" onPress={() => openCollection("habits")} />
-            <DatabaseButton icon="coffee" label="Recipes" onPress={() => openCollection("recipes")} />
-            <DatabaseButton icon="activity" label="Trainings" onPress={() => openCollection("trainings")} />
-            <DatabaseButton icon="map" label="Trips" onPress={() => openCollection("trips")} />
-            <DatabaseButton icon="book-open" label="Media" onPress={() => openCollection("media")} />
-            <DatabaseButton icon="camera" label="Gallery" onPress={() => openCollection("gallery")} />
-            <DatabaseButton icon="tool" label="Tools" onPress={() => openCollection("tools")} />
-            <DatabaseButton icon="image" label="Vision" onPress={() => openCollection("vision")} />
-          </View>
-        </DashboardModule>
-
-        {workspace.life.vision.length ? (
-          <DashboardModule icon="image" title="Vision board" action="Open" onAction={() => openCollection("vision")} plain>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.visionRow}>
-                {workspace.life.vision.slice(0, 5).map((item) => (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => openCollection("vision")}
-                    style={[styles.visionTile, { backgroundColor: theme.soft }]}
-                  >
-                    {item.imageUrl ? (
-                      <Image source={{ uri: item.imageUrl }} style={styles.visionImage} />
-                    ) : (
-                      <Feather name="image" size={24} color={theme.accent} />
-                    )}
-                    <Text style={styles.visionLabel} numberOfLines={1}>
-                      {item.title}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-          </DashboardModule>
+          </RoundButton>
         ) : null}
+        <View ref={addRef} collapsable={false}>
+          <RoundButton icon="plus" label="Add something" colors={colors} onPress={() => openMenu(addRef, addItems)} />
+        </View>
+      </View>
 
-        <DashboardModule icon="clock" title="Time gone by">
-          <ProgressBar label="Day" value={progress.day} color={theme.accent} />
-          <ProgressBar label="Week" value={progress.week} color={theme.accent} />
-          <ProgressBar label="Month" value={progress.month} color={theme.accent} />
-        </DashboardModule>
-      </ScrollView>
+      <AnchoredPopover visible={menu !== null} onClose={() => setMenu(null)} anchor={menu?.anchor ?? null} width={210}>
+        {menu?.items.map((item) => (
+          <Pressable
+            key={item.label}
+            accessibilityRole="menuitem"
+            onPress={() => {
+              setMenu(null);
+              item.onPress();
+            }}
+            style={({ pressed }) => [styles.menuRow, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Feather name={item.icon} size={18} color={theme.accent} />
+            <Text style={[styles.menuLabel, { color: theme.text }]}>{item.label}</Text>
+          </Pressable>
+        ))}
+      </AnchoredPopover>
+      <HouseLetter
+        visible={focused && letterOpen}
+        heading={partOfDay(now)}
+        letter={letter}
+        sky={sky}
+        colors={colors}
+        reduceMotion={Boolean(workspace.settings.reduceMotion)}
+        onClose={closeLetter}
+        onLink={followLetter}
+      />
       <PlanTomorrowModal visible={planTomorrowOpen} onClose={() => setPlanTomorrowOpen(false)} />
-    </Page>
+    </View>
   );
 }
 
-function AddButton({
-  icon,
+/** The next thing on the calendar that isn't over yet. */
+function nextEvent(calendar: CalendarEvent[], now: Date) {
+  const week = new Date(now);
+  week.setDate(week.getDate() + 6);
+  const today = toDateKey(now);
+  return expandEventsInRange(calendar, today, toDateKey(week))
+    .filter((event) => {
+      if (event.start.slice(0, 10) > today) return true;
+      // All-day events count for the whole day.
+      if (event.start.slice(11, 16) === "00:00") return (event.end ?? event.start).slice(0, 10) >= today;
+      return new Date(event.end ?? event.start) > now;
+    })
+    .sort((a, b) => a.start.localeCompare(b.start))[0];
+}
+
+/** Pressing a dark room turns its light on. */
+function Room({
   label,
+  lit,
+  detail,
+  art,
+  style,
   onPress,
+  children,
 }: {
-  icon: keyof typeof Feather.glyphMap;
   label: string;
+  lit: boolean;
+  detail: string;
+  art: { on: number | object; off: number | object };
+  style: Box;
   onPress: () => void;
+  children: React.ReactNode;
 }) {
-  const { theme } = useLifeOS();
   return (
     <Pressable
-      onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label === "Mastery" ? "Open Mastery" : `New ${label.toLowerCase()}`}
-      style={({ pressed }) => [styles.addButton, { backgroundColor: theme.soft, opacity: pressed ? 0.6 : 1 }]}
+      accessibilityLabel={[label, detail || (lit ? "" : "Empty")].filter(Boolean).join(", ")}
+      onPress={onPress}
+      style={style}
     >
-      <Feather name={icon} size={18} color={theme.accent} />
-      <Text style={[styles.addLabel, { color: theme.text }]}>{label}</Text>
+      {({ pressed }) => (
+        <>
+          <Image source={(lit || pressed ? art.on : art.off) as number} style={styles.roomArt} />
+          {children}
+        </>
+      )}
     </Pressable>
   );
 }
 
-function DatabaseButton({
+/** Up to four projects, as cans of their own color on the workbench. */
+function PaintCans({ projects, scale, fallback }: { projects: Project[]; scale: number; fallback: string }) {
+  return (
+    <>
+      {projects.slice(0, 4).map((project, index) => {
+        const color = project.color || fallback;
+        return (
+          <View key={project.name} style={{ position: "absolute", left: (21 + index * 28) * scale, top: 35 * scale, width: 24 * scale, height: 25 * scale }}>
+            <View style={{ position: "absolute", left: 2 * scale, top: 3 * scale, width: 20 * scale, height: 22 * scale, borderRadius: 3 * scale, backgroundColor: color }} />
+            <View style={{ height: 5 * scale, borderRadius: 2 * scale, backgroundColor: color }} />
+            <View style={{ position: "absolute", left: 2 * scale, top: 11 * scale, width: 20 * scale, height: 6 * scale, backgroundColor: "rgba(255,255,255,0.35)" }} />
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
+function RoundButton({
   icon,
   label,
+  colors,
   onPress,
+  children,
 }: {
   icon: keyof typeof Feather.glyphMap;
   label: string;
+  colors: HouseColors;
   onPress: () => void;
+  children?: React.ReactNode;
 }) {
-  const { theme } = useLifeOS();
   return (
-    <Pressable onPress={onPress} style={[styles.databaseButton, { borderColor: theme.border, backgroundColor: theme.surface }]}>
-      <Feather name={icon} size={15} color={theme.accent} />
-      <Text style={[styles.databaseText, { color: theme.text }]}>{label}</Text>
-      <Feather name="chevron-right" size={14} color={theme.muted} />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.round, { backgroundColor: colors.button, opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Feather name={icon} size={icon === "plus" ? 22 : 19} color={colors.text} />
+      {children}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { padding: 16, paddingBottom: 28, gap: 18 },
-  header: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  scene: { flex: 1, overflow: "hidden" },
+  header: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 24 },
   grow: { flex: 1, minWidth: 0 },
-  title: { fontSize: 32, fontWeight: "800", marginTop: 2, letterSpacing: -0.4 },
-  greeting: { fontSize: 15, marginTop: 4, fontWeight: "600" },
-  headerActions: { flexDirection: "row", gap: 8 },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badge: {
-    position: "absolute",
-    top: 6,
-    right: 6,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 3,
-  },
+  greeting: { fontSize: 30, lineHeight: 35, fontWeight: "800", letterSpacing: -0.6 },
+  line: { fontSize: 15.5, lineHeight: 21, marginTop: 7 },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  badge: { position: "absolute", top: 1, right: 0, minWidth: 16, height: 16, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 },
   badgeText: { color: "#FFF", fontSize: 9, fontWeight: "800" },
-  addRow: { flexDirection: "row", gap: 8 },
-  addButton: { flex: 1, minHeight: 60, borderRadius: 14, alignItems: "center", justifyContent: "center", gap: 5 },
-  addLabel: { fontSize: 12, fontWeight: "700" },
-  areaGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  areaCard: {
-    flexGrow: 1,
-    flexBasis: "46%",
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 12,
-    gap: 6,
-  },
-  areaIcon: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  areaTitle: { fontSize: 14, fontWeight: "800" },
-  habitPlus: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  databaseGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  databaseButton: {
-    flexGrow: 1,
-    flexBasis: "46%",
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-  },
-  databaseText: { flex: 1, fontSize: 12, fontWeight: "800" },
-  visionRow: { gap: 10 },
-  visionTile: {
-    width: 142,
-    height: 112,
-    borderRadius: 10,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  visionImage: { width: "100%", height: "100%" },
-  visionLabel: {
-    position: "absolute",
-    left: 6,
-    right: 6,
-    bottom: 6,
-    borderRadius: 5,
-    backgroundColor: "rgba(0,0,0,0.62)",
-    color: "#FFF",
-    padding: 6,
-    fontSize: 11,
-    fontWeight: "800",
-  },
+  roomArt: { width: "100%", height: "100%" },
+  plate: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
+  roomLabel: { fontWeight: "700" },
+  attic: { position: "absolute", left: 0, right: 0, textAlign: "center", fontWeight: "700" },
+  shed: { position: "absolute", flexDirection: "row", alignItems: "center" },
+  menuRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 18 },
+  menuLabel: { fontSize: 15, fontWeight: "600" },
 });

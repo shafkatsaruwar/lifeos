@@ -12,12 +12,13 @@ import {
   type LayoutRectangle,
 } from "react-native";
 import { useLifeOS } from "../lib/LifeOSContext";
-import { PAGE_COLORS } from "../lib/theme";
+import { PAGE_COLORS, type Theme } from "../lib/theme";
 import { AnchoredPopover } from "./AnchoredPopover";
 
 type Route = BottomTabBarProps["state"]["routes"][number];
 
 type Props = {
+  theme: Theme;
   routes: Route[];
   activeKey?: string;
   descriptors: BottomTabBarProps["descriptors"];
@@ -36,8 +37,8 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
  * the one it stops on opens. All the pages share one tab with a paint strip menu.
  * Home and the enabled environments follow it.
  */
-export function PhoneTabBar({ routes, activeKey, descriptors, goTo }: Props) {
-  const { theme, workspace } = useLifeOS();
+export function PhoneTabBar({ theme, routes, activeKey, descriptors, goTo }: Props) {
+  const { workspace } = useLifeOS();
   const { width: windowW } = useWindowDimensions();
   const reduceMotion = Boolean(workspace.settings.reduceMotion);
 
