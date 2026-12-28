@@ -23,19 +23,25 @@ import {
   resolveCaptureAction,
 } from "../lib/captureCommands";
 import { createNotebook, createPage, primaryPageForNotebook } from "../lib/notebooks";
-import { CAL_PERSONAL_ID, findCalendar } from "../lib/calendars";
-import { findNotebooks, parseQuickCommand } from "../lib/quickCommand";
+import { CAL_PERSONAL_ID, findCalendar, isEventVisible } from "../lib/calendars";
+import { agendaLines, findMovable, finishTask, movableLabel, moveItem, whenText, type Movable } from "../lib/quickActions";
+import { findByName, findNotebooks, parseQuickCommand, type When } from "../lib/quickCommand";
+import { executeKeptCommand } from "../lib/kept/shared";
+import { loadKeptHub, saveKeptHub } from "../lib/kept/store";
+import { resolveNotificationPrefs } from "../lib/notifications/prefs";
 import { isSpeechRecognitionAvailable, startDictation } from "../lib/speechRecognition";
 import {
   captureAddWorkDeliverable,
   captureAddWorkMeeting,
   captureAddWorkProject,
   captureAddWorkTask,
+  mergeCalendarWithWorkMeetings,
 } from "../lib/workos";
 import type { CalendarEvent, Notebook, Project, Task } from "../types";
 
 export function NowScreen() {
   const {
+    user,
     workspace,
     theme,
     updateSettings,
@@ -65,6 +71,8 @@ export function NowScreen() {
   const stopListening = useRef<(() => void) | null>(null);
   const calendarRef = useRef(workspace.calendar);
   calendarRef.current = workspace.calendar;
+  const tasksRef = useRef(workspace.tasks);
+  tasksRef.current = workspace.tasks;
 
   const openTimesheet = () =>
     navigation.navigate("WorkTab", { screen: "WorkDashboard", params: { openTimesheet: true } });
@@ -124,19 +132,21 @@ export function NowScreen() {
     setCaptureFocused(false);
   };
 
+  const newInboxTask = (id: number, title: string, minor?: boolean): Task => ({
+    id,
+    title: title.trim() || "New task",
+    project: "Inbox",
+    priority: minor ? "Low" : "Medium",
+    focusMinutes: minor ? 5 : workspace.settings.defaultFocusMinutes ?? 30,
+    energy: minor ? "Low" : workspace.settings.defaultEnergy ?? "Medium",
+    status: "Not started",
+    checklist: [],
+    checklistProgress: [],
+  });
+
   const addCapturedTask = (title: string, minor?: boolean) => {
     const id = Date.now();
-    const task: Task = {
-      id,
-      title: title.trim() || "New task",
-      project: "Inbox",
-      priority: minor ? "Low" : "Medium",
-      focusMinutes: minor ? 5 : workspace.settings.defaultFocusMinutes ?? 30,
-      energy: minor ? "Low" : workspace.settings.defaultEnergy ?? "Medium",
-      status: "Not started",
-      checklist: [],
-      checklistProgress: [],
-    };
+    const task = newInboxTask(id, title, minor);
     void updateTasks([...workspace.tasks, task]);
     if (!workspace.settings.nowTaskId) {
       void updateSettings({ ...workspace.settings, nowTaskId: id });
@@ -303,7 +313,85 @@ export function NowScreen() {
     );
   };
 
-  /** "Add Q4 Meeting at 2pm on Wednesday to my calendar", "open notebook chem 204". */
+  const pickOne = <T,>(items: T[], label: (item: T) => string, run: (item: T) => void) => {
+    if (items.length === 1) return run(items[0]);
+    Alert.alert("Which one?", undefined, [
+      ...items.slice(0, 6).map((item) => ({ text: label(item), onPress: () => run(item) })),
+      { text: "Cancel", style: "cancel" as const },
+    ]);
+  };
+
+  const finishNamed = (task: Task) => {
+    void updateTasks(finishTask(tasksRef.current, task.id));
+    Alert.alert("Done", task.title, [
+      {
+        text: "Undo",
+        onPress: () => void updateTasks(tasksRef.current.map((item) => (item.id === task.id ? task : item))),
+      },
+      { text: "OK", style: "cancel" },
+    ]);
+  };
+
+  const moveNamed = (item: Movable<CalendarEvent, Task>, to: When) => {
+    const result = moveItem(
+      item,
+      to,
+      { calendar: calendarRef.current, tasks: tasksRef.current },
+      { subscriptionIds: (workspace.settings.icalSubscriptions ?? []).map((feed) => feed.id) },
+    );
+    if (!result.ok) {
+      Alert.alert("Not moved", result.message);
+      return;
+    }
+    const save = (next: { calendar: CalendarEvent[]; tasks: Task[] }) =>
+      void (item.kind === "event" ? updateCalendar(next.calendar) : updateTasks(next.tasks));
+    save(result);
+    Alert.alert("Moved", [item.title, result.when, result.note].filter(Boolean).join("\n"), [
+      { text: "Undo", onPress: () => save(result.undo({ calendar: calendarRef.current, tasks: tasksRef.current })) },
+      { text: "OK", style: "cancel" },
+    ]);
+  };
+
+  const runKept = async (command: { type: "keep"; name: string; location: string } | { type: "locate"; name: string }) => {
+    try {
+      const hub = await loadKeptHub(user.uid);
+      if (command.type === "locate") {
+        const found = executeKeptCommand(hub, { kind: "FIND", query: command.name }, { includePrivate: true });
+        if (!found.ok) Alert.alert("Not in Kept", `I don’t know where “${command.name}” is. Tell me with “my ${command.name} is in the drawer”.`);
+        else Alert.alert("Kept", (found.items ?? []).map((item) => `${item.name}: ${item.location}`).join("\n"));
+        return;
+      }
+      const saved = executeKeptCommand(hub, { kind: "SAVE", name: command.name, location: command.location }, { includePrivate: true });
+      if (!saved.ok) {
+        Alert.alert("Kept", saved.message);
+        return;
+      }
+      await saveKeptHub(user.uid, saved.hub);
+      Alert.alert("Saved in Kept", `${command.name}: ${command.location}`, [
+        { text: "Undo", onPress: () => void saveKeptHub(user.uid, hub).catch(() => Alert.alert("Kept", "Couldn’t undo. Check your connection.")) },
+        { text: "OK", style: "cancel" },
+      ]);
+    } catch {
+      Alert.alert("Kept", "Couldn’t reach Kept. Check your connection and try again.");
+    }
+  };
+
+  const showExamples = () =>
+    Alert.alert(
+      "Things you can say",
+      [
+        "Add lunch at noon on Friday",
+        "Remind me to call Mom tomorrow at 5pm",
+        "What’s on Wednesday?",
+        "Done with laundry",
+        "Move lunch to Thursday at 1pm",
+        "My passport is in the top drawer",
+        "Where’s my passport?",
+        "Open notebook chem 204",
+      ].join("\n\n"),
+    );
+
+  /** Plain-English commands. Returns false when the text isn't one. */
   const runQuickCommand = (raw: string) => {
     const command = parseQuickCommand(raw);
     if (!command) return false;
@@ -319,13 +407,60 @@ export function NowScreen() {
         return true;
       }
       finishCaptureCommand();
-      if (matches.length === 1) openNotebook(matches[0]);
-      else {
-        Alert.alert("Which one?", undefined, [
-          ...matches.slice(0, 6).map((notebook) => ({ text: notebook.name, onPress: () => openNotebook(notebook) })),
-          { text: "Cancel", style: "cancel" as const },
-        ]);
+      pickOne(matches, (notebook) => notebook.name, openNotebook);
+      return true;
+    }
+    if (command.type === "agenda") {
+      const events = enableWorkOS ? mergeCalendarWithWorkMeetings(workspace.calendar, workspace.work) : workspace.calendar;
+      const lines = agendaLines(events.filter((event) => isEventVisible(event, workspace.calendars)), workspace.tasks, command.day);
+      finishCaptureCommand();
+      Alert.alert(whenText(command.day), lines.length ? lines.join("\n") : "Nothing planned.", [
+        { text: "Open calendar", onPress: () => navigation.navigate("CalendarTab") },
+        { text: "OK", style: "cancel" },
+      ]);
+      return true;
+    }
+    if (command.type === "finish") {
+      const matches = findByName(workspace.tasks.filter(taskIsOpen), (task) => task.title, command.name);
+      if (!matches.length) {
+        Alert.alert("No task found", `No open task matches “${command.name}”.`);
+        return true;
       }
+      finishCaptureCommand();
+      pickOne(matches, (task) => task.title, finishNamed);
+      return true;
+    }
+    if (command.type === "move") {
+      const matches = findMovable(workspace.calendar, workspace.tasks, command.name);
+      if (!matches.length) {
+        Alert.alert("Nothing to move", `No upcoming event or open task matches “${command.name}”.`);
+        return true;
+      }
+      finishCaptureCommand();
+      pickOne(matches, movableLabel, (item) => moveNamed(item, command.to));
+      return true;
+    }
+    if (command.type === "keep" || command.type === "locate") {
+      finishCaptureCommand();
+      void runKept(command);
+      return true;
+    }
+    if (command.type === "remind") {
+      const id = Date.now();
+      const task: Task = { ...newInboxTask(id, command.title), due: command.due, startTime: command.startTime };
+      void updateTasks([...workspace.tasks, task]);
+      finishCaptureCommand();
+      const prefs = resolveNotificationPrefs(workspace.settings);
+      const buzzes = prefs.enabled && (prefs.tasks || prefs.dueDates) && prefs.leads.includes("exact");
+      const note = !command.due
+        ? "No day set, so it’s just on your list."
+        : buzzes
+          ? null
+          : "Reminder alerts are off in Settings, so this won’t buzz.";
+      Alert.alert("Added to your tasks", [task.title, command.due && whenText(command.due, command.startTime), note].filter(Boolean).join("\n"), [
+        { text: "Undo", onPress: () => void updateTasks(tasksRef.current.filter((item) => item.id !== id)) },
+        { text: "OK", style: "cancel" },
+      ]);
       return true;
     }
     const calendar = findCalendar(workspace.calendars, CAL_PERSONAL_ID) ?? workspace.calendars[0];
@@ -454,9 +589,11 @@ export function NowScreen() {
                 </Pressable>
               ) : null}
             </View>
-            <Text style={[styles.captureHint, { color: theme.muted }]}>
-              Try “add lunch at noon on Friday” or “open notebook chem 204”
-            </Text>
+            <Pressable onPress={showExamples} hitSlop={6} accessibilityRole="button">
+              <Text style={[styles.captureHint, { color: theme.muted }]}>
+                Try “what’s on Wednesday?” <Text style={{ color: theme.accent }}>See all</Text>
+              </Text>
+            </Pressable>
             <Text style={[styles.captureHint, { color: theme.muted }]}>
               /t · /tm · /asg · /break · /focus · /clock
               {enableWorkOS ? " · /w task" : ""}

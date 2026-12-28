@@ -83,6 +83,9 @@ import { logger } from "@/lib/logger";
 import { PRIORITY_RANK, TEST_USER, STORAGE_KEYS } from "@/lib/constants";
 import { isNavigationOwner } from "@/lib/navigationOwner";
 import { checkDoubleBooking, formatDueDate, toDateKey, getCountdownText, getUrgencyColor, getUrgencyPercentage } from "@/lib/helpers";
+import type { EventRepeatFrequency } from "@/lib/recurrence";
+import { useQuickCommands } from "@/app/components/useQuickCommands";
+import { isKeptSpeechSupported, startKeptSpeech } from "@/lib/kept/speech";
 import { buildMonthEventSegments, eventOccursOnDate, getEventDateRange, getEventDayBlockMinutes, usesDailyTimeWindow, type MonthEventSegment } from "@/lib/calendarEvents";
 import {
   applyCompleteTaskSessionChoice,
@@ -98,6 +101,7 @@ import {
   filterCalendarFeedByLayers,
   findTaskForCalendarEvent,
   futureLinkedSessions,
+  isSyntheticTaskEventId,
   layerLabel,
   normalizeCalendarLayerVisibility,
   parseDeadlineEventId,
@@ -187,7 +191,7 @@ import {
   ChevronDown, ChevronUp, Circle, Clock3, Command, FileText, Flame, Focus, FolderKanban,
   Globe2, Home, Inbox, LayoutGrid, Library, Link2, ListChecks, ListTodo, Menu, Moon, MoreHorizontal,
   Mail, Music2, Plus, Search, Settings, Sparkles, Sun, TimerReset, UserRound, X, Zap,
-  Ban, Pencil, Trash2, Bell, Download, Palette, Shield, SlidersHorizontal, Coffee, Maximize, Mic, GripVertical,
+  Ban, Pencil, Trash2, Bell, Download, Palette, Shield, SlidersHorizontal, Coffee, Maximize, Mic, Square, GripVertical,
   GraduationCap, NotebookPen, BookOpen, ExternalLink, Upload, RefreshCw, Bold, Italic, List, Heading1, Highlighter,
   BriefcaseBusiness, Camera, Code2, HeartPulse, Utensils, WalletCards, MapPin, Target,
 } from "lucide-react";
@@ -204,7 +208,7 @@ type SpaceKind = "class" | "project" | "maintenance";
 type ProjectIcon = "Zap" | "Aperture" | "Sparkles" | "FileText" | "UserRound" | "FolderKanban" | "BriefcaseBusiness" | "Camera" | "Code2" | "HeartPulse" | "Utensils" | "BookOpen";
 type Resource = { id: string; name: string; type: string; size: number; url: string; uploadedAt: string; classId?: string; projectName?: string; storagePath?: string; storage?: "cloud" | "local" };
 type Project = { name: string; desc: string; progress: number; color: string; icon: typeof Home; iconName: ProjectIcon; tasks: number; kind: ProjectKind };
-type CalendarEvent = { id: string; title: string; start: string; end?: string; source: "LifeOS" | "iCal" | "Google" | "Outlook" | "Work" | "Synapse"; color: string; notes?: string; location?: string; url?: string; weekdaysOnly?: boolean; linkedTaskId?: number };
+type CalendarEvent = { id: string; title: string; start: string; end?: string; source: "LifeOS" | "iCal" | "Google" | "Outlook" | "Work" | "Synapse"; color: string; notes?: string; location?: string; url?: string; weekdaysOnly?: boolean; linkedTaskId?: number; /** Set on the phone. The website keeps these but its calendar only shows the first date. */ repeat?: EventRepeatFrequency; repeatUntil?: string; repeatExceptions?: string[]; calendarId?: string };
 type GradeBand = { letter: string; min: number };
 type GradeCategory = { id: string; name: string; weight: number; defaultPoints?: number };
 type ClassRecord = { id: string; code: string; name: string; term: string; instructor: string; color: string; location?: string; credits?: number; semesterStart?: string; semesterEnd?: string; archived?: boolean; gradingScale?: GradeBand[]; gradeCategories?: GradeCategory[]; gradingMode?: "categories" | "items" };
@@ -2086,11 +2090,12 @@ export default function LifeOS() {
           count: upcoming.length,
           onKeep: onAfter,
         });
-        return;
+        return false;
       }
     }
     applyCompleteToggle(id);
     onAfter?.();
+    return true;
   };
   const flash = useCallback((message: string) => {
     setNotice(message);
@@ -3230,7 +3235,7 @@ export default function LifeOS() {
               />
             )}
             {view === "Mastery" && <MasterOSDashboard />}
-            {(view === "Now" || view === "Dashboard") && <NowView tasks={tasks} projects={projectItems} classes={classes} user={user} workspaceName={workspaceName} nowTaskId={settingsState.nowTaskId ?? null} ambientActivity={settingsState.ambientActivity ?? null} currentEnergy={settingsState.currentEnergy ?? "Medium"} momentumLog={settingsState.momentumLog ?? []} onChoose={chooseNowTask} onFocus={openFocus} onOpenTask={openTaskPage} onUpdateTask={updateTaskDetails} onComplete={complete} onCapture={() => setCapture(true)} onNewTask={() => setComposer("task")} onDailyReset={() => setDailyResetOpen(true)} onWeeklyReview={() => setWeeklyReviewOpen(true)} onStartAmbient={() => setAmbientStartOpen(true)} onWrapAmbient={() => setAmbientWrapupOpen(true)} onGo={go} weeklyPlan={weeklyPlan} setWeeklyPlan={setWeeklyPlan} onSetWorkHub={setWorkHub} onSetStudyAbroadHub={setStudyAbroadHub} studyAbroadHub={studyAbroadHub} timeTracking={timeTracking} onTimeTrackingChange={setTimeTracking} onOpenTimesheet={() => { setWorkView("timesheet"); go("Work"); }} onAddTask={(title, options) => addTask(title, undefined, "", options)} onAddProject={(name) => addProject(name)} onAddNote={(title) => createNote(undefined, undefined, title)} onAddAssignment={(title) => { const activeClasses = classes.filter(item => !isClassArchived(item)); if (!activeClasses.length) { flash("Add a course first"); setSpaceComposer("class"); return; } addAcademicTask(activeClasses[0].id, { title, due: toDateKey(new Date()), priority: "Medium", focusMinutes: settingsState.defaultFocusMinutes, energy: settingsState.defaultEnergy, academicType: "Assignment" }); }} onBreak={() => setBreakOpen(true)} showCaptureCommands={settingsState.showCaptureCommands !== false} onDismissCaptureCommands={() => updateSettings({ showCaptureCommands: false })} nowQueueIds={settingsState.nowQueueIds ?? []} onEnqueue={enqueueNowTask} onSetQueue={setNowQueueIds} enableCareerOS={settingsState.enableCareerOS !== false} enableSchoolOS={settingsState.enableSchoolOS !== false} enableWorkOS={settingsState.enableWorkOS !== false} enableStudyAbroad={settingsState.enableStudyAbroad !== false} enableTreasuryOS={settingsState.enableTreasuryOS !== false} enableMasterOS={settingsState.enableMasterOS !== false} onboardingCompletedAt={settingsState.onboardingCompletedAt} onMarkOnboarded={() => setSettingsState(current => ({ ...current, onboardingCompletedAt: current.onboardingCompletedAt ?? new Date().toISOString(), onboardingVersion: current.onboardingVersion ?? 1 }))} flash={flash} guidedHub={guidedHub} onGuidedChange={setGuidedHub} onOpenGuided={() => go(isNavigationOwner(user?.email) ? "Navigation" : "Now")} />}
+            {(view === "Now" || view === "Dashboard") && <NowView tasks={tasks} projects={projectItems} classes={classes} user={user} notes={notes} events={calendarEvents} agendaEvents={calendarFeed.filter(event => !isSyntheticTaskEventId(event.id))} subscriptionIds={(settingsState.icalSubscriptions ?? []).map(feed => feed.id)} onChangeEvents={setCalendarEvents} onChangeTasks={setTasks} onOpenNote={(id) => { setSelectedNoteId(id); setView("Notes"); }} defaultFocusMinutes={settingsState.defaultFocusMinutes} defaultEnergy={settingsState.defaultEnergy} workspaceName={workspaceName} nowTaskId={settingsState.nowTaskId ?? null} ambientActivity={settingsState.ambientActivity ?? null} currentEnergy={settingsState.currentEnergy ?? "Medium"} momentumLog={settingsState.momentumLog ?? []} onChoose={chooseNowTask} onFocus={openFocus} onOpenTask={openTaskPage} onUpdateTask={updateTaskDetails} onComplete={complete} onCapture={() => setCapture(true)} onNewTask={() => setComposer("task")} onDailyReset={() => setDailyResetOpen(true)} onWeeklyReview={() => setWeeklyReviewOpen(true)} onStartAmbient={() => setAmbientStartOpen(true)} onWrapAmbient={() => setAmbientWrapupOpen(true)} onGo={go} weeklyPlan={weeklyPlan} setWeeklyPlan={setWeeklyPlan} onSetWorkHub={setWorkHub} onSetStudyAbroadHub={setStudyAbroadHub} studyAbroadHub={studyAbroadHub} timeTracking={timeTracking} onTimeTrackingChange={setTimeTracking} onOpenTimesheet={() => { setWorkView("timesheet"); go("Work"); }} onAddTask={(title, options) => addTask(title, undefined, "", options)} onAddProject={(name) => addProject(name)} onAddNote={(title) => createNote(undefined, undefined, title)} onAddAssignment={(title) => { const activeClasses = classes.filter(item => !isClassArchived(item)); if (!activeClasses.length) { flash("Add a course first"); setSpaceComposer("class"); return; } addAcademicTask(activeClasses[0].id, { title, due: toDateKey(new Date()), priority: "Medium", focusMinutes: settingsState.defaultFocusMinutes, energy: settingsState.defaultEnergy, academicType: "Assignment" }); }} onBreak={() => setBreakOpen(true)} showCaptureCommands={settingsState.showCaptureCommands !== false} onDismissCaptureCommands={() => updateSettings({ showCaptureCommands: false })} nowQueueIds={settingsState.nowQueueIds ?? []} onEnqueue={enqueueNowTask} onSetQueue={setNowQueueIds} enableCareerOS={settingsState.enableCareerOS !== false} enableSchoolOS={settingsState.enableSchoolOS !== false} enableWorkOS={settingsState.enableWorkOS !== false} enableStudyAbroad={settingsState.enableStudyAbroad !== false} enableTreasuryOS={settingsState.enableTreasuryOS !== false} enableMasterOS={settingsState.enableMasterOS !== false} onboardingCompletedAt={settingsState.onboardingCompletedAt} onMarkOnboarded={() => setSettingsState(current => ({ ...current, onboardingCompletedAt: current.onboardingCompletedAt ?? new Date().toISOString(), onboardingVersion: current.onboardingVersion ?? 1 }))} flash={flash} guidedHub={guidedHub} onGuidedChange={setGuidedHub} onOpenGuided={() => go(isNavigationOwner(user?.email) ? "Navigation" : "Now")} />}
             {view === "Spaces" && <SpacesView projects={projectItems} classes={classes} tasks={tasks} notes={notes} resources={resources} selectedProjectName={selectedProjectName} selectedClassId={selectedClassId} onBack={() => { setSelectedProjectName(null); setSelectedClassId(null); }} onNew={() => setSpaceComposer("project")} onActionProject={setActionProjectName} onActionClass={setActionClassId} onOpenProject={openProjectSpace} onOpenClass={openClassSpace} onNewAcademicItem={setAcademicComposerClassId} onNewNote={createNote} onOpenTask={openTaskPage} onOpenNote={(id) => { setSelectedNoteId(id); setSelectedClassId(null); setSelectedProjectName(null); setView("Library"); }} onEditClass={setEditingClassId} onDeleteClass={deleteClass} onUploadResource={uploadResource} onDeleteResource={deleteResource} onReplaceResource={replaceResource} onDownloadResource={downloadResource} linkTask={linkTaskToProject} initialFilter={spacesFilter} onFilterChange={setSpacesFilter} />}
             {view === "Tasks" && <Tasks tasks={tasks} classes={classes} viewMode={normalizeTasksViewMode(settingsState.tasksViewMode)} onViewModeChange={(tasksViewMode) => { if (tasksViewMode === "calendar") { go("Calendar"); return; } updateSettings({ tasksViewMode }); }} onComplete={complete} onNew={() => setComposer("task")} onTaskMenu={setActionTaskId} onOpenTask={openTaskPage} onDeleteMany={deleteTasks} onUpdateStatus={(id, status) => updateTaskDetails(id, statusMutationPatch(status))} />}
             {view === "Navigation" && canAccessNavigation && (
@@ -3353,7 +3358,7 @@ export default function LifeOS() {
   );
 }
 
-function NowView({ tasks, projects, classes, user, workspaceName, nowTaskId, ambientActivity, currentEnergy, momentumLog, onChoose, onFocus, onOpenTask, onUpdateTask, onComplete, onCapture, onNewTask, onDailyReset, onWeeklyReview, onStartAmbient, onWrapAmbient, onGo, weeklyPlan, setWeeklyPlan, onSetWorkHub, onSetStudyAbroadHub, studyAbroadHub, timeTracking, onTimeTrackingChange, onOpenTimesheet, onAddTask, onAddProject, onAddNote, onAddAssignment, onBreak, showCaptureCommands, onDismissCaptureCommands, nowQueueIds, onEnqueue, onSetQueue, enableCareerOS, enableSchoolOS, enableWorkOS, enableStudyAbroad, enableTreasuryOS, enableMasterOS, onboardingCompletedAt, onMarkOnboarded, flash, guidedHub, onGuidedChange, onOpenGuided}: { tasks: Task[]; projects: Project[]; classes: ClassRecord[]; user?: any; workspaceName: string; nowTaskId: number | null; ambientActivity: AmbientActivity | null; currentEnergy: EnergyLevel; momentumLog: SettingsState["momentumLog"]; onChoose: (id: number | null) => void; onFocus: (id: number) => void; onOpenTask: (id: number) => void; onUpdateTask: (id: number, updates: Partial<Task>) => void; onComplete: (id: number) => void; onCapture: () => void; onNewTask: () => void; onDailyReset: () => void; onWeeklyReview: () => void; onStartAmbient: () => void; onWrapAmbient: () => void; onGo: (view: View) => void; weeklyPlan: WeeklyPlan; setWeeklyPlan: (plan: WeeklyPlan) => void; onSetWorkHub: (updater: (current: WorkHubState) => WorkHubState) => void; onSetStudyAbroadHub: (updater: (current: StudyAbroadHub) => StudyAbroadHub) => void; studyAbroadHub: StudyAbroadHub; timeTracking: TimeTrackingState; onTimeTrackingChange: (next: TimeTrackingState) => void; onOpenTimesheet: () => void; onAddTask: (title: string, options?: { energy?: EnergyLevel; priority?: Task["priority"]; focusMinutes?: number; flashLabel?: string }) => number; onAddProject: (name: string) => void; onAddNote: (title: string) => void; onAddAssignment: (title: string) => void; onBreak: () => void; showCaptureCommands: boolean; onDismissCaptureCommands: () => void; nowQueueIds: number[]; onEnqueue: (id: number) => void; onSetQueue: (ids: number[]) => void; enableCareerOS?: boolean; enableSchoolOS?: boolean; enableWorkOS: boolean; enableStudyAbroad: boolean; enableTreasuryOS?: boolean; enableMasterOS: boolean; onboardingCompletedAt?: string; onMarkOnboarded: () => void; flash: (message: string) => void; guidedHub: ExecutiveHub; onGuidedChange: (hub: ExecutiveHub) => void; onOpenGuided: () => void }) {
+function NowView({ tasks, projects, classes, user, notes, events, agendaEvents, subscriptionIds, onChangeEvents, onChangeTasks, onOpenNote, defaultFocusMinutes, defaultEnergy, workspaceName, nowTaskId, ambientActivity, currentEnergy, momentumLog, onChoose, onFocus, onOpenTask, onUpdateTask, onComplete, onCapture, onNewTask, onDailyReset, onWeeklyReview, onStartAmbient, onWrapAmbient, onGo, weeklyPlan, setWeeklyPlan, onSetWorkHub, onSetStudyAbroadHub, studyAbroadHub, timeTracking, onTimeTrackingChange, onOpenTimesheet, onAddTask, onAddProject, onAddNote, onAddAssignment, onBreak, showCaptureCommands, onDismissCaptureCommands, nowQueueIds, onEnqueue, onSetQueue, enableCareerOS, enableSchoolOS, enableWorkOS, enableStudyAbroad, enableTreasuryOS, enableMasterOS, onboardingCompletedAt, onMarkOnboarded, flash, guidedHub, onGuidedChange, onOpenGuided}: { tasks: Task[]; projects: Project[]; classes: ClassRecord[]; user?: any; notes: Note[]; events: CalendarEvent[]; agendaEvents: CalendarEvent[]; subscriptionIds: string[]; onChangeEvents: React.Dispatch<React.SetStateAction<CalendarEvent[]>>; onChangeTasks: React.Dispatch<React.SetStateAction<Task[]>>; onOpenNote: (id: string) => void; defaultFocusMinutes?: number; defaultEnergy?: EnergyLevel; workspaceName: string; nowTaskId: number | null; ambientActivity: AmbientActivity | null; currentEnergy: EnergyLevel; momentumLog: SettingsState["momentumLog"]; onChoose: (id: number | null) => void; onFocus: (id: number) => void; onOpenTask: (id: number) => void; onUpdateTask: (id: number, updates: Partial<Task>) => void; onComplete: (id: number) => boolean; onCapture: () => void; onNewTask: () => void; onDailyReset: () => void; onWeeklyReview: () => void; onStartAmbient: () => void; onWrapAmbient: () => void; onGo: (view: View) => void; weeklyPlan: WeeklyPlan; setWeeklyPlan: (plan: WeeklyPlan) => void; onSetWorkHub: (updater: (current: WorkHubState) => WorkHubState) => void; onSetStudyAbroadHub: (updater: (current: StudyAbroadHub) => StudyAbroadHub) => void; studyAbroadHub: StudyAbroadHub; timeTracking: TimeTrackingState; onTimeTrackingChange: (next: TimeTrackingState) => void; onOpenTimesheet: () => void; onAddTask: (title: string, options?: { energy?: EnergyLevel; priority?: Task["priority"]; focusMinutes?: number; flashLabel?: string }) => number; onAddProject: (name: string) => void; onAddNote: (title: string) => void; onAddAssignment: (title: string) => void; onBreak: () => void; showCaptureCommands: boolean; onDismissCaptureCommands: () => void; nowQueueIds: number[]; onEnqueue: (id: number) => void; onSetQueue: (ids: number[]) => void; enableCareerOS?: boolean; enableSchoolOS?: boolean; enableWorkOS: boolean; enableStudyAbroad: boolean; enableTreasuryOS?: boolean; enableMasterOS: boolean; onboardingCompletedAt?: string; onMarkOnboarded: () => void; flash: (message: string) => void; guidedHub: ExecutiveHub; onGuidedChange: (hub: ExecutiveHub) => void; onOpenGuided: () => void }) {
   const [handoff, setHandoff] = useState("");
   const [captureInput, setCaptureInput] = useState("");
   const [captureFocused, setCaptureFocused] = useState(false);
@@ -3361,6 +3366,26 @@ function NowView({ tasks, projects, classes, user, workspaceName, nowTaskId, amb
   const [queueOpen, setQueueOpen] = useState(false);
   const [dragQueueId, setDragQueueId] = useState<number | null>(null);
   const captureInputRef = useRef<HTMLInputElement | null>(null);
+  const { run: runQuickCommand, reply: commandReply, clearReply, showExamples } = useQuickCommands<CalendarEvent, Task>({
+    events,
+    agendaEvents,
+    tasks,
+    notes,
+    subscriptionIds,
+    setEvents: onChangeEvents,
+    setTasks: onChangeTasks,
+    makeEvent: fields => ({ ...fields, source: "LifeOS", color: "#0C758A" }),
+    makeTask: fields => normalizeTask({ ...fields, priority: "Medium", focusMinutes: defaultFocusMinutes, energy: defaultEnergy, status: "Not started" }),
+    completeTask: onComplete,
+    openNote: onOpenNote,
+    openCalendar: () => onGo("Calendar"),
+    getIdToken: user?.getIdToken ? () => user.getIdToken() : undefined,
+  });
+  const [canListen, setCanListen] = useState(false);
+  useEffect(() => setCanListen(isKeptSpeechSupported()), []);
+  const listeningRef = useRef<{ stop: () => void } | null>(null);
+  const [listening, setListening] = useState(false);
+  useEffect(() => () => listeningRef.current?.stop(), []);
   const captureBlurTimer = useRef<number | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -3503,6 +3528,23 @@ function NowView({ tasks, projects, classes, user, workspaceName, nowTaskId, amb
     setSuggestedCommandIndex(-1);
     setCaptureFocused(false);
     captureInputRef.current?.blur();
+  };
+  /** Tap to talk. It runs when you stop talking; anything that isn't a command stays in the box. */
+  const toggleListening = () => {
+    if (listening) { listeningRef.current?.stop(); return; }
+    let heard = "";
+    clearReply();
+    setCaptureInput("");
+    setListening(true);
+    listeningRef.current = startKeptSpeech({
+      onResult: transcript => { heard = transcript; setCaptureInput(transcript); },
+      onEnd: () => {
+        setListening(false);
+        if (heard && runQuickCommand(heard) === "ran") finishCaptureCommand();
+        heard = "";
+      },
+      onError: message => { setListening(false); flash(message); },
+    });
   };
   const handleCaptureKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
@@ -3691,8 +3733,9 @@ function NowView({ tasks, projects, classes, user, workspaceName, nowTaskId, amb
           }
           finishCaptureCommand();
         } else if (!val.startsWith('/')) {
-          onStartAmbient();
-          finishCaptureCommand();
+          const outcome = runQuickCommand(val);
+          if (outcome === "no") { clearReply(); onAddTask(val); }
+          if (outcome !== "fix") finishCaptureCommand();
         }
       }
     }
@@ -3738,13 +3781,14 @@ function NowView({ tasks, projects, classes, user, workspaceName, nowTaskId, amb
         <button onClick={onWrapAmbient}>Finish & sort later <ArrowRight size={15} /></button>
       </section>
     ) : (
+      <div>
       <div className="capture-bar-wrapper">
         <section className="capture-bar-section" title="Capture commands: /t, /break, /focus, and more">
           <span className="section-icon blue"><Command size={16} /></span>
           <input
             ref={captureInputRef}
             type="text"
-            placeholder="Click for commands, or type /"
+            placeholder={listening ? "Listening…" : "Tell LifeOS what to do, or type /"}
             value={captureInput}
             onChange={(e) => { setCaptureInput(e.currentTarget.value); setSuggestedCommandIndex(-1); }}
             onFocus={handleCaptureFocus}
@@ -3754,6 +3798,7 @@ function NowView({ tasks, projects, classes, user, workspaceName, nowTaskId, amb
             title="Click to see capture commands"
           />
           <span className="capture-hint">/t · /tm · /break · /focus · /clock{enableMasterOS ? " · /mos" : ""}</span>
+          {canListen ? <button type="button" className={`capture-mic${listening ? " on" : ""}`} onClick={toggleListening} aria-label={listening ? "Stop listening" : "Speak a command"}>{listening ? <Square size={15} /> : <Mic size={16} />}</button> : null}
         </section>
         {showSuggestions ? (
           <div className="capture-suggestions" onMouseDown={(e) => e.preventDefault()}>
@@ -3786,6 +3831,15 @@ function NowView({ tasks, projects, classes, user, workspaceName, nowTaskId, amb
                 </button>
               </div>
             ) : null}
+          </div>
+        ) : null}
+      </div>
+        <p className="command-tip">Try “what’s on Wednesday?” <button type="button" onClick={showExamples}>See all</button></p>
+        {commandReply ? (
+          <div className="command-reply" role="status">
+            <div className="command-reply-head"><strong>{commandReply.title}</strong><button type="button" onClick={clearReply} aria-label="Close"><X size={15} /></button></div>
+            {commandReply.lines?.map(line => <p key={line}>{line}</p>)}
+            {commandReply.actions?.length ? <div className="command-reply-actions">{commandReply.actions.map(action => <button type="button" key={action.label} onClick={action.run}>{action.label}</button>)}</div> : null}
           </div>
         ) : null}
       </div>

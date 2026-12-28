@@ -51,6 +51,7 @@ describe("open a notebook", () => {
     ["Find the notebook labeled Chem 204.", "Chem 204"],
     ["open notebook “Chem 204”", "Chem 204"],
     ["open my chem 204 notebook", "chem 204"],
+    ["open note chem 204", "chem 204"],
     ["show me the notebook called Physics", "Physics"],
   ])("%s", (text, name) => expect(parseQuickCommand(text, NOW)).toEqual({ type: "openNotebook", name }));
 
@@ -59,5 +60,88 @@ describe("open a notebook", () => {
     expect(findNotebooks(books, "chem204")).toEqual([books[1]]);
     expect(findNotebooks(books, "chem")).toEqual([books[0], books[1]]);
     expect(findNotebooks(books, "physics")).toEqual([]);
+  });
+});
+
+describe("reminders", () => {
+  it.each([
+    ["Remind me to email my professor tomorrow", "Email my professor", "2026-12-28", undefined],
+    ["remind me tomorrow at 5pm to call Mom", "Call Mom", "2026-12-28", "17:00"],
+    ["remind me to take out the trash at 8", "Take out the trash", "2026-12-28", "08:00"],
+    ["remind me to call the bank at 9am on Tuesday", "Call the bank", "2026-12-29", "09:00"],
+    ["remind me in 20 minutes to check the oven", "Check the oven", "2026-12-27", "18:20"],
+    ["remind me to pay rent in 3 days", "Pay rent", "2026-12-30", undefined],
+    ["remind me to look at 3 apartments tomorrow", "Look at 3 apartments", "2026-12-28", undefined],
+    ["remind me to buy milk", "Buy milk", undefined, undefined],
+  ])("%s", (text, title, due, startTime) =>
+    expect(parseQuickCommand(text, NOW)).toEqual({ type: "remind", title, due, startTime }));
+
+  it("asks instead of guessing", () => {
+    for (const text of ["remind me", "remind me to pray every day", "remind me to call Sam today at 2pm", "remind me to pay on Feb 30"]) {
+      expect(parseQuickCommand(text, NOW)?.type).toBe("incomplete");
+    }
+  });
+});
+
+describe("what's on", () => {
+  it.each([
+    ["What's today?", "2026-12-27"],
+    ["what’s on Wednesday?", "2026-12-30"],
+    ["whats on my calendar tomorrow", "2026-12-28"],
+    ["what do I have on Friday", "2027-01-01"],
+    ["what's tomorrow look like", "2026-12-28"],
+    ["show me my schedule for January 5", "2027-01-05"],
+    ["what's on my calendar", "2026-12-27"],
+    ["what's up", null],
+    ["what's the wifi password", null],
+  ])("%s", (text, day) => expect(parseQuickCommand(text, NOW)).toEqual(day && { type: "agenda", day }));
+});
+
+describe("done with", () => {
+  it.each([
+    ["Done with laundry", "laundry"],
+    ["I'm done with the laundry.", "laundry"],
+    ["I finished my lab report", "lab report"],
+    ["mark laundry as done", "laundry"],
+    ["check off laundry", "laundry"],
+    ["laundry is done", "laundry"],
+  ])("%s", (text, name) => expect(parseQuickCommand(text, NOW)).toEqual({ type: "finish", name }));
+
+  it("keeps new tasks as tasks", () => {
+    for (const text of ["finish essay", "complete application", "check email"]) expect(parseQuickCommand(text, NOW)).toBeNull();
+  });
+});
+
+describe("move", () => {
+  it.each([
+    ["Move Q4 Meeting to Thursday at 3", "Q4 Meeting", { day: "2026-12-31", isWeekday: true, time: 900 }],
+    ["push laundry to Friday", "laundry", { day: "2027-01-01", isWeekday: true }],
+    ["push my laundry back to tomorrow", "laundry", { day: "2026-12-28", isWeekday: false }],
+    ["reschedule gym to 4pm", "gym", { time: 960 }],
+    ["move gym to 4", "gym", { time: 960 }],
+    ["move gym from 2 to 4pm", "gym", { time: 960 }],
+    ["change trip to Rome to January 5", "trip to Rome", { day: "2027-01-05", isWeekday: false }],
+    ["move study group to Monday from 2 to 4pm", "study group", { day: "2026-12-28", isWeekday: true, time: 840, minutes: 120 }],
+  ])("%s", (text, name, to) => expect(parseQuickCommand(text, NOW)).toEqual({ type: "move", name, to }));
+
+  it("only takes days and times", () => {
+    expect(parseQuickCommand("move boxes to the garage", NOW)).toBeNull();
+    expect(parseQuickCommand("move gym to tomorrow morning", NOW)?.type).toBe("incomplete");
+  });
+});
+
+describe("kept", () => {
+  it.each([
+    ["My passport is in the top drawer", { type: "keep", name: "Passport", location: "Top drawer" }],
+    ["remember the spare key is under the mat", { type: "keep", name: "Spare key", location: "Under the mat" }],
+    ["I put my charger in the car", { type: "keep", name: "Charger", location: "Car" }],
+    ["Where's my passport?", { type: "locate", name: "passport" }],
+    ["where did I put the spare key", { type: "locate", name: "spare key" }],
+  ])("%s", (text, command) => expect(parseQuickCommand(text, NOW)).toEqual(command));
+
+  it("doesn't take dates for places", () => {
+    for (const text of ["my exam is on Wednesday", "my shift is at 3", "my flight is on January 5"]) {
+      expect(parseQuickCommand(text, NOW)).toBeNull();
+    }
   });
 });

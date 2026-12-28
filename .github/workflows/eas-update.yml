@@ -10,6 +10,9 @@ on:
     branches: [main]
     paths:
       - "lifeos-mobile/**"
+      # Code the phone shares with the website.
+      - "lib/commands/**"
+      - "lib/recurrence.ts"
       - ".github/workflows/eas-update.yml"
   workflow_dispatch:
     inputs:
