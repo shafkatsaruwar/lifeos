@@ -52,7 +52,7 @@ export const EVENT_TOOL = {
               enum: ["event", "shift", "empty"],
               description: "shift: a work shift. empty: a day with nothing scheduled, which is thrown away. event: anything else.",
             },
-            title: { type: "string", description: "Short event name, as written in the file" },
+            title: { type: "string", description: "The event's own name, kept short. If the file gives none, a short plain one that says what it is." },
             weekday: { type: "string", enum: WEEKDAYS, description: "The weekday the file shows for this date. Leave out if it shows none." },
             date: { type: "string", description: "First date, YYYY-MM-DD" },
             startTime: { type: "string", description: "24-hour HH:mm. Leave out if the file gives no time." },
@@ -74,7 +74,8 @@ export const EVENT_TOOL = {
 export const eventPrompt = (today: string) =>
   [
     "Find every calendar event in the attached photo or PDF: classes, exams, due dates, appointments, shifts, games, parties and so on.",
-    `Today is ${today}. If a date has no year, use the year that best fits the file, or else the next time that date comes up.`,
+    `Today is ${today}. If a date has no year, use the year that best fits the file, or else the next time that date comes up. If the file gives the weekday, pick the year where it matches.`,
+    "For a flyer, poster or invitation, the title is the name of the event, not a slogan, the host or the word “flyer”. Put the venue and address in location. Put the price, how to sign up and other things worth knowing in notes. A flyer is usually one event, even if it lists several acts or activities.",
     "In a calendar grid, go box by box, left to right. Match each box to its own date and to the weekday at the top of its column. A month name in a box carries on to the boxes after it.",
     "A box with only a date is empty. So is a box that only has a button, link, offer or total, such as “Pick Up A Shift!”, “Off”, “Available” or “4.0 hrs”. Leave empty boxes out.",
     "A work shift is a time range on a day. Title every one “Work shift”, or “Work shift: Name” if the file lists several people. Put the employer in location if the file shows it. Save each shift on its own, never as a repeating event.",

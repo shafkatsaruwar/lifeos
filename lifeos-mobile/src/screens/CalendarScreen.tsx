@@ -1,28 +1,25 @@
 import Feather from "@expo/vector-icons/Feather";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   FlatList,
-  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
-  useColorScheme,
   useWindowDimensions,
   View,
 } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionButton, Card, Empty, Eyebrow, IconButton, Page, SegmentedControl, Subtitle, Title } from "../components/UI";
+import { EventEditor } from "../components/EventEditor";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { useLifeOS } from "../lib/LifeOSContext";
 import {
@@ -52,70 +49,23 @@ import { extractEventsFromFile, pickEventPdf, pickEventPhoto, type EventFile } f
 import { stageIcsImport } from "../lib/icsImportQueue";
 import { looksLikeIcalFeedUrl } from "../lib/lifeosUrl";
 import {
-  coalesceEventMeetingUrl,
-  detectMeetingProvider,
   eventNotesLabel,
   eventPlaceLabel,
-  extractMeetingUrl,
-  meetingJoinLabel,
   resolveEventMeeting,
 } from "../lib/meetingLinks";
 import {
   expandEventsInRange,
   parseOccurrenceId,
-  REPEAT_OPTIONS,
   repeatLabel,
 } from "../lib/recurrence";
 import { SPACE_COLORS } from "../lib/theme";
 import { mergeCalendarWithWorkMeetings } from "../lib/workos";
-import type { CalendarDefaultView, CalendarEvent, EventRepeatFrequency, IcalSubscription, UserCalendar } from "../types";
+import type { CalendarDefaultView, CalendarEvent, IcalSubscription, UserCalendar } from "../types";
 
 type Mode = CalendarDefaultView;
 
 function normalizeCalendarDefaultView(value: unknown): Mode {
   return value === "month" || value === "day" || value === "upcoming" ? value : "upcoming";
-}
-
-function normalizeTime(value: string) {
-  const match = value.trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return "09:00";
-  const hours = Math.min(23, Math.max(0, Number(match[1])));
-  const minutes = Math.min(59, Math.max(0, Number(match[2])));
-  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-}
-
-function dateFromDayKey(day: string) {
-  const match = day.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return new Date();
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0);
-}
-
-function dateFromTime(time: string, day = toDateKey(new Date())) {
-  const normalized = normalizeTime(time);
-  const [hours, minutes] = normalized.split(":").map(Number);
-  const base = dateFromDayKey(day);
-  base.setHours(hours, minutes, 0, 0);
-  return base;
-}
-
-function formatTime(date: Date) {
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-}
-
-function formatDayLabel(day: string) {
-  return dateFromDayKey(day).toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-function formatTimeLabel(time: string) {
-  return dateFromTime(time).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
 }
 
 export function CalendarScreen() {
@@ -125,8 +75,6 @@ export function CalendarScreen() {
   const { theme, workspace, updateCalendar, updateCalendars, updateTasks, updateSettings } = useLifeOS();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const colorScheme = useColorScheme();
-  const pickerTheme = colorScheme === "dark" ? "dark" : "light";
   const defaultView = normalizeCalendarDefaultView(workspace.settings.defaultCalendarView);
   const [mode, setMode] = useState<Mode>(defaultView);
   const [cursor, setCursor] = useState(() => new Date());
@@ -145,26 +93,9 @@ export function CalendarScreen() {
 
   const subscriptions = workspace.settings.icalSubscriptions ?? [];
 
-  const [composerOpen, setComposerOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [day, setDay] = useState(() => toDateKey(new Date()));
-  const [endDay, setEndDay] = useState(() => toDateKey(new Date()));
-  const [startTime, setStartTime] = useState("09:00");
-  const [endTime, setEndTime] = useState("10:00");
-  const [notes, setNotes] = useState("");
-  const [location, setLocation] = useState("");
-  const [link, setLink] = useState("");
-  const [weekdaysOnly, setWeekdaysOnly] = useState(false);
-  const [calendarId, setCalendarId] = useState(CAL_PERSONAL_ID);
-  const [repeat, setRepeat] = useState<EventRepeatFrequency>("never");
-  const [repeatUntil, setRepeatUntil] = useState<string | undefined>();
-  const [occurrenceKey, setOccurrenceKey] = useState<string | undefined>();
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [showEndDayPicker, setShowEndDayPicker] = useState(false);
-  const [showStartPicker, setShowStartPicker] = useState(false);
-  const [showEndPicker, setShowEndPicker] = useState(false);
-  const [showUntilPicker, setShowUntilPicker] = useState(false);
+  const [composer, setComposer] = useState<{ event?: CalendarEvent; occurrenceKey?: string; day: string } | null>(null);
+  const editingId = composer?.event?.id;
+  const occurrenceKey = composer?.occurrenceKey;
 
   useEffect(() => {
     setMode(defaultView);
@@ -178,18 +109,6 @@ export function CalendarScreen() {
       void updateCalendars(calendars);
     }
   }, [workspace.calendars, calendars, updateCalendars]);
-
-  const applyStartTime = (next: string) => {
-    const normalized = normalizeTime(next);
-    setStartTime(normalized);
-    const startDate = dateFromTime(normalized, day);
-    const endDate = dateFromTime(endTime, day);
-    if (endDate <= startDate) {
-      const bumped = new Date(startDate);
-      bumped.setHours(bumped.getHours() + 1);
-      setEndTime(formatTime(bumped));
-    }
-  };
 
   const todayKey = toDateKey(new Date());
 
@@ -318,55 +237,14 @@ export function CalendarScreen() {
   };
 
   const openComposer = (event?: CalendarEvent, defaultDay?: string) => {
-    if (event) {
-      const { seriesId, dateKey } = parseOccurrenceId(event.id);
-      const master = workspace.calendar.find((item) => item.id === seriesId) || event;
-      const id = eventCalendarId(master);
-      const cal = findCalendar(calendars, id);
-      setEditingId(seriesId);
-      setOccurrenceKey(dateKey);
-      setTitle(master.title);
-      const startDay = master.start.slice(0, 10);
-      const masterEndDay = master.end?.slice(0, 10) ?? startDay;
-      setDay(startDay);
-      setEndDay(masterEndDay < startDay ? startDay : masterEndDay);
-      setStartTime(master.start.slice(11, 16) || "09:00");
-      setEndTime(master.end?.slice(11, 16) || "10:00");
-      setNotes(master.notes ?? "");
-      setLocation(eventPlaceLabel(master.location) || master.location || "");
-      setLink(
-        master.url ||
-          extractMeetingUrl(master.location) ||
-          extractMeetingUrl(master.notes) ||
-          "",
-      );
-      setWeekdaysOnly(Boolean(master.weekdaysOnly));
-      setCalendarId(cal?.id || CAL_PERSONAL_ID);
-      setRepeat(master.repeat && master.repeat !== "never" ? master.repeat : "never");
-      setRepeatUntil(master.repeatUntil);
-    } else {
-      const fallback = calendars.find((c) => c.visible !== false) || calendars[0];
-      setEditingId(null);
-      setOccurrenceKey(undefined);
-      setTitle("");
-      setDay(defaultDay || selected || todayKey);
-      setEndDay(defaultDay || selected || todayKey);
-      setStartTime("09:00");
-      setEndTime("10:00");
-      setNotes("");
-      setLocation("");
-      setLink("");
-      setWeekdaysOnly(false);
-      setCalendarId(fallback?.id || CAL_PERSONAL_ID);
-      setRepeat("never");
-      setRepeatUntil(undefined);
+    if (!event) {
+      setComposer({ day: defaultDay || selected || todayKey });
+      return;
     }
-    setShowDatePicker(false);
-    setShowEndDayPicker(false);
-    setShowStartPicker(false);
-    setShowEndPicker(false);
-    setShowUntilPicker(false);
-    setComposerOpen(true);
+    const { seriesId, dateKey } = parseOccurrenceId(event.id);
+    const master = workspace.calendar.find((item) => item.id === seriesId) || event;
+    // The series id, even when only the occurrence is known.
+    setComposer({ event: { ...master, id: seriesId }, occurrenceKey: dateKey, day: master.start.slice(0, 10) });
   };
 
   useEffect(() => {
@@ -380,23 +258,6 @@ export function CalendarScreen() {
     // Deep-link open from task sessions — run once per param value.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openEventIdParam]);
-
-  const pickRepeat = () => {
-    Alert.alert(
-      "Repeat",
-      undefined,
-      [
-        ...REPEAT_OPTIONS.map((option) => ({
-          text: option.label,
-          onPress: () => {
-            setRepeat(option.key);
-            if (option.key === "never") setRepeatUntil(undefined);
-          },
-        })),
-        { text: "Cancel", style: "cancel" as const },
-      ],
-    );
-  };
 
   const toggleCalendarVisible = (id: string) => {
     void updateCalendars(
@@ -443,49 +304,12 @@ export function CalendarScreen() {
             ),
           );
           void updateCalendars(calendars.filter((c) => c.id !== cal.id));
-          if (calendarId === cal.id) setCalendarId(fallback);
         },
       },
     ]);
   };
 
-  const saveEvent = async () => {
-    const clean = title.trim();
-    if (!clean) {
-      Alert.alert("Title needed", "Give the event a name.");
-      return;
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day.trim())) {
-      Alert.alert("Invalid date", "Use YYYY-MM-DD for the date.");
-      return;
-    }
-    const cal = findCalendar(calendars, calendarId) || calendars[0];
-    const start = `${day.trim()}T${normalizeTime(startTime)}`;
-    const endDayValue = endDay.trim() < day.trim() ? day.trim() : endDay.trim();
-    const end = `${endDayValue}T${normalizeTime(endTime)}`;
-    const master = workspace.calendar.find((event) => event.id === editingId);
-    const cleanedLocation = eventPlaceLabel(location) || undefined;
-    const cleanedLink = coalesceEventMeetingUrl({
-      url: extractMeetingUrl(link) || link.trim() || undefined,
-      location,
-      notes,
-    });
-    const payload: CalendarEvent = {
-      id: editingId ?? `lifeos-${Date.now()}`,
-      title: clean,
-      start,
-      end,
-      source: master?.source ?? "LifeOS",
-      calendarId: cal?.id || CAL_PERSONAL_ID,
-      color: cal?.color,
-      notes: notes.trim() || undefined,
-      location: cleanedLocation,
-      url: cleanedLink,
-      weekdaysOnly: weekdaysOnly || undefined,
-      repeat: repeat === "never" ? undefined : repeat,
-      repeatUntil: repeat === "never" ? undefined : repeatUntil,
-      repeatExceptions: repeat === "never" ? undefined : master?.repeatExceptions,
-    };
+  const saveEvent = async (saved: CalendarEvent) => {
     if (editingId) {
       // Don't rewrite Work-bridged masters from this editor.
       if (editingId.startsWith("work-meet-")) {
@@ -493,15 +317,13 @@ export function CalendarScreen() {
         return;
       }
       await updateCalendar(
-        workspace.calendar.map((event) =>
-          event.id === editingId ? { ...event, ...payload } : event,
-        ),
+        workspace.calendar.map((event) => (event.id === editingId ? { ...event, ...saved } : event)),
       );
     } else {
-      await updateCalendar([...workspace.calendar, payload]);
+      await updateCalendar([...workspace.calendar, saved]);
     }
-    setSelected(day.trim());
-    setComposerOpen(false);
+    setSelected(saved.start.slice(0, 10));
+    setComposer(null);
   };
 
   const deleteSeries = async () => {
@@ -513,7 +335,7 @@ export function CalendarScreen() {
     // Deleting a calendar event never deletes the task — only clears orphan links.
     await updateCalendar(workspace.calendar.filter((event) => event.id !== editingId));
     await updateTasks(clearTaskLinksToEvent(workspace.tasks, editingId));
-    setComposerOpen(false);
+    setComposer(null);
   };
 
   const deleteThisOccurrence = async () => {
@@ -526,13 +348,12 @@ export function CalendarScreen() {
         event.id === editingId ? { ...event, repeatExceptions: exceptions } : event,
       ),
     );
-    setComposerOpen(false);
+    setComposer(null);
   };
 
   const deleteEvent = () => {
     if (!editingId) return;
-    const isSeries = repeat !== "never" || Boolean(occurrenceKey);
-    if (isSeries && occurrenceKey) {
+    if (occurrenceKey) {
       Alert.alert("Delete event?", "This is part of a repeating series.", [
         { text: "Cancel", style: "cancel" },
         { text: "This event only", style: "destructive", onPress: () => void deleteThisOccurrence() },
@@ -556,7 +377,7 @@ export function CalendarScreen() {
     );
   };
 
-  const stageParsed = (parsed: CalendarEvent[], sourceLabel: string) => {
+  const stageParsed = (parsed: CalendarEvent[], sourceLabel: string, askNames = false) => {
     if (!parsed.length) {
       Alert.alert("No events found", "That file didn’t contain any calendar events.");
       return false;
@@ -564,6 +385,7 @@ export function CalendarScreen() {
     const staged = stageIcsImport(parsed, {
       sourceLabel,
       existingIds: workspace.calendar.map((event) => event.id),
+      askNames,
     });
     return Boolean(staged);
   };
@@ -726,7 +548,7 @@ export function CalendarScreen() {
     setImporting(true);
     try {
       const file = await pick();
-      if (file && stageParsed(await extractEventsFromFile(file), file.name)) setImportOpen(false);
+      if (file && stageParsed(await extractEventsFromFile(file), file.name, true)) setImportOpen(false);
     } catch (err: any) {
       Alert.alert("Import failed", err?.message || "Could not read that file.");
     } finally {
@@ -1005,362 +827,15 @@ export function CalendarScreen() {
         </ScrollView>
       )}
 
-      <Modal visible={composerOpen} transparent animationType="fade" onRequestClose={() => setComposerOpen(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalBackdrop}>
-          <View style={[styles.importCard, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.importTitle, { color: theme.text }]}>{editingId ? "Edit event" : "New event"}</Text>
-            <ScrollView keyboardShouldPersistTaps="handled" style={styles.composerScroll} contentContainerStyle={styles.composerContent}>
-              <Text style={[styles.fieldLabel, { color: theme.muted }]}>Title</Text>
-              <TextInput
-                value={title}
-                onChangeText={setTitle}
-                placeholder="What’s happening?"
-                placeholderTextColor={theme.muted}
-                style={[styles.importInput, { color: theme.text, borderColor: theme.border }]}
-              />
-              <Text style={[styles.fieldLabel, { color: theme.muted }]}>Date</Text>
-              {Platform.OS === "ios" ? (
-                <View style={styles.pickerRow}>
-                  <DateTimePicker
-                    value={dateFromDayKey(day)}
-                    mode="date"
-                    display="compact"
-                    themeVariant={pickerTheme}
-                    onChange={(_, date) => {
-                      if (date) {
-                        const next = toDateKey(date);
-                        setDay(next);
-                        if (endDay < next) setEndDay(next);
-                      }
-                    }}
-                  />
-                </View>
-              ) : (
-                <>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Pick date"
-                    onPress={() => setShowDatePicker(true)}
-                    style={[styles.pickerButton, { borderColor: theme.border }]}
-                  >
-                    <Feather name="calendar" size={16} color={theme.accent} />
-                    <Text style={{ color: theme.text, fontSize: 15, fontWeight: "600" }}>{formatDayLabel(day)}</Text>
-                  </Pressable>
-                  {showDatePicker ? (
-                    <DateTimePicker
-                      value={dateFromDayKey(day)}
-                      mode="date"
-                      display="default"
-                      onChange={(event, date) => {
-                        setShowDatePicker(false);
-                        if (event.type !== "dismissed" && date) setDay(toDateKey(date));
-                      }}
-                    />
-                  ) : null}
-                </>
-              )}
-              <Text style={[styles.fieldLabel, { color: theme.muted }]}>Ends on</Text>
-              {Platform.OS === "ios" ? (
-                <View style={styles.pickerRow}>
-                  <DateTimePicker
-                    value={dateFromDayKey(endDay)}
-                    mode="date"
-                    display="compact"
-                    minimumDate={dateFromDayKey(day)}
-                    themeVariant={pickerTheme}
-                    onChange={(_, date) => {
-                      if (date) setEndDay(toDateKey(date));
-                    }}
-                  />
-                </View>
-              ) : (
-                <>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Pick end date"
-                    onPress={() => setShowEndDayPicker(true)}
-                    style={[styles.pickerButton, { borderColor: theme.border }]}
-                  >
-                    <Feather name="calendar" size={16} color={theme.accent} />
-                    <Text style={{ color: theme.text, fontSize: 15, fontWeight: "600" }}>{formatDayLabel(endDay)}</Text>
-                  </Pressable>
-                  {showEndDayPicker ? (
-                    <DateTimePicker
-                      value={dateFromDayKey(endDay)}
-                      mode="date"
-                      display="default"
-                      minimumDate={dateFromDayKey(day)}
-                      onChange={(event, date) => {
-                        setShowEndDayPicker(false);
-                        if (event.type !== "dismissed" && date) setEndDay(toDateKey(date));
-                      }}
-                    />
-                  ) : null}
-                </>
-              )}
-              <View style={styles.weekdayRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: theme.text, marginTop: 0 }]}>Weekdays only</Text>
-                  <Text style={{ color: theme.muted, fontSize: 12, marginTop: 2 }}>Mon–Fri until the end date</Text>
-                </View>
-                <Switch value={weekdaysOnly} onValueChange={setWeekdaysOnly} />
-              </View>
-              <View style={styles.timeRow}>
-                <View style={styles.timeField}>
-                  <Text style={[styles.fieldLabel, { color: theme.muted }]}>Start</Text>
-                  {Platform.OS === "ios" ? (
-                    <View style={styles.pickerRow}>
-                      <DateTimePicker
-                        value={dateFromTime(startTime, day)}
-                        mode="time"
-                        display="compact"
-                        minuteInterval={5}
-                        themeVariant={pickerTheme}
-                        onChange={(_, date) => {
-                          if (date) applyStartTime(formatTime(date));
-                        }}
-                      />
-                    </View>
-                  ) : (
-                    <>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Pick start time"
-                        onPress={() => setShowStartPicker(true)}
-                        style={[styles.pickerButton, { borderColor: theme.border }]}
-                      >
-                        <Feather name="clock" size={16} color={theme.accent} />
-                        <Text style={{ color: theme.text, fontSize: 15, fontWeight: "600" }}>
-                          {formatTimeLabel(startTime)}
-                        </Text>
-                      </Pressable>
-                      {showStartPicker ? (
-                        <DateTimePicker
-                          value={dateFromTime(startTime, day)}
-                          mode="time"
-                          display="default"
-                          minuteInterval={5}
-                          onChange={(event, date) => {
-                            setShowStartPicker(false);
-                            if (event.type !== "dismissed" && date) applyStartTime(formatTime(date));
-                          }}
-                        />
-                      ) : null}
-                    </>
-                  )}
-                </View>
-                <View style={styles.timeField}>
-                  <Text style={[styles.fieldLabel, { color: theme.muted }]}>End</Text>
-                  {Platform.OS === "ios" ? (
-                    <View style={styles.pickerRow}>
-                      <DateTimePicker
-                        value={dateFromTime(endTime, day)}
-                        mode="time"
-                        display="compact"
-                        minuteInterval={5}
-                        themeVariant={pickerTheme}
-                        onChange={(_, date) => {
-                          if (date) setEndTime(formatTime(date));
-                        }}
-                      />
-                    </View>
-                  ) : (
-                    <>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Pick end time"
-                        onPress={() => setShowEndPicker(true)}
-                        style={[styles.pickerButton, { borderColor: theme.border }]}
-                      >
-                        <Feather name="clock" size={16} color={theme.accent} />
-                        <Text style={{ color: theme.text, fontSize: 15, fontWeight: "600" }}>
-                          {formatTimeLabel(endTime)}
-                        </Text>
-                      </Pressable>
-                      {showEndPicker ? (
-                        <DateTimePicker
-                          value={dateFromTime(endTime, day)}
-                          mode="time"
-                          display="default"
-                          minuteInterval={5}
-                          onChange={(event, date) => {
-                            setShowEndPicker(false);
-                            if (event.type !== "dismissed" && date) setEndTime(formatTime(date));
-                          }}
-                        />
-                      ) : null}
-                    </>
-                  )}
-                </View>
-              </View>
-              <Text style={[styles.fieldLabel, { color: theme.muted }]}>Location</Text>
-              <TextInput
-                value={location}
-                onChangeText={setLocation}
-                placeholder="Room, campus, address…"
-                placeholderTextColor={theme.muted}
-                style={[styles.importInput, { color: theme.text, borderColor: theme.border }]}
-              />
-              <Text style={[styles.fieldLabel, { color: theme.muted }]}>Link</Text>
-              <TextInput
-                value={link}
-                onChangeText={setLink}
-                placeholder="Zoom, Teams, or Webex link"
-                placeholderTextColor={theme.muted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                style={[styles.importInput, { color: theme.text, borderColor: theme.border }]}
-              />
-              {detectMeetingProvider(link) && (extractMeetingUrl(link) || /^https?:\/\//i.test(link.trim())) ? (
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() => {
-                    const url = extractMeetingUrl(link) || link.trim();
-                    if (url) void Linking.openURL(url);
-                  }}
-                  style={styles.joinRow}
-                >
-                  <Feather name="video" size={14} color={theme.accent} />
-                  <Text
-                    style={{
-                      color: theme.accent,
-                      fontSize: 12,
-                      fontWeight: "800",
-                      textDecorationLine: "underline",
-                    }}
-                  >
-                    {meetingJoinLabel(detectMeetingProvider(link)!)}
-                  </Text>
-                </Pressable>
-              ) : link.trim() ? (
-                <Text style={{ color: theme.muted, fontSize: 12, marginTop: 4 }}>
-                  Paste a Zoom, Teams, or Webex URL — it’ll show as a join link.
-                </Text>
-              ) : null}
-              <Text style={[styles.fieldLabel, { color: theme.muted }]}>Notes</Text>
-              <TextInput
-                value={notes}
-                onChangeText={setNotes}
-                placeholder="Optional details"
-                placeholderTextColor={theme.muted}
-                multiline
-                style={[styles.notesInput, { color: theme.text, borderColor: theme.border }]}
-              />
-              <Text style={[styles.fieldLabel, { color: theme.muted }]}>Calendar</Text>
-              <View style={styles.calPickRow}>
-                {calendars.map((cal) => {
-                  const on = calendarId === cal.id;
-                  return (
-                    <Pressable
-                      key={cal.id}
-                      onPress={() => setCalendarId(cal.id)}
-                      style={[
-                        styles.calPickChip,
-                        {
-                          borderColor: on ? cal.color : theme.border,
-                          backgroundColor: on ? `${cal.color}22` : theme.bg,
-                        },
-                      ]}
-                    >
-                      <View style={[styles.calFilterDot, { backgroundColor: cal.color }]} />
-                      <Text style={{ color: theme.text, fontSize: 13, fontWeight: "700" }}>{cal.name}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Text style={[styles.fieldLabel, { color: theme.muted }]}>Repeat</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Pick repeat frequency"
-                onPress={pickRepeat}
-                style={[styles.pickerButton, { borderColor: theme.border }]}
-              >
-                <Feather name="repeat" size={16} color={theme.accent} />
-                <Text style={{ color: theme.text, fontSize: 15, fontWeight: "600" }}>{repeatLabel(repeat)}</Text>
-              </Pressable>
-              {repeat !== "never" ? (
-                <>
-                  <View style={styles.cardHeadRow}>
-                    <Text style={[styles.fieldLabel, { color: theme.muted, marginTop: 0 }]}>End repeat</Text>
-                    {repeatUntil ? (
-                      <Pressable onPress={() => setRepeatUntil(undefined)}>
-                        <Text style={{ color: theme.muted, fontSize: 12, fontWeight: "700" }}>Clear</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                  {Platform.OS === "ios" ? (
-                    repeatUntil ? (
-                      <View style={styles.pickerRow}>
-                        <DateTimePicker
-                          value={dateFromDayKey(repeatUntil)}
-                          mode="date"
-                          display="compact"
-                          minimumDate={dateFromDayKey(day)}
-                          themeVariant={pickerTheme}
-                          onChange={(_, date) => {
-                            if (date) setRepeatUntil(toDateKey(date));
-                          }}
-                        />
-                      </View>
-                    ) : (
-                      <Pressable
-                        onPress={() => setRepeatUntil(day)}
-                        style={[styles.pickerButton, { borderColor: theme.border }]}
-                      >
-                        <Feather name="calendar" size={16} color={theme.accent} />
-                        <Text style={{ color: theme.muted, fontSize: 15, fontWeight: "600" }}>Never — tap to end on a date</Text>
-                      </Pressable>
-                    )
-                  ) : (
-                    <>
-                      <Pressable
-                        onPress={() => setShowUntilPicker(true)}
-                        style={[styles.pickerButton, { borderColor: theme.border }]}
-                      >
-                        <Feather name="calendar" size={16} color={theme.accent} />
-                        <Text style={{ color: theme.text, fontSize: 15, fontWeight: "600" }}>
-                          {repeatUntil ? formatDayLabel(repeatUntil) : "Never"}
-                        </Text>
-                      </Pressable>
-                      {showUntilPicker ? (
-                        <DateTimePicker
-                          value={dateFromDayKey(repeatUntil || day)}
-                          mode="date"
-                          display="default"
-                          minimumDate={dateFromDayKey(day)}
-                          onChange={(event, date) => {
-                            setShowUntilPicker(false);
-                            if (event.type !== "dismissed" && date) setRepeatUntil(toDateKey(date));
-                          }}
-                        />
-                      ) : null}
-                    </>
-                  )}
-                </>
-              ) : null}
-            </ScrollView>
-            <View style={styles.row}>
-              <ActionButton
-                label="Cancel"
-                quiet
-                onPress={() => {
-                  setShowDatePicker(false);
-                  setShowStartPicker(false);
-                  setShowEndPicker(false);
-                  setComposerOpen(false);
-                }}
-              />
-              <ActionButton label={editingId ? "Save" : "Add event"} onPress={saveEvent} />
-            </View>
-            {editingId ? (
-              <Pressable onPress={deleteEvent}>
-                <Text style={[styles.deleteLink, { color: theme.danger }]}>Delete event</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      {composer ? (
+        <EventEditor
+          event={composer.event}
+          day={composer.day}
+          onSave={(event) => void saveEvent(event)}
+          onClose={() => setComposer(null)}
+          onDelete={composer.event ? deleteEvent : undefined}
+        />
+      ) : null}
 
       <Modal visible={calendarsOpen} transparent animationType="fade" onRequestClose={() => setCalendarsOpen(false)}>
         <View style={styles.modalBackdrop}>
@@ -1628,16 +1103,6 @@ const styles = StyleSheet.create({
     minHeight: 36,
   },
   calFilterDot: { width: 8, height: 8, borderRadius: 4 },
-  calPickRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4, marginBottom: 4 },
-  calPickChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 1.5,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    minHeight: 38,
-  },
   calManageRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1650,7 +1115,6 @@ const styles = StyleSheet.create({
   calManageMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
   calManageSwatch: { width: 18, height: 18, borderRadius: 9 },
   calManageDelete: { padding: 6 },
-  cardHeadRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 },
   segmentWrap: { paddingHorizontal: 20, marginTop: 14 },
   list: { padding: 20, paddingBottom: 28, gap: 10 },
   upcomingRow: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderRadius: 14, padding: 12 },
@@ -1715,26 +1179,10 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   composerScroll: { maxHeight: 420 },
-  composerContent: { gap: 4, paddingBottom: 4 },
   importTitle: { fontSize: 17, fontWeight: "800" },
   importSub: { fontSize: 13, lineHeight: 18 },
   fieldLabel: { fontSize: 11, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.4, marginTop: 6 },
   importInput: { minHeight: 46, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 14 },
-  notesInput: { minHeight: 72, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, textAlignVertical: "top" },
-  timeRow: { flexDirection: "row", gap: 10 },
-  timeField: { flex: 1 },
-  pickerRow: { flexDirection: "row", alignItems: "center", minHeight: 36, marginVertical: 4 },
-  pickerButton: {
-    minHeight: 46,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  weekdayRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8, marginBottom: 4 },
   row: { flexDirection: "row", gap: 10 },
   connectWebLink: { fontSize: 12, fontWeight: "700", textAlign: "center", marginTop: 8 },
-  deleteLink: { fontSize: 13, fontWeight: "700", textAlign: "center", marginTop: 2 },
 });
