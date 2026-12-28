@@ -1,12 +1,15 @@
 import Feather from "@expo/vector-icons/Feather";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { ActionButton } from "./UI";
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { EventEditor } from "./EventEditor";
+import { ActionButton, IconButton, SegmentedControl } from "./UI";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { mergeCalendarEvents } from "../lib/api";
 import { formatEventRange, getEventDateRange } from "../lib/helpers";
 import {
   clearPendingIcsImport,
+  editIcsImportEvent,
+  nameAllIcsImportEvents,
   selectedIcsImportEvents,
   subscribeIcsImportQueue,
   toggleIcsImportSelection,
@@ -38,8 +41,21 @@ export function IcsImportReviewHost() {
   const { theme, workspace, updateCalendar } = useLifeOS();
   const [batch, setBatch] = useState<IcsImportBatch | null>(null);
   const [busy, setBusy] = useState(false);
+  const [naming, setNaming] = useState<"all" | "each">("each");
+  const [nameForAll, setNameForAll] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   useEffect(() => subscribeIcsImportQueue(setBatch), []);
+
+  // A schedule's shifts all come in with one name; a syllabus or a list of games doesn't.
+  useEffect(() => {
+    const names = new Set(Object.values(batch?.foundNames ?? {}));
+    setNaming(names.size === 1 ? "all" : "each");
+    setNameForAll(names.size === 1 ? Array.from(names)[0] : "");
+    setEditingId(null);
+    // Only when a new file comes in, not on every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batch?.id]);
 
   const existingIds = useMemo(
     () => new Set(workspace.calendar.map((event) => event.id)),
@@ -81,16 +97,47 @@ export function IcsImportReviewHost() {
   };
 
   if (!batch) return null;
+  const askNames = batch.askNames && batch.events.length > 1;
+  const editing = batch.events.find((event) => event.id === editingId);
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={discard}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.backdrop}>
         <View style={[styles.card, { backgroundColor: theme.surface }]}>
           <Text style={[styles.title, { color: theme.text }]}>Review imported events</Text>
           <Text style={[styles.sub, { color: theme.muted }]}>
             Parsed from {batch.sourceLabel}. Nothing is added until you approve.
           </Text>
-          <ScrollView style={styles.list} contentContainerStyle={{ gap: 8 }}>
+          {askNames ? (
+            <View style={{ gap: 8 }}>
+              <Text style={{ color: theme.text, fontSize: 14, fontWeight: "800" }}>
+                What should these {batch.events.length} events be called?
+              </Text>
+              <SegmentedControl
+                value={naming}
+                onChange={setNaming}
+                options={[
+                  { key: "all", label: "One name for all" },
+                  { key: "each", label: "Name each one" },
+                ]}
+              />
+              {naming === "all" ? (
+                <TextInput
+                  accessibilityLabel="Name for all events"
+                  value={nameForAll}
+                  onChangeText={(name) => {
+                    setNameForAll(name);
+                    nameAllIcsImportEvents(name);
+                  }}
+                  placeholder="Type one name for all of them"
+                  placeholderTextColor={theme.muted}
+                  selectTextOnFocus
+                  style={[styles.nameInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.bg }]}
+                />
+              ) : null}
+            </View>
+          ) : null}
+          <ScrollView keyboardShouldPersistTaps="handled" style={styles.list} contentContainerStyle={{ gap: 8 }}>
             {batch.events.map((event) => {
               const on = batch.selectedIds.includes(event.id);
               const duplicate = existingIds.has(event.id);
@@ -120,9 +167,20 @@ export function IcsImportReviewHost() {
                     {on ? <Feather name="check" size={12} color="#fff" /> : null}
                   </View>
                   <View style={styles.grow}>
-                    <Text style={{ color: theme.text, fontWeight: "800" }} numberOfLines={2}>
-                      {event.title}
-                    </Text>
+                    {askNames && naming === "each" ? (
+                      <TextInput
+                        accessibilityLabel={`Name for ${whenLabel(event)}`}
+                        value={event.title}
+                        onChangeText={(title) => editIcsImportEvent(event.id, { title })}
+                        placeholder={batch.foundNames[event.id]}
+                        placeholderTextColor={theme.muted}
+                        style={[styles.rowName, { color: theme.text, borderColor: theme.border }]}
+                      />
+                    ) : (
+                      <Text style={{ color: theme.text, fontWeight: "800" }} numberOfLines={2}>
+                        {event.title}
+                      </Text>
+                    )}
                     <Text style={{ color: theme.muted, fontSize: 12, marginTop: 2 }}>
                       {whenLabel(event)}
                       {duplicate ? " · already on calendar" : ""}
@@ -143,6 +201,7 @@ export function IcsImportReviewHost() {
                       </Text>
                     ) : null}
                   </View>
+                  <IconButton icon="edit-2" label={`Edit ${event.title}`} size={16} onPress={() => setEditingId(event.id)} />
                 </Pressable>
               );
             })}
@@ -163,7 +222,18 @@ export function IcsImportReviewHost() {
             />
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
+      {editing ? (
+        <EventEditor
+          event={editing}
+          day={editing.start.slice(0, 10)}
+          onSave={(event) => {
+            editIcsImportEvent(editing.id, event);
+            setEditingId(null);
+          }}
+          onClose={() => setEditingId(null)}
+        />
+      ) : null}
     </Modal>
   );
 }
@@ -185,7 +255,10 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 18, fontWeight: "800" },
   sub: { fontSize: 13, lineHeight: 18 },
-  list: { maxHeight: 420 },
+  // Shrinks so the keyboard never pushes the Add button off the card.
+  list: { maxHeight: 420, flexShrink: 1 },
+  nameInput: { minHeight: 46, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 15, fontWeight: "700" },
+  rowName: { minHeight: 34, borderBottomWidth: 1, paddingVertical: 4, fontSize: 14, fontWeight: "800" },
   row: {
     flexDirection: "row",
     alignItems: "flex-start",
