@@ -1,5 +1,5 @@
 import { normalizeExtractedEvents } from '@/lib/eventExtraction';
-import { parseCalendarFromCloud, validateTasks, validateProjects, TaskSchema } from '@/lib/validation';
+import { parseCalendarFromCloud, parseProjectsFromCloud, validateTasks, TaskSchema } from '@/lib/validation';
 
 describe('Data Validation', () => {
   describe('TaskSchema', () => {
@@ -128,31 +128,13 @@ describe('Data Validation', () => {
     });
   });
 
-  describe('validateProjects', () => {
-    it('validates correct project', () => {
-      const projects = [
-        {
-          name: 'Test Project',
-          kind: 'finishable',
-          icon: 'Zap',
-          color: '#625af6',
-        },
-      ];
-      const result = validateProjects(projects);
-      expect(result.success).toBe(true);
-    });
-
-    it('rejects invalid project kind', () => {
-      const projects = [
-        {
-          name: 'Test',
-          kind: 'invalid',
-          icon: 'Zap',
-          color: '#625af6',
-        },
-      ];
-      const result = validateProjects(projects);
-      expect(result.success).toBe(false);
+  describe('parseProjectsFromCloud', () => {
+    it('keeps projects without an icon, and every extra field', () => {
+      const fromPhone = { name: 'Apps', color: '#c026d3', kind: 'finishable' };
+      const odd = { name: 'Health', iconName: 'folder', kind: 'other', extra: 1 };
+      expect(parseProjectsFromCloud([fromPhone, null, { color: 'x' }, odd])).toEqual({ projects: [fromPhone, odd], invalidShape: false });
+      expect(parseProjectsFromCloud({ 0: fromPhone, 2: odd }).projects).toHaveLength(2);
+      expect(parseProjectsFromCloud('oops').invalidShape).toBe(true);
     });
   });
 

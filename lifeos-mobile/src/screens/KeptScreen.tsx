@@ -93,13 +93,18 @@ export function KeptScreen() {
 
   phaseRef.current = phase;
 
+  // Saving replaces everything in Kept, so it waits until the real list has loaded.
+  const loadedRef = useRef(false);
+
   useEffect(() => {
     let unsub: (() => void) | undefined;
     let cancelled = false;
+    loadedRef.current = false;
     (async () => {
       try {
         const initial = await loadKeptHub(user.uid);
         if (!cancelled) {
+          loadedRef.current = true;
           setHub(initial);
           setHydrated(true);
         }
@@ -107,7 +112,9 @@ export function KeptScreen() {
         if (!cancelled) setHydrated(true);
       }
       unsub = subscribeKeptHub(user.uid, (next) => {
-        if (!cancelled) setHub(next);
+        if (cancelled) return;
+        loadedRef.current = true;
+        setHub(next);
       });
     })();
     return () => {
@@ -144,6 +151,10 @@ export function KeptScreen() {
 
   const persist = useCallback(
     async (next: KeptHub, message: string) => {
+      if (!loadedRef.current) {
+        Alert.alert("Not saved", "Kept hasn’t loaded yet. Check your connection and try again in a moment.");
+        return;
+      }
       setHub(next);
       setStatus(message);
       bump();

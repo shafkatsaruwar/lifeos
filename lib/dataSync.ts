@@ -3,18 +3,72 @@ import { getClientDatabase } from './firebase';
 import { logger } from './logger';
 import { withErrorHandling, retryOperation } from './firebaseErrors';
 import { FIREBASE_PATHS } from './constants';
-import { parseCalendarFromCloud, parseTasksFromCloud, validateProjects, validateSettings, type CalendarEvent } from './validation';
+import { parseCalendarFromCloud, parseTasksFromCloud, parseProjectsFromCloud, validateSettings, type CalendarEvent } from './validation';
 import { writeTaskBackup } from './taskBackup';
 
 const listeners: Map<string, Unsubscribe> = new Map();
 
+/**
+ * Every save replaces the whole cloud copy of a section. So a section can only be
+ * saved after it has loaded for this user; otherwise a failed load, which looks
+ * just like an empty section, would erase the real one.
+ */
+const loadedKeys = new Set<string>();
+let failedKeys: string[] = [];
+const failedKeyListeners = new Set<(keys: string[]) => void>();
+
+function setFailedKeys(next: string[]) {
+  failedKeys = next;
+  failedKeyListeners.forEach((listener) => listener(failedKeys));
+}
+
+function markLoaded(key: string) {
+  loadedKeys.add(key);
+  if (failedKeys.includes(key)) setFailedKeys(failedKeys.filter((item) => item !== key));
+}
+
+function markFailed(key: string) {
+  loadedKeys.delete(key);
+  if (!failedKeys.includes(key)) setFailedKeys([...failedKeys, key]);
+}
+
+function resetLoadedKeys() {
+  loadedKeys.clear();
+  if (failedKeys.length) setFailedKeys([]);
+}
+
+/** Signed out or switched accounts while loading: the result is for someone else, so it never arrives. */
+const superseded = () => new Promise<never>(() => {});
+
+const SLOW_LOAD_MS = 12_000;
+
+/** With no connection Firebase waits forever instead of failing, so say something. Clears itself if the load gets through. */
+function flagIfSlow(key: string) {
+  const userAtStart = getUserId();
+  const timer = setTimeout(() => {
+    if (getUserId() === userAtStart) markFailed(key);
+  }, SLOW_LOAD_MS);
+  return () => clearTimeout(timer);
+}
+
+/** Tells the UI which sections didn't load, and so won't save. */
+export function subscribeFailedKeys(listener: (keys: string[]) => void): () => void {
+  failedKeyListeners.add(listener);
+  listener(failedKeys);
+  return () => {
+    failedKeyListeners.delete(listener);
+  };
+}
+
 export function setUserId(userId: string) {
   if (typeof window !== 'undefined') {
+    if (getUserId() !== userId) resetLoadedKeys();
     sessionStorage.setItem('lifeos-user-id', userId);
   }
 }
 
 export function clearUserId() {
+  resetLoadedKeys();
   if (typeof window !== 'undefined') {
     sessionStorage.removeItem('lifeos-user-id');
   }
@@ -39,9 +93,14 @@ function cleanUndefined(obj: any): any {
   return obj;
 }
 
-export async function syncDataToFirebase(key: string, data: any) {
+/** `replace` is only for restoring a backup, where the user chose to overwrite the cloud copy. */
+export async function syncDataToFirebase(key: string, data: any, options: { replace?: boolean } = {}) {
   if (!process.env.NEXT_PUBLIC_FIREBASE_DB_URL) return;
   if (typeof window === 'undefined') return; // Don't sync on server
+  if (!options.replace && !loadedKeys.has(key)) {
+    logger.warn(`Not saving ${key}: it hasn't loaded`);
+    return;
+  }
 
   return withErrorHandling(async () => {
     const database = getClientDatabase();
@@ -69,6 +128,7 @@ export async function syncDataToFirebase(key: string, data: any) {
       writeTaskBackup(userId, cleanedData);
     }
 
+    if (options.replace) markLoaded(key);
     logger.info(`Synced ${key} to Firebase`);
   }, `syncDataToFirebase[${key}]`);
 }
@@ -77,76 +137,86 @@ export async function loadDataFromFirebase(key: string) {
   if (!process.env.NEXT_PUBLIC_FIREBASE_DB_URL) return null;
   if (typeof window === 'undefined') return null; // Don't load on server
 
-  return withErrorHandling(async () => {
-    const database = getClientDatabase();
-    if (!database) throw new Error('Database not initialized');
-
-    const userId = getUserId();
-    if (!userId) throw new Error('No user ID available');
-
-    const path = FIREBASE_PATHS[key as keyof typeof FIREBASE_PATHS]?.(userId) || `users/${userId}/${key}`;
-    const snapshot = await retryOperation(
-      () => get(ref(database, path)),
-      3,
-      1000
-    );
-
-    if (!snapshot.exists()) {
-      logger.info(`No data found for ${key}`);
-      return null;
-    }
-
-    const data = snapshot.val();
-
-    // Validate data based on key
-    switch (key) {
-      case 'tasks': {
-        // Soft-parse + coerce object maps. Never all-or-nothing reject — that
-        // used to return null, which the UI treated as "empty" and then wrote
-        // [] back to Firebase, wiping the user's list.
-        const parsed = parseTasksFromCloud(data);
-        if (parsed.invalidShape) {
-          logger.warn('Invalid tasks shape from Firebase', { type: typeof data });
-          throw new Error('Invalid tasks payload shape');
-        }
-        if (parsed.dropped > 0) {
-          logger.warn(`Dropped ${parsed.dropped} unreadable task(s) from Firebase`);
-        }
-        logger.info(`Loaded tasks from Firebase (${parsed.data.length})`);
-        return parsed.data;
-      }
-      case 'projects': {
-        const validation = validateProjects(data);
-        if (!validation.success) {
-          logger.warn('Invalid projects data from Firebase', { errors: validation.error.errors });
-          return null;
-        }
-        logger.info('Loaded projects from Firebase');
-        return validation.data;
-      }
-      case 'calendar': {
-        const parsed = parseCalendarFromCloud(data);
-        if (parsed.invalidShape) {
-          logger.warn('Invalid calendar data from Firebase');
-          return null;
-        }
-        logger.info('Loaded calendar from Firebase');
-        return parsed.events;
-      }
-      case 'settings': {
-        const validation = validateSettings(data);
-        if (!validation.success) {
-          logger.warn('Invalid settings data from Firebase', { errors: validation.error.errors });
-          return null;
-        }
-        logger.info('Loaded settings from Firebase');
-        return validation.data;
-      }
-      default:
-        logger.info(`Loaded ${key} from Firebase`);
-        return data;
-    }
+  const userAtStart = getUserId();
+  const settled = flagIfSlow(key);
+  let ok = false;
+  const result = await withErrorHandling(async () => {
+    const value = await readSection(key);
+    ok = true;
+    return value;
   }, `loadDataFromFirebase[${key}]`);
+  settled();
+  if (getUserId() !== userAtStart) return superseded();
+  if (ok) markLoaded(key);
+  else markFailed(key);
+  return result;
+}
+
+/** Throws when the section can't be read. Null means it doesn't exist yet. */
+async function readSection(key: string) {
+  const database = getClientDatabase();
+  if (!database) throw new Error('Database not initialized');
+
+  const userId = getUserId();
+  if (!userId) throw new Error('No user ID available');
+
+  const path = FIREBASE_PATHS[key as keyof typeof FIREBASE_PATHS]?.(userId) || `users/${userId}/${key}`;
+  const snapshot = await retryOperation(
+    () => get(ref(database, path)),
+    3,
+    1000
+  );
+
+  if (!snapshot.exists()) {
+    logger.info(`No data found for ${key}`);
+    return null;
+  }
+
+  const data = snapshot.val();
+
+  // Validate data based on key
+  switch (key) {
+    case 'tasks': {
+      // Soft-parse + coerce object maps. Never all-or-nothing reject — that
+      // used to return null, which the UI treated as "empty" and then wrote
+      // [] back to Firebase, wiping the user's list.
+      const parsed = parseTasksFromCloud(data);
+      if (parsed.invalidShape) {
+        logger.warn('Invalid tasks shape from Firebase', { type: typeof data });
+        throw new Error('Invalid tasks payload shape');
+      }
+      if (parsed.dropped > 0) {
+        logger.warn(`Dropped ${parsed.dropped} unreadable task(s) from Firebase`);
+      }
+      logger.info(`Loaded tasks from Firebase (${parsed.data.length})`);
+      return parsed.data;
+    }
+    case 'projects': {
+      const parsed = parseProjectsFromCloud(data);
+      if (parsed.invalidShape) throw new Error('Invalid projects payload shape');
+      logger.info('Loaded projects from Firebase');
+      return parsed.projects;
+    }
+    case 'calendar': {
+      const parsed = parseCalendarFromCloud(data);
+      if (parsed.invalidShape) {
+        throw new Error('Invalid calendar payload shape');
+      }
+      logger.info('Loaded calendar from Firebase');
+      return parsed.events;
+    }
+    case 'settings': {
+      const validation = validateSettings(data);
+      if (!validation.success) {
+        throw new Error('Invalid settings payload');
+      }
+      logger.info('Loaded settings from Firebase');
+      return validation.data;
+    }
+    default:
+      logger.info(`Loaded ${key} from Firebase`);
+      return data;
+  }
 }
 
 /** Discriminated task load so the UI never confuses "error" with "empty workspace". */
@@ -159,6 +229,7 @@ export async function loadTasksFromFirebase(): Promise<TaskCloudLoad> {
   if (!process.env.NEXT_PUBLIC_FIREBASE_DB_URL) return { status: 'missing' };
   if (typeof window === 'undefined') return { status: 'missing' };
 
+  const settled = flagIfSlow('tasks');
   try {
     const database = getClientDatabase();
     if (!database) return { status: 'error', message: 'Database not initialized' };
@@ -168,24 +239,31 @@ export async function loadTasksFromFirebase(): Promise<TaskCloudLoad> {
 
     const path = FIREBASE_PATHS.tasks(userId);
     const snapshot = await retryOperation(() => get(ref(database, path)), 3, 1000);
+    if (getUserId() !== userId) return superseded();
 
     if (!snapshot.exists()) {
       logger.info('No data found for tasks');
+      markLoaded('tasks');
       return { status: 'missing' };
     }
 
     const parsed = parseTasksFromCloud(snapshot.val());
     if (parsed.invalidShape) {
+      markFailed('tasks');
       return { status: 'error', message: 'Invalid tasks payload shape' };
     }
     if (parsed.dropped > 0) {
       logger.warn(`Dropped ${parsed.dropped} unreadable task(s) from Firebase`);
     }
+    markLoaded('tasks');
     return { status: 'ok', tasks: parsed.data };
   } catch (error) {
+    markFailed('tasks');
     const message = error instanceof Error ? error.message : String(error);
     logger.error('loadTasksFromFirebase failed', error instanceof Error ? error : new Error(message));
     return { status: 'error', message };
+  } finally {
+    settled();
   }
 }
 
@@ -199,21 +277,30 @@ export async function loadCalendarFromFirebase(): Promise<CalendarCloudLoad> {
   if (!process.env.NEXT_PUBLIC_FIREBASE_DB_URL) return { status: 'missing' };
   if (typeof window === 'undefined') return { status: 'missing' };
 
+  const settled = flagIfSlow('calendar');
   try {
     const database = getClientDatabase();
     const userId = getUserId();
     if (!database || !userId) return { status: 'error' };
 
     const snapshot = await retryOperation(() => get(ref(database, FIREBASE_PATHS.calendar(userId))), 3, 1000);
-    if (!snapshot.exists()) return { status: 'missing' };
+    if (getUserId() !== userId) return superseded();
+    if (!snapshot.exists()) {
+      markLoaded('calendar');
+      return { status: 'missing' };
+    }
 
     const parsed = parseCalendarFromCloud(snapshot.val());
-    if (parsed.invalidShape) return { status: 'error' };
+    if (parsed.invalidShape) throw new Error('Invalid calendar payload shape');
     if (parsed.dropped > 0) logger.warn(`Skipped ${parsed.dropped} unreadable event(s) from Firebase`);
+    markLoaded('calendar');
     return { status: 'ok', events: parsed.events };
   } catch (error) {
+    markFailed('calendar');
     logger.error('loadCalendarFromFirebase failed', error instanceof Error ? error : new Error(String(error)));
     return { status: 'error' };
+  } finally {
+    settled();
   }
 }
 

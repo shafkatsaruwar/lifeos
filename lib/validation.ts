@@ -301,11 +301,18 @@ export const validateTasks = (data: unknown) => {
   return { success: true as const, data: parsed.data };
 };
 
-export const validateProjects = (data: unknown) => {
+/**
+ * Load projects one by one, filling in what's missing. The phone makes projects
+ * without an icon, and one of those must never cost the rest.
+ */
+export function parseProjectsFromCloud(data: unknown): { projects: Record<string, unknown>[]; invalidShape: boolean } {
   const list = coerceFirebaseList(data);
-  if (list === null) return z.array(ProjectSchema).safeParse(data);
-  return z.array(ProjectSchema).safeParse(list);
-};
+  if (list === null) return { projects: [], invalidShape: data != null };
+  const projects = list
+    .filter((raw): raw is Record<string, unknown> => Boolean(raw && typeof raw === 'object'))
+    .filter((project) => typeof project.name === 'string' && Boolean(project.name.trim()));
+  return { projects, invalidShape: false };
+}
 
 /**
  * Load events one by one, filling in what's missing. One odd event must never cost
