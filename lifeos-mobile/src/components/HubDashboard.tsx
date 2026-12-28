@@ -2,46 +2,6 @@ import Feather from "@expo/vector-icons/Feather";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLifeOS } from "../lib/LifeOSContext";
 
-export function DashboardModule({
-  icon,
-  title,
-  action,
-  onAction,
-  plain,
-  children,
-}: {
-  icon: keyof typeof Feather.glyphMap;
-  title: string;
-  action?: string;
-  onAction?: () => void;
-  /** No card around the content, for modules whose items are already tiles. */
-  plain?: boolean;
-  children: React.ReactNode;
-}) {
-  const { theme } = useLifeOS();
-  return (
-    <View style={styles.module}>
-      <View style={styles.band}>
-        <Feather name={icon} size={16} color={theme.text} />
-        <Text style={[styles.bandTitle, { color: theme.text }]}>{title}</Text>
-        {action && onAction ? (
-          <Pressable onPress={onAction} style={styles.bandAction}>
-            <Text style={[styles.bandActionText, { color: theme.accent }]}>{action}</Text>
-            <Feather name="chevron-right" size={15} color={theme.accent} />
-          </Pressable>
-        ) : null}
-      </View>
-      {plain ? (
-        children
-      ) : (
-        <View style={[styles.moduleBody, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          {children}
-        </View>
-      )}
-    </View>
-  );
-}
-
 export function DashboardRow({
   icon,
   title,
@@ -77,23 +37,6 @@ export function DashboardRow({
   );
 }
 
-export function ProgressBar({ label, value, color }: { label: string; value: number; color?: string }) {
-  const { theme } = useLifeOS();
-  const tint = color ?? theme.accent;
-  const normalized = Math.max(0, Math.min(1, value));
-  return (
-    <View style={styles.progressRow}>
-      <View style={styles.progressLabelRow}>
-        <Text style={[styles.progressLabel, { color: theme.text }]}>{label}</Text>
-        <Text style={[styles.progressValue, { color: theme.muted }]}>{Math.round(normalized * 100)}%</Text>
-      </View>
-      <View style={[styles.progressTrack, { backgroundColor: theme.border }]}>
-        <View style={[styles.progressFill, { backgroundColor: tint, width: `${normalized * 100}%` }]} />
-      </View>
-    </View>
-  );
-}
-
 export function ModuleEmpty({ text }: { text: string }) {
   const { theme } = useLifeOS();
   return (
@@ -104,23 +47,11 @@ export function ModuleEmpty({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  module: { gap: 2 },
-  band: { minHeight: 44, paddingHorizontal: 2, flexDirection: "row", alignItems: "center", gap: 9 },
-  bandTitle: { fontSize: 16, fontWeight: "800", flex: 1 },
-  bandAction: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 2, marginRight: -6, paddingHorizontal: 6 },
-  bandActionText: { fontSize: 12, fontWeight: "800" },
-  moduleBody: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   dataRow: { minHeight: 50, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 5 },
   dataIcon: { width: 22, alignItems: "center", justifyContent: "center" },
   grow: { flex: 1, minWidth: 0 },
   dataTitle: { fontSize: 13, fontWeight: "800" },
   dataMeta: { fontSize: 11, marginTop: 2 },
-  progressRow: { paddingVertical: 8, gap: 7 },
-  progressLabelRow: { flexDirection: "row", justifyContent: "space-between" },
-  progressLabel: { fontSize: 12, fontWeight: "800" },
-  progressValue: { fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  progressTrack: { height: 7, borderRadius: 4, overflow: "hidden" },
-  progressFill: { height: "100%", borderRadius: 4 },
   empty: { minHeight: 72, alignItems: "center", justifyContent: "center", padding: 12 },
   emptyText: { fontSize: 12, textAlign: "center", lineHeight: 17 },
 });

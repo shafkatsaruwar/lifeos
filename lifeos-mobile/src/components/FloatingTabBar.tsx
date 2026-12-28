@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { CAREER_IOS_ENABLED } from "../lib/careerFlag";
+import { houseColors, skyName, useMinute } from "../lib/house";
 import { useLayout } from "../lib/layout";
 import { PhoneTabBar } from "./PhoneTabBar";
 
@@ -30,7 +31,7 @@ function isHidden(options: BottomTabBarProps["descriptors"][string]["options"]) 
  * Pressable + RN Animated only (no Reanimated worklets).
  */
 export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
-  const { theme, workspace } = useLifeOS();
+  const { theme: appTheme, workspace } = useLifeOS();
   const insets = useSafeAreaInsets();
   const { isTablet } = useLayout();
   const reduceMotion = Boolean(workspace.settings.reduceMotion);
@@ -40,6 +41,13 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
     return !isHidden(descriptors[route.key]?.options);
   });
   const activeKey = state.routes[state.index]?.key;
+  // On the house itself, the bar stands on the same ground and matches the sky.
+  const activeRoute = state.routes[state.index];
+  const atHouse = activeRoute?.name === "LifeTab" && !(activeRoute.state?.index ?? 0);
+  const house = houseColors(skyName(useMinute()));
+  const theme = atHouse
+    ? { ...appTheme, bg: house.ground, border: house.barBorder, surface: house.bar, soft: house.barOn, accent: house.barOnInk, muted: house.barOff, text: house.text }
+    : appTheme;
   const activeHidden = Boolean(activeKey) && !visible.some((route) => route.key === activeKey);
   const activeIndex = Math.max(
     0,
@@ -93,12 +101,12 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
         {
           backgroundColor: theme.bg,
           paddingBottom: Math.max(insets.bottom, 10),
-          borderTopColor: theme.border,
+          borderTopColor: atHouse ? theme.bg : theme.border,
         },
       ]}
     >
       {IS_IPHONE ? (
-        <PhoneTabBar routes={visible} activeKey={activeKey} descriptors={descriptors} goTo={goTo} />
+        <PhoneTabBar theme={theme} routes={visible} activeKey={activeKey} descriptors={descriptors} goTo={goTo} />
       ) : (
         <View
           style={[
