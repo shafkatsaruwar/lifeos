@@ -157,9 +157,8 @@ export function ExecutiveHomeScreen() {
         />
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarPad, gap: 14 }}>
-        {/* Border language matches Calendar panels: solid theme.border, 1px, radius 14. */}
-        <Card style={styles.panel}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: tabBarPad, gap: 14 }}>
+        <Card>
           <Text style={[styles.lead, { color: theme.muted }]}>
             Intention → prompt → acknowledgment → start → follow-up → confirmed completion. Nothing is
             assumed.
@@ -185,7 +184,7 @@ export function ExecutiveHomeScreen() {
           </View>
         </Card>
 
-        <Card style={styles.panel}>
+        <Card>
           <Eyebrow>{briefing.title}</Eyebrow>
           <Text style={{ color: theme.text, marginTop: 6 }}>{briefing.summary}</Text>
           {briefing.recommended ? (
@@ -197,7 +196,7 @@ export function ExecutiveHomeScreen() {
         </Card>
 
         {primary && routine && (primary.state === "pending" || primary.state === "scheduled" || primary.state === "acknowledged") ? (
-          <Card style={styles.panel}>
+          <Card>
             <Text style={[styles.chip, { color: theme.accent }]}>
               {modeLabel(primary.mode)} · {primary.state.replace("_", " ")}
             </Text>
@@ -243,7 +242,7 @@ export function ExecutiveHomeScreen() {
         ) : null}
 
         {primary && routine && step && (primary.state === "in_progress" || primary.state === "paused") ? (
-          <Card style={styles.panel}>
+          <Card>
             <Text style={[styles.chip, { color: theme.accent }]}>
               {modeLabel(primary.mode)} · {primary.state.replace("_", " ")} · {routine.name}
             </Text>
@@ -329,7 +328,7 @@ export function ExecutiveHomeScreen() {
         {!primary || ["completed", "skipped", "expired"].includes(primary.state) ? (
           <View style={{ gap: 10 }}>
             {hub.routines.map((item) => (
-              <Card key={item.id} style={styles.panel}>
+              <Card key={item.id}>
                 <Text style={[styles.chip, { color: theme.accent }]}>{item.category.toUpperCase()}</Text>
                 <Text style={{ color: theme.text, fontWeight: "700", fontSize: 17, marginTop: 4 }}>
                   {item.name}
@@ -349,7 +348,7 @@ export function ExecutiveHomeScreen() {
         ) : null}
 
         {showPrefs ? (
-          <Card style={styles.panel}>
+          <Card>
             <Eyebrow>Preferences</Eyebrow>
             <Text style={[styles.hint, { color: theme.muted, marginBottom: 10 }]}>
               Follow-ups use local notifications. Salah stays private when the lock is on.
@@ -503,9 +502,7 @@ function PrefRow({
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
-  // Calendar upcomingRow / readyRow language — solid 1px theme.border via Card, radius 14.
-  panel: { borderRadius: 14, padding: 14, gap: 10 },
+  header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingTop: 20, marginBottom: 16 },
   lead: { fontSize: 13, lineHeight: 18 },
   // Content-sized chip row — wrap, never flex-grow into empty gaps (same idea as Kept placesRow).
   modeRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12, alignItems: "center" },
