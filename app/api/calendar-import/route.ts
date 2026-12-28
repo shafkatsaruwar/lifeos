@@ -9,6 +9,9 @@ import {
 } from "@/lib/eventExtraction";
 import { requireKeptAuth } from "@/lib/kept/server";
 
+/** Reads grids like work schedules, where a small model can mix up the days. */
+const MODEL = "claude-sonnet-5-6";
+
 /** Long PDFs can take a while to read. */
 export const maxDuration = 60;
 
@@ -39,10 +42,10 @@ export async function POST(request: NextRequest) {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || "claude-haiku-4-5-20251001",
-        max_tokens: 8_000,
+        model: MODEL,
+        // Covers its thinking too.
+        max_tokens: 24_000,
         tools: [EVENT_TOOL],
-        tool_choice: { type: "tool", name: EVENT_TOOL.name },
         messages: [
           {
             role: "user",
@@ -68,7 +71,8 @@ export async function POST(request: NextRequest) {
     // Cut off mid-list: some events would be missing without anyone knowing.
     if (message.stop_reason === "max_tokens") return fail("That file has too many events. Try fewer pages.", 422);
     const call = message.content?.find((part: { type?: string }) => part.type === "tool_use");
-    return NextResponse.json({ events: normalizeExtractedEvents(call?.input?.events) });
+    if (!Array.isArray(call?.input?.events)) return fail("Could not read that file. Try a clearer photo or a different PDF.", 502);
+    return NextResponse.json({ events: normalizeExtractedEvents(call.input.events) });
   } catch {
     return fail("Reading that file took too long. Try again, or try fewer pages.", 504);
   }
