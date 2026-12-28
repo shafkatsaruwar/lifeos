@@ -1,6 +1,6 @@
 import Feather from "@expo/vector-icons/Feather";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { ActionButton, Eyebrow, IconButton, Page, Title } from "../components/UI";
 import { TimesheetNowStrip } from "../components/TimesheetNowStrip";
@@ -38,6 +38,8 @@ import {
   mergeCalendarWithWorkMeetings,
 } from "../lib/workos";
 import type { CalendarEvent, Notebook, Project, Task } from "../types";
+
+const IS_IPHONE = Platform.OS === "ios" && !Platform.isPad;
 
 export function NowScreen() {
   const {
@@ -633,7 +635,8 @@ export function NowScreen() {
           </View>
         ) : null}
 
-        <ExecutiveStrip />
+        {/* iPhone has its own Executive tab; on iPad this row is the way in. */}
+        {IS_IPHONE ? null : <ExecutiveStrip />}
 
         <TimesheetNowStrip
           theme={theme}
