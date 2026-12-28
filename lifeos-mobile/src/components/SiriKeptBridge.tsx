@@ -7,7 +7,7 @@ import {
   parseKeptUrl,
   type PendingKeptCommand,
 } from "../lib/siri/kept";
-import { executeKeptCommand, emptyKeptHub, type KeptHub } from "../lib/kept/shared";
+import { executeKeptCommand } from "../lib/kept/shared";
 import { loadKeptHub, saveKeptHub } from "../lib/kept/store";
 import { navigationRef } from "../navigation/navigationRef";
 
@@ -21,12 +21,8 @@ export function SiriKeptBridge() {
       if (busyRef.current) return;
       busyRef.current = true;
       try {
-        let hub: KeptHub = emptyKeptHub();
-        try {
-          hub = await loadKeptHub(user.uid);
-        } catch {
-          hub = emptyKeptHub();
-        }
+        // If this fails, stop. Saving on top of an empty hub would erase the real one.
+        const hub = await loadKeptHub(user.uid);
         const result = executeKeptCommand(
           hub,
           command.kind === "SAVE"
@@ -49,6 +45,7 @@ export function SiriKeptBridge() {
         tryNav(0);
       } catch (error) {
         console.warn("[siri-kept] apply failed", error);
+        Alert.alert("Kept", "Couldn’t reach Kept, so nothing changed. Check your connection and try again.");
       } finally {
         busyRef.current = false;
       }

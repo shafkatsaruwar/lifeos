@@ -132,6 +132,11 @@ export default function App() {
     };
   }, []);
 
+  // Every save replaces a whole list in the cloud. Until the real data has loaded,
+  // what's on screen is blank, and saving it would erase everything.
+  const cloudLoaded = useRef(false);
+  const lastBlockedAlert = useRef(0);
+
   /** Prefer newer local notebook pages so a stale fetch can't wipe ink. */
   const mergeRemoteWorkspace = useCallback((local: Workspace, remote: Workspace): Workspace => {
     const mergedPages = { ...remote.notebookPages };
@@ -176,6 +181,7 @@ export default function App() {
     const startedAt = Date.now();
     try {
       const next = await loadWorkspace(user.uid);
+      cloudLoaded.current = true;
       if (pendingWrites.current > 0 || lastWriteAt.current >= startedAt) return;
       setWorkspace((current) => (current ? mergeRemoteWorkspace(current, next) : next));
     } catch (error: any) {
@@ -189,6 +195,7 @@ export default function App() {
     const startedAt = Date.now();
     try {
       const next = await loadWorkspace(user.uid);
+      cloudLoaded.current = true;
       // A local write started or finished while we were fetching — keep optimistic state.
       if (pendingWrites.current > 0 || lastWriteAt.current >= startedAt) return;
       setWorkspace((current) => (current ? mergeRemoteWorkspace(current, next) : next));
@@ -199,9 +206,11 @@ export default function App() {
 
   useEffect(() => {
     if (!user) return;
+    cloudLoaded.current = false;
     // Initial load is a full replace (no local optimistic state yet).
     loadWorkspace(user.uid)
       .then(async (next) => {
+        cloudLoaded.current = true;
         next = {
           ...next,
           settings: mergeSettingsWithEnvironmentDefaults({}, next.settings),
@@ -258,7 +267,8 @@ export default function App() {
       })
       .catch((error) => {
         console.warn("[LifeOS] initial workspace load failed", error);
-        Alert.alert("Could not load LifeOS", error?.message || "Starting with a blank workspace.");
+        if (cloudLoaded.current) return; // A later step failed, not the load.
+        Alert.alert("Could not load LifeOS", "Your data is safe, but it can’t be shown or changed until LifeOS reconnects. Check your connection.");
         // Never leave the user stuck on the opening spinner.
         setWorkspace({
           ...emptyWorkspace,
@@ -328,6 +338,15 @@ export default function App() {
   const savePart = useCallback(
     async <K extends keyof Workspace>(key: K, value: Workspace[K]) => {
       if (!user || !workspace) return;
+      if (!cloudLoaded.current) {
+        // Background writers can land here too, so don't stack alerts.
+        if (Date.now() - lastBlockedAlert.current > 15_000) {
+          lastBlockedAlert.current = Date.now();
+          Alert.alert("Not saved", "LifeOS hasn’t loaded your data yet, so it didn’t save over it. Check your connection and try again in a moment.");
+        }
+        void silentSync();
+        return;
+      }
       setWorkspace((current) => (current ? { ...current, [key]: value } : current));
       pendingWrites.current += 1;
       try {
@@ -339,7 +358,7 @@ export default function App() {
         pendingWrites.current -= 1;
       }
     },
-    [user, workspace],
+    [user, workspace, silentSync],
   );
 
   const upsertNotebookPage = useCallback(

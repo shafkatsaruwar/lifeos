@@ -1,5 +1,5 @@
 import { useNavigation, useRoute } from "@react-navigation/native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Pressable,
@@ -48,8 +48,15 @@ export function ExecutiveHomeScreen() {
   const [busy, setBusy] = useState(false);
   const [showPrefs, setShowPrefs] = useState(false);
 
+  // Saving replaces the whole hub, so it waits until the real one has loaded.
+  const loaded = useRef(false);
+
   const persist = useCallback(
     async (next: ExecutiveHub) => {
+      if (user?.uid && !loaded.current) {
+        Alert.alert("Not saved", "Your commitments haven’t loaded yet. Check your connection and try again in a moment.");
+        return;
+      }
       setHub(next);
       if (!user?.uid) return;
       await saveExecutiveHub(user.uid, next);
@@ -59,8 +66,10 @@ export function ExecutiveHomeScreen() {
   );
 
   useEffect(() => {
+    loaded.current = false;
     if (!user?.uid) return;
     return subscribeExecutiveHub(user.uid, (incoming) => {
+      loaded.current = true;
       const ticked = tickExecutiveSchedules(incoming);
       setHub(ticked);
       if (ticked !== incoming) {

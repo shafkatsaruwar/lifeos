@@ -31,7 +31,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { syncDataToFirebase, loadCalendarFromFirebase, loadDataFromFirebase, loadTasksFromFirebase, listenToFirebaseChanges, stopListeningToFirebaseChanges, pullAllDataFromFirebase, setUserId, clearUserId, getUserId } from "@/lib/dataSync";
+import { syncDataToFirebase, loadCalendarFromFirebase, loadDataFromFirebase, loadTasksFromFirebase, listenToFirebaseChanges, stopListeningToFirebaseChanges, pullAllDataFromFirebase, setUserId, clearUserId, getUserId, subscribeFailedKeys } from "@/lib/dataSync";
 import { coerceFirebaseList } from "@/lib/validation";
 import { readTaskBackup, writeTaskBackup } from "@/lib/taskBackup";
 import { signInWithGoogle, signOut, onAuthStateChanged, whenClientAuthReady } from "@/lib/firebase";
@@ -573,6 +573,28 @@ const getGreeting = (date: Date, name = "there") => {
 };
 // Use centralized priority ranking from constants
 const priorityRank = PRIORITY_RANK;
+const SECTION_LABELS: Record<string, string> = {
+  tasks: "Tasks", projects: "Projects", calendar: "Calendar", brain: "Captured thoughts", classes: "Classes", notes: "Notes",
+  resources: "Files", life: "Home", school: "School", work: "Work", timeTracking: "Timesheet", studyAbroad: "Study Abroad",
+  career: "Career", guided: "Executive Function", weeklyPlan: "Weekly plan", settings: "Settings", dark: "Theme", kept: "Kept",
+};
+
+/** Cloud projects keep any extra fields, since the website saves the list back. */
+const toProject = (project: Partial<Project>): Project => {
+  const iconName = project.iconName && projectIcons[project.iconName] ? project.iconName : "FolderKanban";
+  return {
+    ...project,
+    name: project.name ?? "Untitled project",
+    desc: project.desc ?? "A space for meaningful work.",
+    progress: project.progress ?? 0,
+    color: project.color ?? "#625af6",
+    iconName,
+    icon: projectIcons[iconName],
+    tasks: project.tasks ?? 0,
+    kind: project.kind === "maintenance" ? "maintenance" : "finishable",
+  };
+};
+
 const normalizeTask = (task: Partial<Task>): Task => ({
   id: task.id ?? Date.now(),
   title: task.title ?? "Untitled task",
@@ -758,6 +780,9 @@ export default function LifeOS() {
   const [tasksSyncEnabled, setTasksSyncEnabled] = useState(false);
   const [palette, setPalette] = useState(false);
   const [capture, setCapture] = useState(false);
+  /** Sections that didn't load. They can't be saved until the page is reloaded. */
+  const [failedKeys, setFailedKeys] = useState<string[]>([]);
+  useEffect(() => subscribeFailedKeys(setFailedKeys), []);
   const [focus, setFocus] = useState(false);
   const [activeTaskId, setActiveTaskId] = useState(initialTasks[0].id);
   const [sidebar, setSidebar] = useState(false);
@@ -1608,13 +1633,9 @@ export default function LifeOS() {
         const backup = readTaskBackup(cloudUserId);
         if (backup?.length) {
           applyList(backup, "backup");
-          // Allow sync so the recovered backup can heal the cloud copy.
-          setTasksSyncEnabled(true);
-        } else {
-          setNotice("Couldn't load your tasks from the cloud. Nothing was overwritten.");
-          // Keep sync OFF — do not write [] over remote data we failed to read.
-          setTasksSyncEnabled(false);
         }
+        // Keep sync OFF. The cloud copy may be fine, and this backup may be older than it.
+        setTasksSyncEnabled(false);
       }
       setTasksHydrated(true);
     })();
@@ -1643,19 +1664,7 @@ export default function LifeOS() {
       try {
         const firebaseProjects = await loadDataFromFirebase('projects');
         if (firebaseProjects && Array.isArray(firebaseProjects)) {
-          setProjectItems(firebaseProjects.map((project: Partial<Project>) => {
-            const iconName = project.iconName && projectIcons[project.iconName] ? project.iconName : "FolderKanban";
-            return {
-              name: project.name ?? "Untitled project",
-              desc: project.desc ?? "A space for meaningful work.",
-              progress: project.progress ?? 0,
-              color: project.color ?? "#625af6",
-              iconName,
-              icon: projectIcons[iconName],
-              tasks: project.tasks ?? 0,
-              kind: project.kind === "maintenance" ? "maintenance" : "finishable",
-            };
-          }));
+          setProjectItems(firebaseProjects.map(toProject));
         }
       } catch (error) {
         console.error('Failed to load projects from Firebase:', error);
@@ -1691,7 +1700,6 @@ export default function LifeOS() {
       if (cancelled) return;
       if (loaded.status === 'error') {
         // Stay un-hydrated: saving now would replace the real calendar with an empty one.
-        setNotice("Couldn't load your calendar. Reload before changing events.");
         return;
       }
       if (loaded.status === 'ok') setCalendarEvents(loaded.events);
@@ -1709,9 +1717,8 @@ export default function LifeOS() {
     (async () => {
       try {
         const firebaseBrain = await loadDataFromFirebase('brain');
-        if (firebaseBrain && Array.isArray(firebaseBrain)) {
-          setBrainItems(firebaseBrain.filter(item => typeof item === "string"));
-        }
+        const list = coerceFirebaseList(firebaseBrain);
+        if (list) setBrainItems(list.filter((item): item is string => typeof item === "string"));
       } catch (error) {
         console.error('Failed to load brain items from Firebase:', error);
       } finally {
@@ -1796,7 +1803,8 @@ export default function LifeOS() {
     (async () => {
       try {
         const data = await loadDataFromFirebase('resources');
-        if (Array.isArray(data)) setResources(data);
+        const list = coerceFirebaseList(data);
+        if (list) setResources(list as Resource[]);
       } catch (error) {
         console.error('Failed to load resource metadata from Firebase:', error);
       } finally {
@@ -1853,8 +1861,9 @@ export default function LifeOS() {
     (async () => {
       try {
         const data = await loadDataFromFirebase('work');
-        if (data && typeof data === "object" && (data.projects?.length || data.tasks?.length || data.deliverables?.length || data.meetings?.length)) {
-          const hub = { ...emptyWorkHub, ...data };
+        if (data && typeof data === "object") {
+          const list = (value: unknown) => (coerceFirebaseList(value) ?? []) as any[];
+          const hub = { ...emptyWorkHub, ...data, projects: list(data.projects), tasks: list(data.tasks), deliverables: list(data.deliverables), meetings: list(data.meetings) };
           // Older builds auto-seeded a demo WorkOS hub; clear it so notifications
           // only reflect projects/tasks the user actually created.
           setWorkHub(isSampleWorkHub(hub) ? emptyWorkHub : hub);
@@ -1927,12 +1936,10 @@ export default function LifeOS() {
           setCareerHub(normalizeCareerHub(data));
         } else {
           setCareerHub(emptyCareerHub());
-    setGuidedHub(emptyExecutiveHub());
         }
       } catch (error) {
         console.error('Failed to load Career data from Firebase:', error);
         setCareerHub(emptyCareerHub());
-    setGuidedHub(emptyExecutiveHub());
       } finally {
         setCareerHubHydrated(true);
       }
@@ -1984,21 +1991,8 @@ export default function LifeOS() {
   useEffect(() => {
     if (!cloudUserId || !projectsHydrated) return;
     listenToFirebaseChanges('projects', (data) => {
-      if (Array.isArray(data)) {
-        setProjectItems(data.map((project: Partial<Project>) => {
-          const iconName = project.iconName && projectIcons[project.iconName] ? project.iconName : "FolderKanban";
-          return {
-            name: project.name ?? "Untitled project",
-            desc: project.desc ?? "A space for meaningful work.",
-            progress: project.progress ?? 0,
-            color: project.color ?? "#625af6",
-            iconName,
-            icon: projectIcons[iconName],
-            tasks: project.tasks ?? 0,
-            kind: project.kind === "maintenance" ? "maintenance" : "finishable",
-          };
-        }));
-      }
+      const list = coerceFirebaseList(data);
+      if (list) setProjectItems((list as Partial<Project>[]).map(toProject));
     });
     return () => stopListeningToFirebaseChanges('projects');
   }, [cloudUserId, projectsHydrated]);
@@ -2006,7 +2000,8 @@ export default function LifeOS() {
   useEffect(() => {
     if (!cloudUserId || !calendarHydrated) return;
     listenToFirebaseChanges('calendar', (data) => {
-      if (Array.isArray(data)) setCalendarEvents(data);
+      const list = coerceFirebaseList(data);
+      if (list) setCalendarEvents(list as CalendarEvent[]);
     });
     return () => stopListeningToFirebaseChanges('calendar');
   }, [cloudUserId, calendarHydrated]);
@@ -2014,7 +2009,8 @@ export default function LifeOS() {
   useEffect(() => {
     if (!cloudUserId || !brainHydrated) return;
     listenToFirebaseChanges('brain', (data) => {
-      if (Array.isArray(data)) setBrainItems(data.filter(item => typeof item === "string"));
+      const list = coerceFirebaseList(data);
+      if (list) setBrainItems(list.filter((item): item is string => typeof item === "string"));
     });
     return () => stopListeningToFirebaseChanges('brain');
   }, [cloudUserId, brainHydrated]);
@@ -2040,7 +2036,8 @@ export default function LifeOS() {
   useEffect(() => {
     if (!cloudUserId || !resourcesHydrated) return;
     listenToFirebaseChanges('resources', data => {
-      if (Array.isArray(data)) setResources(data);
+      const list = coerceFirebaseList(data);
+      if (list) setResources(list as Resource[]);
     });
     return () => stopListeningToFirebaseChanges('resources');
   }, [cloudUserId, resourcesHydrated]);
@@ -2575,25 +2572,17 @@ export default function LifeOS() {
       }
       if (data.tasks && Array.isArray(data.tasks)) setTasks(data.tasks.map(task => normalizeTask(task)));
       if (data.projects && Array.isArray(data.projects)) {
-        setProjectItems(data.projects.map((project: Partial<Project>) => {
-          const iconName = project.iconName && projectIcons[project.iconName] ? project.iconName : "FolderKanban";
-          return {
-            name: project.name ?? "Untitled project",
-            desc: project.desc ?? "A space for meaningful work.",
-            progress: project.progress ?? 0,
-            color: project.color ?? "#625af6",
-            iconName,
-            icon: projectIcons[iconName],
-            tasks: project.tasks ?? 0,
-            kind: project.kind === "maintenance" ? "maintenance" : "finishable",
-          };
-        }));
+        setProjectItems(data.projects.map(toProject));
       }
       if (data.calendar && Array.isArray(data.calendar)) setCalendarEvents(data.calendar);
-      if (data.brain && Array.isArray(data.brain)) setBrainItems(data.brain.filter(item => typeof item === "string"));
-      if (data.classes && Array.isArray(data.classes)) setClasses(data.classes);
-      if (data.notes && Array.isArray(data.notes)) setNotes(data.notes);
-      if (data.resources && Array.isArray(data.resources)) setResources(data.resources);
+      const brain = coerceFirebaseList(data.brain);
+      if (brain) setBrainItems(brain.filter((item): item is string => typeof item === "string"));
+      const cloudClasses = coerceFirebaseList(data.classes);
+      if (cloudClasses) setClasses(cloudClasses.map(record => normalizeClass(record as Partial<ClassRecord>)));
+      const cloudNotes = coerceFirebaseList(data.notes);
+      if (cloudNotes) setNotes(cloudNotes as Note[]);
+      const cloudResources = coerceFirebaseList(data.resources);
+      if (cloudResources) setResources(cloudResources as Resource[]);
       if (data.life && typeof data.life === "object") setLifeHub({ ...emptyLifeHub, ...data.life });
       if (data.school && typeof data.school === "object") setSchoolHub({ ...emptySchoolHub, ...data.school, profile: { ...emptySchoolHub.profile, ...data.school.profile } });
       if (data.work && typeof data.work === "object") setWorkHub({ ...emptyWorkHub, ...data.work });
@@ -2673,73 +2662,61 @@ export default function LifeOS() {
           const data = JSON.parse(e.target.result);
           if (data.tasks && Array.isArray(data.tasks)) {
             setTasks(data.tasks.map((task: any) => normalizeTask(task)));
-            await syncDataToFirebase('tasks', data.tasks);
+            await syncDataToFirebase('tasks', data.tasks, { replace: true });
           }
           if (data.projects && Array.isArray(data.projects)) {
-            setProjectItems(data.projects.map((project: Partial<Project>) => {
-              const iconName = project.iconName && projectIcons[project.iconName] ? project.iconName : "FolderKanban";
-              return {
-                name: project.name ?? "Untitled project",
-                desc: project.desc ?? "A space for meaningful work.",
-                progress: project.progress ?? 0,
-                color: project.color ?? "#625af6",
-                iconName,
-                icon: projectIcons[iconName],
-                tasks: project.tasks ?? 0,
-                kind: project.kind === "maintenance" ? "maintenance" : "finishable",
-              };
-            }));
-            await syncDataToFirebase('projects', data.projects);
+            setProjectItems(data.projects.map(toProject));
+            await syncDataToFirebase('projects', data.projects, { replace: true });
           }
           if (data.events && Array.isArray(data.events)) {
             setCalendarEvents(data.events);
-            await syncDataToFirebase('calendar', data.events);
+            await syncDataToFirebase('calendar', data.events, { replace: true });
           }
           if (data.brainItems && Array.isArray(data.brainItems)) {
             setBrainItems(data.brainItems.filter((item: any) => typeof item === "string"));
-            await syncDataToFirebase('brain', data.brainItems);
+            await syncDataToFirebase('brain', data.brainItems, { replace: true });
           }
           if (data.classes && Array.isArray(data.classes)) {
             setClasses(data.classes);
-            await syncDataToFirebase('classes', data.classes);
+            await syncDataToFirebase('classes', data.classes, { replace: true });
           }
           if (data.notes && Array.isArray(data.notes)) {
             setNotes(data.notes);
-            await syncDataToFirebase('notes', data.notes);
+            await syncDataToFirebase('notes', data.notes, { replace: true });
           }
           if (data.resources && Array.isArray(data.resources)) {
             setResources(data.resources);
-            await syncDataToFirebase('resources', data.resources);
+            await syncDataToFirebase('resources', data.resources, { replace: true });
           }
           if (data.life && typeof data.life === "object") {
             const nextLife = { ...emptyLifeHub, ...data.life };
             setLifeHub(nextLife);
-            await syncDataToFirebase('life', nextLife);
+            await syncDataToFirebase('life', nextLife, { replace: true });
           }
           if (data.school && typeof data.school === "object") {
             const nextSchool = { ...emptySchoolHub, ...data.school, profile: { ...emptySchoolHub.profile, ...data.school.profile } };
             setSchoolHub(nextSchool);
-            await syncDataToFirebase('school', nextSchool);
+            await syncDataToFirebase('school', nextSchool, { replace: true });
           }
           if (data.work && typeof data.work === "object") {
             const nextWork = { ...emptyWorkHub, ...data.work };
             setWorkHub(nextWork);
-            await syncDataToFirebase('work', nextWork);
+            await syncDataToFirebase('work', nextWork, { replace: true });
           }
           if (data.timeTracking && typeof data.timeTracking === "object") {
             const nextTimeTracking = normalizeTimeTracking(data.timeTracking);
             setTimeTracking(nextTimeTracking);
-            await syncDataToFirebase('timeTracking', nextTimeTracking);
+            await syncDataToFirebase('timeTracking', nextTimeTracking, { replace: true });
           }
           if (data.studyAbroad && typeof data.studyAbroad === "object") {
             const nextStudy = ensureCountriesFromUniversities(normalizeStudyAbroadHub(data.studyAbroad));
             setStudyAbroadHub(nextStudy);
-            await syncDataToFirebase('studyAbroad', nextStudy);
+            await syncDataToFirebase('studyAbroad', nextStudy, { replace: true });
           }
           if (data.career && typeof data.career === "object") {
             const nextCareer = normalizeCareerHub(data.career);
             setCareerHub(nextCareer);
-            await syncDataToFirebase('career', nextCareer);
+            await syncDataToFirebase('career', nextCareer, { replace: true });
           }
           if (data.settings || data.dark !== undefined) {
             const incomingSettings =
@@ -2759,8 +2736,8 @@ export default function LifeOS() {
             );
             setSettingsState(patched);
             setDark(resolvedDark);
-            await syncDataToFirebase('settings', patched);
-            await syncDataToFirebase('dark', resolvedDark);
+            await syncDataToFirebase('settings', patched, { replace: true });
+            await syncDataToFirebase('dark', resolvedDark, { replace: true });
           }
           flash("✓ LifeOS data imported and synced to cloud");
         } catch {
@@ -3138,6 +3115,12 @@ export default function LifeOS() {
             <IconButton label="Toggle theme" onClick={() => applyDark(v => !v)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</IconButton>
           </div>
         </header>
+        {failedKeys.length > 0 && (
+          <div className="load-failed" role="alert">
+            <span><strong>Couldn&apos;t load {failedKeys.length > 4 ? "most of your data" : failedKeys.map(key => SECTION_LABELS[key] ?? key).join(", ")}.</strong> Your saved data is safe, but changes you make there won&apos;t be kept. Check your connection, then reload.</span>
+            <button type="button" onClick={() => window.location.reload()}>Reload</button>
+          </div>
+        )}
         <AnimatePresence mode="wait">
           <motion.div key={view} className={`page ${view === "Life" || view === "School" || view === "Work" || view === "Career" || view === "Study Abroad" || view === "Mastery" ? "os-page" : ""}`} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: .18 }}>
             {view === "Life" && <LifeDashboard tasks={tasks} projects={projectItems} notes={notes} events={calendarFeed} workspaceName={workspaceName} onComplete={complete} onOpenTask={openTaskPage} onOpenProject={openProjectSpace} onOpenNote={(id) => { setSelectedNoteId(id); setView("Notes"); }} onOpenTasks={() => go("Tasks")} onOpenProjects={() => openSpacesList("Projects")} onOpenNotes={() => { setSelectedNoteId(null); setView("Notes"); }} onNewTask={() => setComposer("task")} onNewProject={() => setComposer("project")} onNewNote={() => createNote()} onOpenCalendar={() => go("Calendar")} onOpenNow={() => go("Now")} enableMasterOS={settingsState.enableMasterOS !== false} onOpenMasterOS={() => go("Mastery")} />}

@@ -350,7 +350,7 @@ export function TreasuryOSDashboard({ lifeosUser = null }: { lifeosUser?: LifeOS
         if (!cancelled) setSyncMsg("Couldn’t load browser storage. Allow site storage and reload to save your budget.");
       }
 
-      const finishWith = (settingsValue: TreasurySettings, monthValue: MonthlyState, message: string, seedDemo: boolean) => {
+      const finishWith = (settingsValue: TreasurySettings, monthValue: MonthlyState, message: string, seedDemo: boolean, cloudLoaded = true) => {
         if (cancelled) return;
         const demo = seedDemo && isBlankMonth(monthValue);
         skipNextCloudSave.current = true;
@@ -358,7 +358,8 @@ export function TreasuryOSDashboard({ lifeosUser = null }: { lifeosUser?: LifeOS
         setMonth(demo ? createDemoMonthState(monthValue.month) : monthValue);
         setSyncMsg(demo ? "Demo budget loaded — edit anything; Reset month clears the sample numbers." : message);
         setLocalReady(true);
-        setCloudReady(true);
+        // Without the cloud copy, saving would replace it with whatever is in this browser.
+        setCloudReady(cloudLoaded);
       };
 
       if (!lifeosUser?.uid) {
@@ -393,7 +394,7 @@ export function TreasuryOSDashboard({ lifeosUser = null }: { lifeosUser?: LifeOS
         );
       } catch {
         if (!cancelled) {
-          finishWith(nextSettings, nextMonth, "Cloud sync unavailable. Saving in this browser.", !hadLocalSettings && !hadLocalMonth);
+          finishWith(nextSettings, nextMonth, "Couldn’t load your cloud budget. Saving in this browser only. Reload to try again.", false, false);
         }
       }
     })();
@@ -438,25 +439,27 @@ export function TreasuryOSDashboard({ lifeosUser = null }: { lifeosUser?: LifeOS
 
   async function changeMonth(nextMonth: string) {
     const fallback = (currentMode: MonthlyState["mode"]) => ({ ...defaultMonthState(), month: nextMonth, mode: currentMode });
+    const database = lifeosUser?.uid && cloudReady ? getClientDatabase() : null;
+    if (database && lifeosUser?.uid) {
+      // Read the cloud copy before switching. Showing a blank month first would save it over the real one.
+      try {
+        const monthSnap = await get(ref(database, lifeosTreasuryPath(lifeosUser.uid, `months/${nextMonth}`)));
+        if (monthSnap.exists()) {
+          skipNextCloudSave.current = true;
+          setMonth(migrateMonth(monthSnap.val()?.data ?? monthSnap.val()));
+          setSyncMsg("Loaded month from LifeOS ✓");
+          return;
+        }
+      } catch {
+        setSyncMsg("Couldn’t load that month. Check your connection and try again.");
+        return;
+      }
+    }
     const localMonth = localStorage.getItem(monthStorageKey(nextMonth));
     if (localMonth) {
       setMonth(migrateMonth(JSON.parse(localMonth)));
     } else {
       setMonth(m => fallback(m.mode));
-    }
-
-    if (!lifeosUser?.uid) return;
-    const database = getClientDatabase();
-    if (!database) return;
-    try {
-      const monthSnap = await get(ref(database, lifeosTreasuryPath(lifeosUser.uid, `months/${nextMonth}`)));
-      if (monthSnap.exists()) {
-        skipNextCloudSave.current = true;
-        setMonth(migrateMonth(monthSnap.val()?.data ?? monthSnap.val()));
-        setSyncMsg("Loaded month from LifeOS ✓");
-      }
-    } catch {
-      setSyncMsg("Couldn’t load that month from cloud.");
     }
   }
 
@@ -464,6 +467,7 @@ export function TreasuryOSDashboard({ lifeosUser = null }: { lifeosUser?: LifeOS
     if (!lifeosUser?.uid) return setSyncMsg("Sign in to LifeOS to sync across devices.");
     const database = getClientDatabase();
     if (!database) return setSyncMsg("Firebase is not configured yet.");
+    if (!cloudReady) return setSyncMsg("Your cloud budget didn’t load, so nothing was saved over it. Reload and try again.");
     setSyncMsg("Saving…");
     try {
       await Promise.all([
