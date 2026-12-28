@@ -50,6 +50,32 @@ describe("normalizeExtractedEvents", () => {
     expect(normalizeExtractedEvents([item, { ...item, title: "LAB" }]).map((e) => e.id)).toEqual([once[0].id]);
   });
 
+  it("keeps the shifts from a work schedule and skips the empty days", () => {
+    const shift = (date: string, weekday: string, startTime: string, endTime: string) => ({ kind: "shift", title: "Work shift", date, weekday, startTime, endTime });
+    const events = normalizeExtractedEvents([
+      { kind: "empty", title: "Pick Up A Shift!", date: "2026-12-27", weekday: "Sunday" },
+      shift("2026-12-28", "Monday", "11:00", "15:00"),
+      shift("2026-12-31", "Thursday", "10:45", "17:00"),
+      shift("2027-01-01", "Friday", "15:15", "21:15"),
+      { kind: "event", title: "Pick Up A Shift!", date: "2027-01-05" },
+      { kind: "event", title: "Off", date: "2027-01-07" },
+      { kind: "shift", title: "Work shift", date: "2027-01-08" },
+      { kind: "event", title: "Office party", date: "2027-01-09" },
+    ]);
+    expect(events.map((e) => [e.title, e.start, e.end])).toEqual([
+      ["Work shift", "2026-12-28T11:00", "2026-12-28T15:00"],
+      ["Work shift", "2026-12-31T10:45", "2026-12-31T17:00"],
+      ["Work shift", "2027-01-01T15:15", "2027-01-01T21:15"],
+      ["Office party", "2027-01-09T09:00", undefined],
+    ]);
+    expect(events[0].notes).toBeUndefined();
+  });
+
+  it("flags a date that doesn't match the weekday in the file", () => {
+    const [event] = normalizeExtractedEvents([{ kind: "shift", title: "Work shift", date: "2026-12-29", weekday: "Monday", startTime: "11:00" }]);
+    expect(event.notes).toBe("Check the date: the file says Monday.");
+  });
+
   it("sorts by date and handles multi-day events", () => {
     const events = normalizeExtractedEvents([
       { title: "Later", date: "2027-04-01" },
@@ -127,6 +153,11 @@ describe("POST /api/calendar-import", () => {
   it("reports a cut-off list instead of returning part of it", async () => {
     ai.body = { stop_reason: "max_tokens", content: [] };
     expect((await post({ mimeType: "application/pdf", base64: "AAAA" }, "good")).status).toBe(422);
+  });
+
+  it("reports a reply with no event list, instead of saying there were none", async () => {
+    ai.body = { stop_reason: "end_turn", content: [{ type: "text", text: "Hm" }] };
+    expect((await post({ mimeType: "image/jpeg", base64: "AAAA" }, "good")).status).toBe(502);
   });
 
   it("reports an AI failure", async () => {
