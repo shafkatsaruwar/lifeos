@@ -1,4 +1,6 @@
 import { addDays } from "./days";
+import { isOwedKind } from "./engine";
+import { shownBalance } from "./records";
 import { categoryIcon } from "./look";
 import { formatMoney, parseMoney } from "./money";
 import { newId } from "./records";
@@ -6,18 +8,24 @@ import type { Account, AccountKind, FinanceData, Transaction } from "./types";
 
 /**
  * One line to a transaction: "12.50 coffee", "+500 paycheck", "43 groceries yesterday on Visa",
- * "moved 50 to savings". Plain rules, no AI. What it understood is shown before it's added.
+ * "moved 50 to savings", "paid 10 to Sam". Plain rules, no AI. What it understood is shown before it's added.
  */
 export type Quick = { tx: Transaction; summary: string } | { error: string };
 
 const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-const KIND_WORDS: [AccountKind, string][] = [["cash", "cash"], ["checking", "checking"], ["savings", "savings"], ["credit", "credit card"], ["credit", "card"]];
+const KIND_WORDS: [AccountKind, string][] = [["cash", "cash"], ["checking", "checking"], ["savings", "savings"], ["credit", "credit card"], ["credit", "card"], ["debt", "loan"], ["debt", "debt"]];
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const words = (text: string) => text.toLowerCase().replace(/[^a-z]+/g, " ").trim();
 
 /** Takes "<word> my Visa" out of the text and gives the account. Longest names first, then "cash", "card" and the like. */
 function takeAccount(text: string, link: string, accounts: Account[]): [string, Account | undefined] {
-  const names = [...accounts].sort((a, b) => b.name.length - a.name.length).map((account): [string, Account] => [account.name, account]);
+  const names = accounts
+    .flatMap((account): [string, Account][] => {
+      // "Sam" is enough for "Sam loan".
+      const short = isOwedKind(account.kind) ? account.name.replace(/\b(credit|card|loan|debt)\b/gi, "").replace(/\s+/g, " ").trim() : "";
+      return short.length > 1 ? [[account.name, account], [short, account]] : [[account.name, account]];
+    })
+    .sort((a, b) => b[0].length - a[0].length);
   const kinds = KIND_WORDS.flatMap(([kind, word]): [string, Account][] => {
     const found = accounts.find((account) => account.kind === kind);
     return found ? [[word, found]] : [];
@@ -28,6 +36,12 @@ function takeAccount(text: string, link: string, accounts: Account[]): [string, 
   }
   return [text, undefined];
 }
+
+/** An example that fits: paying off something you owe, if you owe something. */
+export const quickExample = (data: FinanceData) => {
+  const owed = data.accounts.find((account) => !account.archived && isOwedKind(account.kind));
+  return owed ? `paid 10 to ${owed.name}` : "moved 50 to savings";
+};
 
 export function parseQuick(data: FinanceData, raw: string, today: string): Quick | null {
   let text = ` ${raw.replace(/\s+/g, " ").trim()} `;
@@ -66,6 +80,24 @@ export function parseQuick(data: FinanceData, raw: string, today: string): Quick
       return { tx: { ...base, type: "transfer", cents, accountId: from.id, toAccountId: to.id, description: `${from.name} to ${to.name}` }, summary: `Move ${formatMoney(cents)} · ${from.name} to ${to.name}${day}` };
     }
     if (/\s(moved?|transfer(red)?)\s/i.test(text)) return { error: "Say which account it went to, like moved 50 to savings." };
+  }
+
+  // Paying down what you owe moves money. It isn't new spending.
+  const paying = /\s(paid|pay|paying|repaid|payments?|towards?)\s/i.test(text) && found.match![1] !== "+";
+  if (paying) {
+    const owed = accounts.filter((account) => isOwedKind(account.kind));
+    // "Paid on Visa" means with the Visa, but nobody pays with a loan.
+    let [left, to] = takeAccount(text, "to|towards?|off|paid|pay|repaid", owed);
+    if (!to) [left, to] = takeAccount(text, "on", owed.filter((account) => account.kind === "debt"));
+    if (!to && /\spayment\s/i.test(text)) [left, to] = takeAccount(text.replace(/\spayment\s/i, " "), "", owed);
+    const from = takeAccount(left, "from|with|using", accounts)[1] ?? home;
+    if (to && to.id !== from.id) {
+      const rest = date === today && shownBalance(data, to, today).owed ? shownBalance(data, to, today).cents - cents : -1;
+      return {
+        tx: { ...base, type: "transfer", cents, accountId: from.id, toAccountId: to.id, description: `Payment to ${to.name}` },
+        summary: `Paid ${formatMoney(cents)} to ${to.name} · from ${from.name}${rest >= 0 ? ` · ${rest ? `${formatMoney(rest)} left` : "all paid off"}` : ""}${day}`,
+      };
+    }
   }
 
   const refund = /\srefund(ed)?\s/i.test(text);
