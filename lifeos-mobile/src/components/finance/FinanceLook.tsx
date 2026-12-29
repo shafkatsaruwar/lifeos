@@ -63,7 +63,7 @@ export function GlassTabs<T extends string>({ value, options, onChange }: { valu
         const on = option.key === value;
         return (
           <Pressable key={option.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(option.key)} style={[styles.tab, on && { backgroundColor: GLOW.cream }]}>
-            <Text style={{ color: on ? "#3A1420" : GLOW.text, fontSize: 14, fontWeight: "700" }}>{option.label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: on ? "#3A1420" : GLOW.text, fontSize: 14, fontWeight: "700" }}>{option.label}</Text>
           </Pressable>
         );
       })}
@@ -272,7 +272,7 @@ export function SpendingPanel({ slices, total, month, list, onList, onCategories
 const styles = StyleSheet.create({
   dot: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   glass: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: GLOW.glass },
-  tabs: { flexDirection: "row", padding: 4, borderRadius: 24, backgroundColor: GLOW.glass },
+  tabs: { flex: 1, flexDirection: "row", padding: 4, borderRadius: 24, backgroundColor: GLOW.glass },
   tab: { flex: 1, minHeight: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   card: { minHeight: 124, borderRadius: 24, backgroundColor: "#F8CFA8" },
   under: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
