@@ -47,6 +47,22 @@ it("walks through a real start: card, spending, a debt payment and a new balance
   expect(balanceOf(data(), by(data().accounts, "Checking"), TODAY)).toBe(95000);
 });
 
+it("logs what went missing, once", () => {
+  const form = () => accountForm(data(), TODAY, by(data().accounts, "Checking"));
+  const shown = (balance: string) => form().fields.some((field) => field.key === "forgot" && field.show!({ ...form().initial, balance }));
+  expect(["1000", "1010", "977", ""].map(shown)).toEqual([false, false, true, false]);
+  expect(fill(form(), { balance: "977" })).toBe("ok");
+  expect(data().transactions).toMatchObject([{ description: "Forgot this one", cents: -2300 }]);
+  expect(balanceOf(data(), by(data().accounts, "Checking"), TODAY)).toBe(97700);
+  expect(overview(data(), TODAY).spent).toBe(2300);
+  // Naming it later doesn't take it off again.
+  jest.advanceTimersByTime(60_000);
+  expect(fill(transactionForm(data(), TODAY, data().transactions[0]), { description: "Haircut" })).toBe("ok");
+  expect(balanceOf(data(), by(data().accounts, "Checking"), TODAY)).toBe(97700);
+  expect(fill(form(), { balance: "970", forgot: false })).toBe("ok");
+  expect(data().transactions).toHaveLength(1);
+});
+
 it("handles pending money, moves and refunds", () => {
   fill(accountForm(data(), TODAY), { name: "Savings", kind: "savings", balance: "", emergency: true });
   jest.advanceTimersByTime(60_000);

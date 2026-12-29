@@ -16,9 +16,10 @@ export type Field = {
   type: "text" | "money" | "date" | "choice" | "toggle";
   options?: { value: string; label: string }[];
   placeholder?: string;
-  hint?: string;
+  hint?: string | ((values: Values) => string);
   show?: (values: Values) => boolean;
 };
+export const hintOf = (field: Field, values: Values) => (typeof field.hint === "function" ? field.hint(values) : field.hint);
 export type Form = {
   title: string;
   fields: Field[];
@@ -125,7 +126,14 @@ export function accountForm(data: FinanceData, today: string, account?: Account)
   const wasOwed = account && isOwedKind(account.kind);
   const carried = account?.kind === "credit" ? carriedDebt(data, account, today) : 0;
   const owes = (values: Values) => isOwedKind(values.kind as AccountKind);
+  /** Money the balance says is gone but nobody logged. */
+  const missing = (values: Values) => {
+    const typed = parseMoney(text(values, "balance"));
+    if (!account || now === undefined || typed === null || values.kind !== account.kind || !["checking", "cash", "savings", "credit"].includes(account.kind)) return 0;
+    return Math.max(0, now - (owes(values) ? -typed : typed));
+  };
   const initial: Values = {
+    forgot: true,
     name: account?.name ?? "",
     kind: account?.kind ?? "checking",
     balance: now === undefined ? "" : ((wasOwed ? now > 0 : now < 0) ? "-" : "") + (now ? moneyInput(now) : "0.00"),
@@ -141,6 +149,7 @@ export function accountForm(data: FinanceData, today: string, account?: Account)
       { key: "name", label: "Name", type: "text", placeholder: "Everyday checking" },
       { key: "balance", label: "What's in it right now?", type: "money", show: (values) => !owes(values), hint: "Your bank's current balance, without pending charges." },
       { key: "balance", label: "How much do you owe right now?", type: "money", show: owes },
+      { key: "forgot", label: "Log it as money I forgot", type: "toggle", show: (values) => missing(values) > 0, hint: (values) => `That's ${formatMoney(missing(values))} less than LifeOS expected. This counts it as spending.` },
       { key: "carried", label: "How much of that is old debt?", type: "money", show: (values) => values.kind === "credit", hint: "The part you're paying off over time. Newer charges get held back so you can pay them in full. Leave blank if it's all old debt." },
       { key: "emergency", label: "This is my emergency savings", type: "toggle", show: (values) => values.kind === "savings" },
     ],
@@ -157,15 +166,18 @@ export function accountForm(data: FinanceData, today: string, account?: Account)
       const base: Account = account ?? { id: newId(), name, kind, balance, balanceDate: today, balanceAt: at };
       const changed = !account || kind !== account.kind || balance !== now || (kind === "credit" && old !== carried);
       const record = changed ? setBalance(data, { ...base, kind }, balance, today, at) : base;
+      const gone = values.forgot ? missing(values) : 0;
+      // Dated with the balance, so the new balance already has it and it isn't taken off twice.
+      const forgotten = gone ? putRecord("transactions", { id: newId(), type: "expense", cents: -gone, accountId: base.id, date: today, description: "Forgot this one", status: "posted", postedAt: at, source: "manual" }) : {};
       return {
-        patch: putRecord("accounts", {
+        patch: { ...forgotten, ...putRecord("accounts", {
           ...record,
           name,
           kind,
           carried: kind === "credit" ? (changed ? (old as number) : base.carried) : undefined,
           emergency: (kind === "savings" && Boolean(values.emergency)) || undefined,
           archived: undefined,
-        }),
+        }) },
       };
     },
     remove: account && !account.archived ? { label: "Remove", confirm: `Remove ${account.name}? If it has history, it's hidden and nothing is erased.`, patch: removeAccount(data, account) } : undefined,

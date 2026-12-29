@@ -14,7 +14,7 @@ import { useFinance } from "./useFinance";
 import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
-  accountForm, addMonths, billForm, categoryForm, clearPending, formatMoney, HEALTH_TEXT, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, monthOf, monthStart, newId, nextPayday,
+  accountForm, addMonths, billForm, categoryForm, clearPending, formatMoney, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, monthOf, monthStart, newId, nextPayday,
   overview, packBubbles, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
   transactionView, treasuryCategories, waitingSlices,
   type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type StatementRow, type Transaction, type Values,
@@ -86,7 +86,8 @@ function FormDialog({ form, onSave, onClose }: { form: Form; onSave: (patch: Fin
         <div className="fin-fields">
           {form.fields.filter((field) => !field.show || field.show(values)).map((field) => {
             const id = `fin-${field.key}`;
-            const hint = field.hint ? <small id={`${id}-hint`}>{field.hint}</small> : null;
+            const hintText = hintOf(field, values);
+            const hint = hintText ? <small id={`${id}-hint`}>{hintText}</small> : null;
             const value = values[field.key];
             if (field.type === "toggle") {
               return (

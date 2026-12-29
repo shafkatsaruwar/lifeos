@@ -1,4 +1,4 @@
-import { addDays } from "./days";
+import { addDays, takeDay } from "./days";
 import { isOwedKind } from "./engine";
 import { shownBalance } from "./records";
 import { categoryIcon } from "./look";
@@ -12,7 +12,6 @@ import type { Account, AccountKind, FinanceData, Transaction } from "./types";
  */
 export type Quick = { tx: Transaction; summary: string } | { error: string };
 
-const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const KIND_WORDS: [AccountKind, string][] = [["cash", "cash"], ["checking", "checking"], ["savings", "savings"], ["credit", "credit card"], ["credit", "card"], ["debt", "loan"], ["debt", "debt"]];
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const words = (text: string) => text.toLowerCase().replace(/[^a-z]+/g, " ").trim();
@@ -59,16 +58,8 @@ export function parseQuick(data: FinanceData, raw: string, today: string): Quick
   if (!found || !cents) return { error: "Start with an amount, like 12.50 coffee." };
   text = ` ${tokens.filter((_, at) => at !== found.at).join(" ")} `;
 
-  let date = today;
-  text = text.replace(/\s(?:on )?(today|yesterday|(?:last )?(?:sun|mon|tues|wednes|thurs|fri|satur)day)(?=\s)/i, (_, word: string) => {
-    const name = word.toLowerCase().replace("last ", "");
-    if (name === "yesterday") date = addDays(today, -1);
-    else if (name !== "today") {
-      const back = (new Date(`${today}T12:00:00Z`).getUTCDay() - DAYS.indexOf(name) + 7) % 7;
-      date = addDays(today, -(back || 7));
-    }
-    return " ";
-  });
+  let date: string;
+  [text, date] = takeDay(text, today);
 
   const base = { id: newId(), date, status: "posted" as const, postedAt: new Date().toISOString(), source: "manual" as const };
   const day = date === today ? "" : date === addDays(today, -1) ? " · Yesterday" : ` · ${new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}`;
