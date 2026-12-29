@@ -76,7 +76,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
   const hasAccounts = data.accounts.some((account) => !account.archived);
   const insets = useSafeAreaInsets();
   const scroller = useRef<ScrollView>(null);
-  const [topHeight, setTopHeight] = useState(190);
+  const [topHeight, setTopHeight] = useState(135);
   const [balanceHeight, setBalanceHeight] = useState(320);
   const balance = status === "ready" && tab === "overview";
   const column = [styles.column, contentMaxWidth ? { maxWidth: contentMaxWidth } : null];
@@ -106,25 +106,20 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
       <GlowSky height={topHeight + (balance ? balanceHeight : 0) + CORNER} />
       <View onLayout={(event) => setTopHeight(event.nativeEvent.layout.height)} style={[styles.top, { paddingTop: insets.top + 10 }]}>
         <View style={column}>
-          <View style={styles.between}>
-            <Text accessibilityRole="header" style={styles.pageTitle}>Finance</Text>
-            {status === "ready" ? (
-              <View style={{ flexDirection: "row", gap: 10 }}>
-                {lock ? <GlassButton icon="lock" label="Lock Finance" onPress={lockNow} /> : null}
-                <GlassButton icon="plus" label={hasAccounts ? "Add transaction" : "Add an account"} onPress={() => add()} />
-              </View>
-            ) : null}
-          </View>
+          {status === "ready" ? (
+            <View style={styles.topRow}>
+              <GlassTabs value={tab} onChange={setTab} options={[{ key: "overview", label: "Overview" }, { key: "transactions", label: "Activity" }, { key: "plan", label: "Plan" }]} />
+              {lock ? <GlassButton icon="lock" label="Lock Finance" onPress={lockNow} /> : null}
+              <GlassButton icon="plus" label={hasAccounts ? "Add transaction" : "Add an account"} onPress={() => add()} />
+            </View>
+          ) : null}
           {status === "loading" ? <Text style={[styles.body, { color: GLOW.soft }]}>Opening your finances…</Text> : null}
           {status === "error" ? (
             <Text accessibilityRole="alert" style={[styles.body, { color: GLOW.text }]}>Couldn&apos;t open your finances. Nothing was changed. Check your connection, and it will open by itself.</Text>
           ) : null}
-          {status === "ready" ? (
-            <GlassTabs value={tab} onChange={setTab} options={[{ key: "overview", label: "Overview" }, { key: "transactions", label: "Activity" }, { key: "plan", label: "Plan" }]} />
-          ) : null}
         </View>
       </View>
-      {/* The title and tabs stay. Only this part scrolls, sliding up over the glow. */}
+      {/* The tabs stay. Only this part scrolls, sliding up over the glow. */}
       <View style={styles.window}>
         <ScrollView
           key={tab}
@@ -308,7 +303,7 @@ function QuickAdd({ data, today, open, save, onTyping }: PageProps & { onTyping:
           autoCorrect={false}
           placeholder="Quick add: 12.50 coffee"
           placeholderTextColor={theme.muted}
-          style={{ flex: 1, minHeight: 52, color: theme.text, fontSize: 16 }}
+          style={{ flex: 1, minWidth: 0, minHeight: 52, color: theme.text, fontSize: 16 }}
         />
         <Pressable accessibilityRole="button" accessibilityLabel="Add it" disabled={!text.trim()} onPress={submit} style={({ pressed }) => [styles.quickGo, { backgroundColor: theme.text, opacity: !text.trim() ? 0.35 : pressed ? 0.7 : 1 }]}>
           <Feather name="arrow-up" size={19} color={theme.surface} />
@@ -634,7 +629,7 @@ const styles = StyleSheet.create({
   window: { flex: 1, overflow: "hidden", borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER },
   balance: { paddingHorizontal: 20, paddingBottom: 22 },
   sheet: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 20, borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER },
-  pageTitle: { color: GLOW.text, fontSize: 26, fontWeight: "700", letterSpacing: -0.6 },
+  topRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   invite: { color: GLOW.cream, fontSize: 34, lineHeight: 39, fontWeight: "600", letterSpacing: -1 },
   start: { alignSelf: "flex-start", minHeight: 50, paddingHorizontal: 22, borderRadius: 25, justifyContent: "center", backgroundColor: GLOW.cream },
   chip: { minHeight: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: "center", backgroundColor: GLOW.glass },
