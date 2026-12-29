@@ -99,6 +99,12 @@ describe("workspace normalize", () => {
   });
 });
 
+/** Answers like the database: one section per request, null when it's empty. */
+const section = (url: unknown, user: Record<string, unknown>) => {
+  const key = new URL(String(url)).pathname.split("/").pop()!.replace(".json", "");
+  return { ok: true, json: async () => user[key] ?? null };
+};
+
 describe("store loader", () => {
   beforeEach(() => {
     resetFirebaseAuthCache();
@@ -127,12 +133,9 @@ describe("store loader", () => {
   });
 
   it("loads Firebase user nodes through REST", async () => {
-    const fetchImpl: typeof fetch = jest.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        tasks: [{ id: 7, title: "Cloud task", project: "Inbox", due: "2026-09-01" }],
-        gmail: { encrypted: "nope" },
-      }),
+    const fetchImpl: typeof fetch = jest.fn(async (url) => section(url, {
+      tasks: [{ id: 7, title: "Cloud task", project: "Inbox", due: "2026-09-01" }],
+      gmail: { encrypted: "nope" },
     })) as unknown as typeof fetch;
 
     const loaded = await loadWorkspace({
@@ -145,9 +148,12 @@ describe("store loader", () => {
     expect(loaded.workspace.tasks[0].title).toBe("Cloud task");
     expect(JSON.stringify(loaded.workspace)).not.toContain("nope");
     expect(fetchImpl).toHaveBeenCalledWith(
-      "https://example.firebaseio.com/users/user-1.json?auth=id-token",
+      "https://example.firebaseio.com/users/user-1/tasks.json?auth=id-token",
       expect.anything(),
     );
+    // Money and mail stay home: neither they nor the whole account are ever requested.
+    const asked = (fetchImpl as jest.Mock).mock.calls.map(([url]) => String(url));
+    expect(asked.filter((url) => /finance|treasury|gmail|user-1\.json/.test(url))).toEqual([]);
   });
 
   it("signs in with email/password before reading Firebase", async () => {
@@ -155,7 +161,7 @@ describe("store loader", () => {
       if (String(url).includes("identitytoolkit")) {
         return { ok: true, json: async () => ({ idToken: "minted-token" }) };
       }
-      return { ok: true, json: async () => ({ tasks: [] }) };
+      return section(url, { tasks: [{ id: 1, title: "Signed in" }] });
     }) as unknown as typeof fetch;
 
     const loaded = await loadWorkspace({
@@ -167,7 +173,8 @@ describe("store loader", () => {
       fetchImpl,
     });
     expect(loaded.workspace.source).toBe("firebase");
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(loaded.workspace.tasks[0].title).toBe("Signed in");
+    expect(fetchImpl).toHaveBeenCalledWith(expect.stringContaining("auth=minted-token"), expect.anything());
   });
 
   it("maps env names into store config", () => {
@@ -194,10 +201,7 @@ describe("store loader", () => {
   it("uses Firebase even when a discovered export exists", async () => {
     const dir = mkdtempSync(join(tmpdir(), "lifeos-mcp-shadow-"));
     writeFileSync(join(dir, "lifeos-export.json"), JSON.stringify({ tasks: [{ id: 1, title: "Stale export" }] }));
-    const fetchImpl: typeof fetch = jest.fn(async () => ({
-      ok: true,
-      json: async () => ({ tasks: [{ id: 9, title: "Live Firebase task" }] }),
-    })) as unknown as typeof fetch;
+    const fetchImpl: typeof fetch = jest.fn(async (url) => section(url, { tasks: [{ id: 9, title: "Live Firebase task" }] })) as unknown as typeof fetch;
 
     const loaded = await loadWorkspace({
       cwd: dir,
@@ -249,7 +253,7 @@ describe("store loader", () => {
       if (String(url).includes("securetoken.googleapis.com")) {
         return { ok: true, json: async () => ({ id_token: "refreshed-id" }) };
       }
-      return { ok: true, json: async () => ({ tasks: [{ id: 4, title: "After mint" }] }) };
+      return section(url, { tasks: [{ id: 4, title: "After mint" }] });
     }) as unknown as typeof fetch;
 
     const loaded = await loadWorkspace({
@@ -266,7 +270,7 @@ describe("store loader", () => {
       expect.objectContaining({ method: "POST" }),
     );
     expect(fetchImpl).toHaveBeenCalledWith(
-      "https://example.firebaseio.com/users/user-1.json?auth=refreshed-id",
+      "https://example.firebaseio.com/users/user-1/tasks.json?auth=refreshed-id",
       expect.anything(),
     );
   });
@@ -280,7 +284,7 @@ describe("store loader", () => {
       if (href.includes("auth=expired-id")) {
         return { ok: false, status: 401, statusText: "Unauthorized", json: async () => ({ error: "Unauthorized" }) };
       }
-      return { ok: true, json: async () => ({ tasks: [{ id: 5, title: "Recovered" }] }) };
+      return section(url, { tasks: [{ id: 5, title: "Recovered" }] });
     }) as unknown as typeof fetch;
 
     const loaded = await loadWorkspace({
@@ -293,7 +297,7 @@ describe("store loader", () => {
     });
     expect(loaded.workspace.tasks[0].title).toBe("Recovered");
     expect(fetchImpl).toHaveBeenCalledWith(
-      "https://example.firebaseio.com/users/user-1.json?auth=new-id",
+      "https://example.firebaseio.com/users/user-1/tasks.json?auth=new-id",
       expect.anything(),
     );
   });
@@ -312,7 +316,7 @@ describe("store loader", () => {
       if (String(url).includes("oauth2.googleapis.com")) {
         return { ok: true, json: async () => ({ access_token: "ya29.admin" }) };
       }
-      return { ok: true, json: async () => ({ tasks: [{ id: 6, title: "Admin read" }] }) };
+      return section(url, { tasks: [{ id: 6, title: "Admin read" }] });
     }) as unknown as typeof fetch;
 
     const loaded = await loadWorkspace({
@@ -324,7 +328,7 @@ describe("store loader", () => {
     expect(loaded.workspace.source).toBe("firebase");
     expect(loaded.workspace.userId).toBe("only-this-uid");
     expect(fetchImpl).toHaveBeenCalledWith(
-      "https://example.firebaseio.com/users/only-this-uid.json?access_token=ya29.admin",
+      "https://example.firebaseio.com/users/only-this-uid/tasks.json?access_token=ya29.admin",
       expect.anything(),
     );
   });

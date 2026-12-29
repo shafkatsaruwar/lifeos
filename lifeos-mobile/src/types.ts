@@ -346,6 +346,8 @@ export type SettingsState = {
   enableMasterOS?: boolean;
   /** Study Abroad workspace — web-first; capture commands open web guidance on mobile. */
   enableStudyAbroad?: boolean;
+  /** Finance. Keeps the name of the Treasury hub it replaced. */
+  enableTreasuryOS?: boolean;
   /** Local notification preferences (mobile). */
   notifications?: NotificationPrefs;
   /** ISO timestamp when the v1 onboarding flow was opened (blocks legacy auto-skip). */

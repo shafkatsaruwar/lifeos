@@ -91,9 +91,12 @@ function resolveFetch(config: StoreConfig): typeof fetch {
   throw new Error("fetch is not available in this runtime. Pass fetchImpl or run on Node 18+.");
 }
 
-function userNodeUrl(dbUrl: string, userId: string, credential: FirebaseCredential): string {
+/** Everything the assistant can use. Finance, and anything else private, is never downloaded. */
+const SECTIONS = ["tasks", "projects", "classes", "calendar", "notes", "brain", "school", "work", "career", "settings"];
+
+function sectionUrl(dbUrl: string, userId: string, section: string, credential: FirebaseCredential): string {
   const base = dbUrl.replace(/\/$/, "");
-  const path = FIREBASE_PATHS.user(userId);
+  const path = `${FIREBASE_PATHS.user(userId)}/${section}`;
   return `${base}/${path}.json?${credential.queryParam}=${encodeURIComponent(credential.token)}`;
 }
 
@@ -101,10 +104,16 @@ async function fetchFirebaseUser(
   config: Required<Pick<StoreConfig, "firebaseDbUrl" | "userId">> & { fetchImpl: typeof fetch },
   credential: FirebaseCredential,
 ): Promise<{ ok: boolean; status: number; body: unknown }> {
-  const url = userNodeUrl(config.firebaseDbUrl, config.userId, credential);
-  const response = await config.fetchImpl(url, { cache: "no-store" });
-  const body = await response.json().catch(() => null);
-  return { ok: response.ok, status: response.status, body };
+  const results = await Promise.all(
+    SECTIONS.map(async (section) => {
+      const response = await config.fetchImpl(sectionUrl(config.firebaseDbUrl, config.userId, section, credential), { cache: "no-store" });
+      return { section, ok: response.ok, status: response.status, body: await response.json().catch(() => null) };
+    }),
+  );
+  const failed = results.find((result) => !result.ok);
+  if (failed) return failed;
+  const found = results.filter((result) => result.body != null);
+  return { ok: true, status: 200, body: found.length ? Object.fromEntries(found.map(({ section, body }) => [section, body])) : null };
 }
 
 function firebaseReadError(status: number, body: unknown): Error {

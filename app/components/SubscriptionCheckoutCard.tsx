@@ -72,7 +72,7 @@ export function SubscriptionCheckoutCard({
           </p>
         ) : (
           <p className="settings-note" style={{ marginBottom: 12 }}>
-            Home and School are free. Work, Study Abroad, Treasury, and Mastery need LifeOS Pro.
+            Home and School are free. Work, Study Abroad, Finance, and Mastery need LifeOS Pro.
           </p>
         )}
 
