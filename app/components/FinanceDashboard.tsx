@@ -13,8 +13,8 @@ import { useFinance } from "./useFinance";
 import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
-  accountForm, addMonths, billForm, categoryForm, clearPending, formatMoney, HEALTH_TEXT, categoryIcon, importRows, KIND_LABELS, looksFlipped, monthOf, monthStart, newId, nextPayday,
-  overview, packBubbles, parseStatement, payBillForm, paydayForm, putRecord, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
+  accountForm, addMonths, billForm, categoryForm, clearPending, formatMoney, HEALTH_TEXT, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, monthOf, monthStart, newId, nextPayday,
+  overview, packBubbles, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
   transactionView, treasuryCategories,
   type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type StatementRow, type Transaction, type Values,
 } from "@/lib/finance";
@@ -377,6 +377,44 @@ function BillRow({ due, today, onPay }: { due: BillDue; today: string; onPay: ()
   );
 }
 
+/** Type it like you'd say it. Shows what it understood before you add it. */
+function QuickAdd({ data, today, open, save }: PageProps) {
+  const [text, setText] = useState("");
+  const [note, setNote] = useState("");
+  const [added, setAdded] = useState<{ tx: Transaction; summary: string } | null>(null);
+  const result = parseQuick(data, text, today);
+  const ready = result && "tx" in result ? result : null;
+  const current = added && data.transactions.find((tx) => tx.id === added.tx.id);
+  return (
+    <form
+      className="fin-panel fin-add"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!result) return;
+        if ("error" in result) return setNote(result.error);
+        save(putRecord("transactions", result.tx));
+        setAdded(result);
+        setText("");
+      }}
+    >
+      <label htmlFor="fin-quick">Quick add</label>
+      <div>
+        <input id="fin-quick" autoComplete="off" placeholder="12.50 coffee" value={text} onChange={(event) => { setText(event.target.value); setNote(""); setAdded(null); }} />
+        <button type="submit" className="fin-solid" disabled={!text.trim()}>Add</button>
+      </div>
+      <p role="status">
+        {note ? <span className="late">{note}</span> : ready ? ready.summary : added && current ? (
+          <>
+            Added. {added.summary}{" "}
+            <button type="button" className="fin-link" onClick={() => open(transactionForm(data, today, current))}>Edit</button>{" "}
+            <button type="button" className="fin-link" onClick={() => { save(dropRecord("transactions", added.tx.id)); setAdded(null); }}>Undo</button>
+          </>
+        ) : "Try “+500 paycheck”, “43 groceries yesterday on Visa” or “moved 50 to savings”."}
+      </p>
+    </form>
+  );
+}
+
 const ICONS: Record<FinanceIcon, LucideIcon> = {
   cart: ShoppingCart, coffee: Coffee, ride: Bus, phone: Smartphone, health: HeartPulse, fun: Smile, home: Home, family: Gift, school: GraduationCap, clothes: ShoppingBag,
   income: ArrowDownLeft, move: Repeat, other: Tag,
@@ -482,6 +520,7 @@ function Overview({ data, view, today, open, save, goPlan, goActivity }: Overvie
   ].filter((step) => !step.done);
   return (
     <>
+      {setup ? null : <QuickAdd data={data} today={today} open={open} save={save} />}
       {setup ? null : (
         <details className="fin-panel fin-why">
           <summary><span>{formatMoney(safe.committed)} is already spoken for</span> <small>See how safe to spend is worked out</small><ChevronDown size={17} /></summary>

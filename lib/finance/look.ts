@@ -11,9 +11,9 @@ export function splitMoney(cents: number): [string, string] {
 /** Icon names both apps have. */
 export type FinanceIcon = "cart" | "coffee" | "ride" | "phone" | "health" | "fun" | "home" | "family" | "school" | "clothes" | "income" | "move" | "other";
 const ICONS: [FinanceIcon, RegExp][] = [
-  ["coffee", /eat|coffee|caf|restaurant|dining|takeout/i],
-  ["cart", /food|grocer|market|shopping/i],
-  ["ride", /ride|getting around|transit|transport|gas|car\b|bus|train|uber|mbta/i],
+  ["coffee", /\beat|coffee|caf|restaurant|dining|takeout|breakfast|lunch|dinner|thai|pizza|burger|taco|boba|dunkin|starbucks|mcdonald/i],
+  ["cart", /food|grocer|market|shopping|walmart|target\b/i],
+  ["ride", /ride|getting around|transit|transport|\bgas\b|\bcar\b|\bbus\b|train|uber|lyft|mbta|parking/i],
   ["phone", /phone|internet|wifi|subscription|stream/i],
   ["health", /health|medic|doctor|pharmac|gym|fitness/i],
   ["fun", /fun|misc|game|movie|hobb/i],

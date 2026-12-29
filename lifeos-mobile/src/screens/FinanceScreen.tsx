@@ -1,7 +1,7 @@
 import Feather from "@expo/vector-icons/Feather";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/FinanceLock";
 import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
 import { StatementImport } from "../components/finance/StatementImport";
@@ -16,6 +16,7 @@ import {
   billForm,
   categoryForm,
   clearPending,
+  dropRecord,
   formatMoney,
   HEALTH_TEXT,
   KIND_LABELS,
@@ -23,9 +24,11 @@ import {
   monthStart,
   nextPayday,
   overview,
+  parseQuick,
   payBillForm,
   paydayForm,
   REPEAT_LABELS,
+  putRecord,
   reserveForm,
   shownBalance,
   spentIn,
@@ -88,6 +91,8 @@ export function FinanceScreen() {
       {/* Pulling down shows more night sky, not a white gap. */}
       <View style={styles.sky} />
       <ScrollView
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         scrollEventThrottle={64}
         onScroll={(event) => {
           const next = event.nativeEvent.contentOffset.y > (tab === "overview" ? 420 : 100);
@@ -240,6 +245,61 @@ function Balance({ data, today, open, view, add }: OverviewProps) {
   );
 }
 
+/** Type it like you'd say it. Shows what it understood before you add it. */
+function QuickAdd({ data, today, open, save }: PageProps) {
+  const { theme, dark } = useLifeOS();
+  const [text, setText] = useState("");
+  const [note, setNote] = useState("");
+  const [added, setAdded] = useState<{ tx: Transaction; summary: string } | null>(null);
+  const result = parseQuick(data, text, today);
+  const ready = result && "tx" in result ? result : null;
+  const current = added && data.transactions.find((tx) => tx.id === added.tx.id);
+  const submit = () => {
+    if (!result) return;
+    if ("error" in result) return setNote(result.error);
+    save(putRecord("transactions", result.tx));
+    setAdded(result);
+    setText("");
+  };
+  const link = (label: string, onPress: () => void) => (
+    <Pressable accessibilityRole="button" hitSlop={10} onPress={onPress}>
+      <Text style={{ color: warmAccent(dark), fontSize: 14, fontWeight: "800" }}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ gap: 9 }}>
+      <View style={[styles.quickBar, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <TextInput
+          accessibilityLabel="Quick add a transaction"
+          value={text}
+          onChangeText={(next) => { setText(next); setNote(""); setAdded(null); }}
+          onSubmitEditing={submit}
+          submitBehavior="submit"
+          returnKeyType="done"
+          autoCorrect={false}
+          placeholder="Quick add: 12.50 coffee"
+          placeholderTextColor={theme.muted}
+          style={{ flex: 1, minHeight: 52, color: theme.text, fontSize: 16 }}
+        />
+        <Pressable accessibilityRole="button" accessibilityLabel="Add it" disabled={!text.trim()} onPress={submit} style={({ pressed }) => [styles.quickGo, { backgroundColor: theme.text, opacity: !text.trim() ? 0.35 : pressed ? 0.7 : 1 }]}>
+          <Feather name="arrow-up" size={19} color={theme.surface} />
+        </Pressable>
+      </View>
+      <View style={styles.quickNote}>
+        <Text accessibilityLiveRegion="polite" style={{ flexShrink: 1, color: note ? theme.danger : theme.muted, fontSize: 14, lineHeight: 19 }}>
+          {note || ready?.summary || (added && current ? `Added. ${added.summary}` : "Or “+500 paycheck”, “moved 50 to savings”")}
+        </Text>
+        {added && current ? (
+          <>
+            {link("Edit", () => open(transactionForm(data, today, current)))}
+            {link("Undo", () => { save(dropRecord("transactions", added.tx.id)); setAdded(null); })}
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 function Overview({ data, today, open, save, view, add, goPlan, goActivity }: OverviewProps & { goPlan: () => void; goActivity: () => void }) {
   const { theme } = useLifeOS();
   const [why, setWhy] = useState(false);
@@ -300,6 +360,7 @@ function Overview({ data, today, open, save, view, add, goPlan, goActivity }: Ov
     <>
       {setup ? null : (
         <>
+          <QuickAdd data={data} today={today} open={open} save={save} />
           <View style={{ flexDirection: "row", gap: 10 }}>
             {quick("Spent", "arrow-up-right", "expense")}
             {quick("Moved", "repeat", "transfer", true)}
@@ -531,6 +592,9 @@ const styles = StyleSheet.create({
   start: { alignSelf: "flex-start", minHeight: 50, paddingHorizontal: 22, borderRadius: 25, justifyContent: "center", backgroundColor: GLOW.cream },
   chip: { minHeight: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: "center", backgroundColor: GLOW.glass },
   quick: { minHeight: 54, borderRadius: 27, borderWidth: 1, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 },
+  quickBar: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 28, paddingLeft: 20, paddingRight: 7 },
+  quickGo: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  quickNote: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 14, rowGap: 4, paddingHorizontal: 20 },
   whyPanel: { paddingHorizontal: 18 },
   mathRow: { alignItems: "flex-start", paddingVertical: 10 },
   facts: { flexDirection: "row", flexWrap: "wrap", rowGap: 16 },

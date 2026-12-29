@@ -7,3 +7,4 @@ export * from "./csv";
 export * from "./forms";
 export * from "./lock";
 export * from "./look";
+export * from "./quick";

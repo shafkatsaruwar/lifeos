@@ -60,6 +60,13 @@
 .fin .fin-card small{color:rgba(58,20,32,.8)}
 .fin .fin-card strong small:first-child{font-size:1em;font-weight:inherit;color:rgba(58,20,32,.68)}
 .fin .fin-card-edit{position:absolute;z-index:2;right:16px;bottom:118px;width:40px;height:40px;border:0;border-radius:20px;background:rgba(58,20,32,.1);color:#3A1420;display:grid;place-items:center}
+.fin-add{padding:16px 18px;display:grid;gap:10px}
+.fin-add label{font-weight:700}
+.fin-add>div{display:flex;gap:10px}
+.fin-add input{flex:1;min-width:0;min-height:48px;padding:0 18px;border:1px solid var(--line);border-radius:24px;background:var(--canvas);font-size:16px!important}
+.fin-add .fin-solid{border-radius:24px;min-height:48px;padding:0 24px}
+.fin-add p{margin:0;color:var(--muted);line-height:1.5;min-height:21px}
+.fin-add p .fin-link{padding:0 4px}
 .fin-dot{flex:0 0 auto;width:38px;height:38px;border-radius:50%;background:var(--canvas);display:grid;place-items:center}
 .fin summary{list-style:none}
 .fin summary::-webkit-details-marker{display:none}
