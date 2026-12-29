@@ -825,6 +825,12 @@ export default function LifeOS() {
   const [studyAbroadFocusEntity, setStudyAbroadFocusEntity] = useState<StudyAbroadFocusEntity | null>(null);
   const [careerHub, setCareerHub] = useState<CareerHub>(emptyCareerHub());
   const [careerHubHydrated, setCareerHubHydrated] = useState(false);
+  /** The copy that came from the cloud, so it isn't saved straight back. */
+  const cloudCareer = useRef<CareerHub | null>(null);
+  const showCloudCareer = useCallback((data: unknown) => {
+    cloudCareer.current = normalizeCareerHub(data);
+    setCareerHub(cloudCareer.current);
+  }, []);
   const [guidedHub, setGuidedHub] = useState<ExecutiveHub>(emptyExecutiveHub());
   const [guidedHubHydrated, setGuidedHubHydrated] = useState(false);
   const [careerView, setCareerView] = useState<CareerView>("overview");
@@ -1935,7 +1941,7 @@ export default function LifeOS() {
       try {
         const data = await loadDataFromFirebase('career');
         if (data && typeof data === "object") {
-          setCareerHub(normalizeCareerHub(data));
+          showCloudCareer(data);
         } else {
           setCareerHub(emptyCareerHub());
         }
@@ -1948,9 +1954,15 @@ export default function LifeOS() {
     })();
   }, [cloudUserId]);
   useEffect(() => {
-    if (!cloudUserId || !careerHubHydrated) return;
+    if (!cloudUserId || !careerHubHydrated || careerHub === cloudCareer.current) return;
     syncDataToFirebase('career', careerHub);
   }, [cloudUserId, careerHub, careerHubHydrated]);
+  // The phone changes this too. Without this, a tab left open would save over what the phone added.
+  useEffect(() => {
+    if (!cloudUserId || !careerHubHydrated) return;
+    listenToFirebaseChanges('career', showCloudCareer);
+    return () => stopListeningToFirebaseChanges('career');
+  }, [cloudUserId, careerHubHydrated, showCloudCareer]);
 
   useEffect(() => {
     if (!cloudUserId) return;

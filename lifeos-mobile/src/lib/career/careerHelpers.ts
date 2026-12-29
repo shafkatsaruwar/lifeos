@@ -54,9 +54,10 @@ export function isTerminalStage(stageId: CareerStageId) {
 
 /** Firebase RTDB can yield sparse arrays / null holes — drop anything that isn't a plain object with an id. */
 function sanitizeRecords<T extends { id: string }>(raw: unknown): T[] {
-  if (!Array.isArray(raw)) return [];
+  if (!raw || typeof raw !== "object") return [];
   const out: T[] = [];
-  for (const item of raw) {
+  // Firebase can also hand a list back as an object.
+  for (const item of Object.values(raw)) {
     if (!item || typeof item !== "object") continue;
     const id = (item as { id?: unknown }).id;
     if (typeof id !== "string" || !id) continue;
