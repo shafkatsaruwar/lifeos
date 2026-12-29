@@ -1,11 +1,13 @@
 import Feather from "@expo/vector-icons/Feather";
-import { useMemo, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { FinanceForm } from "../components/finance/FinanceSheet";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/FinanceLock";
+import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
 import { StatementImport } from "../components/finance/StatementImport";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { ActionButton, IconButton, Page, SegmentedControl, Title } from "../components/UI";
 import { useLifeOS } from "../lib/LifeOSContext";
+import { biometricCheck, biometricFor, biometricName, setBiometricFor } from "../lib/biometrics";
 import {
   accountForm,
   addMonths,
@@ -31,6 +33,7 @@ import {
   type FinanceData,
   type FinancePatch,
   type Form,
+  type PinTask,
 } from "../lib/finance";
 import { toDateKey } from "../lib/helpers";
 import { useMinute } from "../lib/house";
@@ -50,16 +53,34 @@ export function FinanceScreen() {
   const [tab, setTab] = useState<Tab>("overview");
   const [form, setForm] = useState<Form | null>(null);
   const [importing, setImporting] = useState(false);
+  const [pinTask, setPinTask] = useState<PinTask | null>(null);
+  const lock = data.settings.lock;
+  const { here, open: unlocked, covered, refresh, lockNow } = useFinanceLock(lock);
   const hasAccounts = data.accounts.some((account) => !account.archived);
   const add = () => setForm(hasAccounts ? transactionForm(data, today) : accountForm(data, today));
   const page = { data, today, open: setForm, save };
+
+  if (status === "ready" && lock && !unlocked) {
+    return (
+      <Page>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: tabBarPad }}>
+          <LockedFinance lock={lock} here={here} onOpen={refresh} onReset={() => save({ "settings/lock": null })} />
+        </ScrollView>
+      </Page>
+    );
+  }
 
   return (
     <Page>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: tabBarPad, gap: 18 }}>
         <View style={styles.between}>
           <Title>Finance</Title>
-          {status === "ready" ? <IconButton icon="plus" label={hasAccounts ? "Add transaction" : "Add an account"} onPress={add} /> : null}
+          {status === "ready" ? (
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              {lock ? <IconButton icon="lock" label="Lock Finance" onPress={lockNow} /> : null}
+              <IconButton icon="plus" label={hasAccounts ? "Add transaction" : "Add an account"} onPress={add} />
+            </View>
+          ) : null}
         </View>
         {error ? <Text accessibilityRole="alert" style={[styles.body, { color: theme.danger, fontWeight: "700" }]}>{error}</Text> : null}
         {status === "loading" ? <Text style={[styles.body, { color: theme.muted }]}>Opening your finances…</Text> : null}
@@ -75,10 +96,23 @@ export function FinanceScreen() {
             />
             {tab === "overview" ? <Overview {...page} goPlan={() => setTab("plan")} /> : null}
             {tab === "transactions" ? <Transactions {...page} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
-            {tab === "plan" ? <Plan {...page} /> : null}
+            {tab === "plan" ? <Plan {...page} onPin={setPinTask} /> : null}
           </>
         ) : null}
       </ScrollView>
+      {covered ? <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.bg }]} /> : null}
+      {pinTask ? (
+        <FinanceSheet title={pinTask === "set" ? "Lock Finance" : pinTask === "change" ? "Change your PIN" : "Turn off the PIN"} onClose={() => setPinTask(null)}>
+          <PinEntry
+            task={pinTask}
+            lock={lock}
+            onDone={(result) => {
+              if (result.patch) save(result.patch);
+              setPinTask(null);
+            }}
+          />
+        </FinanceSheet>
+      ) : null}
       {form ? <FinanceForm form={form} onSave={save} onClose={() => setForm(null)} /> : null}
       {importing ? <StatementImport data={data} onSave={save} onClose={() => setImporting(false)} /> : null}
     </Page>
@@ -299,7 +333,36 @@ function Transactions({ data, today, open, save, onImport }: PageProps & { onImp
   );
 }
 
-function Plan({ data, today, open, save }: PageProps) {
+/** One PIN for every device. Face ID is a choice for this phone only. */
+function LockPanel({ data, onPin }: { data: FinanceData; onPin: (task: PinTask) => void }) {
+  const { theme } = useLifeOS();
+  const hash = data.settings.lock?.hash;
+  const [name, setName] = useState<string | null>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    void biometricName().then(setName);
+    void biometricFor().then((saved) => setOn(Boolean(hash) && saved === hash));
+  }, [hash]);
+  const toggle = async (next: boolean) => {
+    if (next && !(await biometricCheck())) return;
+    await setBiometricFor(next && hash ? hash : null);
+    setOn(next);
+  };
+  return (
+    <Panel title="PIN lock" action={hash ? "Change" : "Set a PIN"} onAction={() => onPin(hash ? "change" : "set")}>
+      <Note>{hash ? "On, here and on the website. Finance locks when you're away from it for a minute." : "Keep out anyone who picks up your phone or laptop. One PIN works on both."}</Note>
+      {hash && name ? (
+        <View style={[styles.row, styles.toggle, { borderTopColor: theme.border }]}>
+          <Text style={[styles.rowTitle, { color: theme.text }]}>Open with {name}</Text>
+          <Switch accessibilityLabel={`Open with ${name}`} value={on} onValueChange={(next) => void toggle(next)} trackColor={{ true: theme.accent }} />
+        </View>
+      ) : null}
+      {hash ? <Row title="Turn off the PIN" onPress={() => onPin("remove")} /> : null}
+    </Panel>
+  );
+}
+
+function Plan({ data, today, open, save, onPin }: PageProps & { onPin: (task: PinTask) => void }) {
   const month = monthOf(today);
   const categories = data.categories.filter((category) => !category.archived);
   const bills = data.bills.filter((bill) => !bill.archived);
@@ -353,6 +416,7 @@ function Plan({ data, today, open, save }: PageProps) {
           <Note>Hold money in checking for something, without moving it.</Note>
         )}
       </Panel>
+      <LockPanel data={data} onPin={onPin} />
     </>
   );
 }
@@ -365,6 +429,7 @@ const styles = StyleSheet.create({
   panel: { borderWidth: 1, borderRadius: 20, overflow: "hidden" },
   panelHead: { paddingHorizontal: 18, paddingVertical: 15 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, paddingRight: 18 },
+  toggle: { justifyContent: "space-between", minHeight: 62, paddingLeft: 18 },
   rowMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, minHeight: 62, paddingLeft: 18, paddingVertical: 11 },
   rowTitle: { fontSize: 15, fontWeight: "700" },
   detail: { fontSize: 13, lineHeight: 18, marginTop: 2 },

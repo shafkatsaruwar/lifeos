@@ -18,6 +18,7 @@ export function normalizeFinance(raw: unknown): FinanceData {
       .filter(([, item]) => item && typeof item === "object" && valid(item))
       .map(([id, item]) => ({ ...item, id }) as T);
   const payday = root.settings?.payday;
+  const lock = root.settings?.lock;
   return {
     accounts: list<Account>("accounts", (item) => Boolean(item.name) && KINDS.includes(item.kind) && isCents(item.balance) && isDay(item.balanceDate) && typeof item.balanceAt === "string"),
     transactions: list<Transaction>("transactions", (item) =>
@@ -29,6 +30,7 @@ export function normalizeFinance(raw: unknown): FinanceData {
     reserves: list("reserves", (item) => Boolean(item.name) && isCents(item.cents)),
     settings: {
       ...(isDay(payday?.date) && ["weekly", "biweekly", "monthly"].includes(payday.repeat) ? { payday } : {}),
+      ...(typeof lock?.salt === "string" && lock.hash && typeof lock.hash === "string" ? { lock: { salt: lock.salt, hash: lock.hash } } : {}),
       ...(root.settings?.treasuryHandled ? { treasuryHandled: true } : {}),
     },
   };

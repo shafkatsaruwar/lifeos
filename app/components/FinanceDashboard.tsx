@@ -2,8 +2,9 @@
 
 import "./Finance.css";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Upload, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Lock, Plus, Upload, X } from "lucide-react";
 import { get, ref } from "firebase/database";
+import { LockedFinance, PinEntry, useFinanceLock } from "./FinanceLock";
 import { TreasuryOSDashboard } from "./TreasuryOSDashboard";
 import { useFinance } from "./useFinance";
 import { toDateKey } from "@/lib/dateKey";
@@ -12,7 +13,7 @@ import {
   accountForm, addMonths, billForm, categoryForm, clearPending, formatMoney, HEALTH_TEXT, importRows, KIND_LABELS, looksFlipped, monthOf, monthStart, newId, nextPayday,
   overview, parseStatement, payBillForm, paydayForm, putRecord, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spentIn, starterCategories, transactionForm,
   transactionView, treasuryCategories,
-  type Account, type BillDue, type FinanceData, type FinancePatch, type Form, type ReviewRow, type StatementRow, type Values,
+  type Account, type BillDue, type FinanceData, type FinancePatch, type Form, type PinTask, type ReviewRow, type StatementRow, type Values,
 } from "@/lib/finance";
 
 type Tab = "overview" | "transactions" | "plan";
@@ -279,6 +280,9 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
   const [tab, setTab] = useState<Tab>("overview");
   const [form, setForm] = useState<Form | null>(null);
   const [importing, setImporting] = useState(false);
+  const [pinTask, setPinTask] = useState<PinTask | null>(null);
+  const lock = data.settings.lock;
+  const { open: unlocked, refresh, lockNow } = useFinanceLock(lock);
   const [treasury, setTreasury] = useState<unknown>(null);
   const [showTreasury, setShowTreasury] = useState(false);
   const view = useMemo(() => overview(data, today), [data, today]);
@@ -293,11 +297,19 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
     return () => { live = false; };
   }, [uid]);
 
-  if (showTreasury) {
+  if (showTreasury && unlocked) {
     return (
       <div className="fin">
         <button type="button" className="fin-link" onClick={() => setShowTreasury(false)}><ChevronLeft size={16} /> Back to Finance</button>
         <TreasuryOSDashboard lifeosUser={user} />
+      </div>
+    );
+  }
+
+  if (status === "ready" && lock && !unlocked) {
+    return (
+      <div className="os-dashboard fin">
+        <LockedFinance lock={lock} onOpen={refresh} onReset={() => save({ "settings/lock": null })} />
       </div>
     );
   }
@@ -312,7 +324,12 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
           <h1>Finance</h1>
           <p>What you have, what it has to cover, and what&apos;s left.</p>
         </div>
-        {status === "ready" ? <button type="button" className="fin-solid" onClick={addTransaction}><Plus size={16} /> {hasAccounts ? "Add transaction" : "Add an account"}</button> : null}
+        {status === "ready" ? (
+          <div className="fin-actions top">
+            {lock ? <button type="button" className="fin-quiet" onClick={lockNow}><Lock size={15} /> Lock</button> : null}
+            <button type="button" className="fin-solid" onClick={addTransaction}><Plus size={16} /> {hasAccounts ? "Add transaction" : "Add an account"}</button>
+          </div>
+        ) : null}
       </div>
       {error ? <p className="fin-error" role="alert">{error}</p> : null}
       {!uid ? <p className="fin-note">Nothing on this page is being saved. Sign in with your account to keep it.</p> : null}
@@ -325,10 +342,15 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
           </div>
           {tab === "overview" ? <Overview data={data} view={view} today={today} open={setForm} save={save} goPlan={() => setTab("plan")} /> : null}
           {tab === "transactions" ? <Transactions data={data} today={today} open={setForm} save={save} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
-          {tab === "plan" ? <Plan data={data} today={today} open={setForm} save={save} treasury={treasury} onOpenTreasury={() => setShowTreasury(true)} /> : null}
+          {tab === "plan" ? <Plan data={data} today={today} open={setForm} save={save} treasury={treasury} onOpenTreasury={() => setShowTreasury(true)} onPin={setPinTask} /> : null}
         </>
       ) : null}
       {form ? <FormDialog key={form.title} form={form} onSave={save} onClose={() => setForm(null)} /> : null}
+      {pinTask ? (
+        <Dialog title={pinTask === "set" ? "Lock Finance" : pinTask === "change" ? "Change your PIN" : "Turn off the PIN"} onClose={() => setPinTask(null)}>
+          <PinEntry task={pinTask} lock={lock} onDone={(patch) => { if (patch) save(patch); setPinTask(null); }} />
+        </Dialog>
+      ) : null}
       {importing ? <ImportDialog data={data} onSave={save} onClose={() => setImporting(false)} /> : null}
     </div>
   );
@@ -490,7 +512,7 @@ function Transactions({ data, today, open, save, onImport }: PageProps & { onImp
   );
 }
 
-function Plan({ data, today, open, save, treasury, onOpenTreasury }: PageProps & { treasury: unknown; onOpenTreasury: () => void }) {
+function Plan({ data, today, open, save, treasury, onOpenTreasury, onPin }: PageProps & { treasury: unknown; onOpenTreasury: () => void; onPin: (task: PinTask) => void }) {
   const month = monthOf(today);
   const categories = data.categories.filter((category) => !category.archived);
   const bills = data.bills.filter((bill) => !bill.archived);
@@ -574,6 +596,10 @@ function Plan({ data, today, open, save, treasury, onOpenTreasury }: PageProps &
                 ))}
               </ul>
             ) : <p className="fin-empty">Hold money in checking for something, without moving it.</p>}
+          </Panel>
+          <Panel title="PIN lock" action={<button type="button" className="fin-link" onClick={() => onPin(data.settings.lock ? "change" : "set")}>{data.settings.lock ? "Change" : "Set a PIN"}</button>}>
+            <p className="fin-empty">{data.settings.lock ? "On, here and on your phone. This page locks after 5 quiet minutes." : "Keep out anyone who picks up your phone or laptop. One PIN works on both."}</p>
+            {data.settings.lock ? <div className="fin-actions"><button type="button" className="fin-quiet" onClick={() => onPin("remove")}>Turn off</button></div> : null}
           </Panel>
         </div>
       </div>

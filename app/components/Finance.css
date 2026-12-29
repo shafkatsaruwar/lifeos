@@ -51,6 +51,7 @@
 .fin-panel>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px}
 .fin h2{margin:0;font-size:16px;font-weight:700;letter-spacing:-.01em}
 .fin-actions{display:flex;flex-wrap:wrap;gap:10px;padding:0 18px 18px}
+.fin-actions.top{padding:0}
 .fin-list li{display:flex;align-items:center;gap:12px;padding:0 18px;border-top:1px solid var(--line);min-height:60px}
 .fin-list li>button:first-child{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 -18px;padding:11px 18px;border:0;background:none;text-align:left}
 .fin-list li>button:first-child:not(:only-child){margin-right:0}
@@ -124,3 +125,10 @@
   .fin-review-row select{grid-column:2/-1;grid-row:2}
   .fin-review-row>span{display:none}
 }
+.fin-locked{display:grid;justify-items:center;gap:12px;padding:56px 20px;text-align:center}
+.fin-locked h2{font-size:22px!important}
+.fin-locked>p{margin:0;color:var(--muted);max-width:36ch;line-height:1.5}
+.fin-pin{display:grid;justify-items:center;gap:12px;padding:6px 22px 12px}
+.fin-pin label{font-weight:650}
+.fin .fin-pin input{width:190px;height:60px;border:1px solid var(--line);border-radius:14px;background:var(--panel);text-align:center;font-size:30px;letter-spacing:.35em;padding-left:.35em}
+.fin-pin .fin-error{min-height:21px}
