@@ -34,9 +34,9 @@ export type Slice = { id: string; name: string; cents: number; share: number; ic
 export const USUAL_CATEGORIES: [string, boolean][] = [["Food", true], ["Getting around", true], ["Phone and internet", true], ["Health", true], ["Eating out", false], ["Fun", false]];
 
 /** Empty bubbles, all the same size, for a month with no spending in it yet. */
-export function waitingSlices(data: FinanceData): Slice[] {
+export function waitingSlices(data: FinanceData, max = 6): Slice[] {
   const open = data.categories.filter((category) => !category.archived).map(({ id, name }) => ({ id, name }));
-  const shown = (open.length ? open : USUAL_CATEGORIES.map(([name]) => ({ id: name, name }))).slice(0, 6);
+  const shown = (open.length ? open : USUAL_CATEGORIES.map(([name]) => ({ id: name, name }))).slice(0, max);
   return shown.map((slice) => ({ ...slice, cents: 0, share: 1 / shown.length, icon: categoryIcon(slice.name), used: undefined }));
 }
 

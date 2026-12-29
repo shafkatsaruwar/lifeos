@@ -7,7 +7,7 @@ import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/F
 import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
 import { StatementImport } from "../components/finance/StatementImport";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
-import { BigMoney, CardStack, GlassButton, GlassTabs, GLOW, GlowSky, IconDot, SpendingBubbles, warmAccent } from "../components/finance/FinanceLook";
+import { BigMoney, CardStack, GlassButton, GlassTabs, GLOW, GlowSky, IconDot, SpendingPanel, warmAccent } from "../components/finance/FinanceLook";
 import { ActionButton, IconButton } from "../components/UI";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { biometricCheck, biometricFor, biometricName, biometricsNeedBuild, setBiometricFor } from "../lib/biometrics";
@@ -336,7 +336,8 @@ function Overview({ data, today, open, save, view, add, goPlan, goActivity, onTy
   const setup = view.health === "setup";
   const accounts = data.accounts.filter((account) => !account.archived);
   const hidden = data.accounts.filter((account) => account.archived);
-  const slices = spendingSlices(data, monthOf(today));
+  const list = Boolean(data.settings.spendingList);
+  const slices = spendingSlices(data, monthOf(today), list ? Infinity : undefined);
   const recent = data.transactions.filter((tx) => tx.date <= today).slice(0, 5);
   const steps = [
     { done: safe.hasPayday, label: "Say when payday is", go: () => open(paydayForm(today)) },
@@ -436,8 +437,10 @@ function Overview({ data, today, open, save, view, add, goPlan, goActivity, onTy
       ) : null}
 
       {setup ? null : (
-        <SpendingBubbles
-          slices={slices.length ? slices : waitingSlices(data)}
+        <SpendingPanel
+          slices={slices.length ? slices : waitingSlices(data, list ? Infinity : undefined)}
+          list={list}
+          onList={(next) => save({ "settings/spendingList": next || null })}
           total={slices.reduce((sum, slice) => sum + slice.cents, 0)}
           month={monthLabel(monthOf(today)).split(" ")[0]}
           onCategories={data.categories.length ? undefined : () => save(starterCategories())}

@@ -76,6 +76,18 @@
 .fin-why dl .total{border-top:2px solid var(--ink);font-weight:700}
 .fin-why>p{margin:0;padding:0 18px 18px;color:var(--muted);line-height:1.5}
 .fin-bubbles{padding:22px}
+.fin-bubbles header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px}
+.fin-bubbles header>span:last-child{display:flex;padding:3px;border-radius:20px;background:rgba(255,255,255,.15)}
+.fin .fin-bubbles header button{min-height:34px;padding:0 14px;border:0;border-radius:17px;background:none;color:#fff;font-weight:650}
+.fin .fin-bubbles header button[aria-pressed=true]{background:#FFE7CC;color:#3A1420}
+.fin-bubbles ul{list-style:none;margin:12px 0 0;padding:0}
+.fin-bubbles li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:7px 13px;align-items:center;padding:10px 0}
+.fin-bubbles li i{width:40px;height:40px;border-radius:20px;background:rgba(255,255,255,.15);display:grid;place-items:center}
+.fin-bubbles li b,.fin-bubbles li small{display:block}
+.fin .fin-bubbles li small{color:rgba(255,255,255,.84)}
+.fin-bubbles li strong{color:#FFE7CC;font-variant-numeric:tabular-nums}
+.fin-bubbles li em{grid-column:2/-1;height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden}
+.fin-bubbles li u{display:block;height:100%;border-radius:3px;background:#FFE7CC}
 .fin-bubbles .fin-cream{margin-top:14px}
 .fin .fin-bubbles h2{color:rgba(255,255,255,.84);font-size:15px}
 .fin-bubbles .fin-big{font-size:42px;margin-top:4px}
