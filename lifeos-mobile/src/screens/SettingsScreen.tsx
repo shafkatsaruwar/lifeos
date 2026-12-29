@@ -484,6 +484,15 @@ export function SettingsScreen() {
               trackColor={{ true: theme.accent }}
             />
           </View>
+          {hubsUnlocked && workspace.settings.enableTreasuryOS !== false ? (
+            <Pressable accessibilityRole="button" onPress={() => navigation.navigate("FinanceTab", { lockAt: Date.now() })} style={[styles.settingRow, { minHeight: 44, marginTop: 10 }]}>
+              <View style={styles.grow}>
+                <Text style={{ color: theme.text, fontWeight: "800" }}>Lock Finance</Text>
+                <Text style={{ color: theme.muted, fontSize: 12 }}>PIN and Face ID</Text>
+              </View>
+              <Feather name="chevron-right" size={18} color={theme.muted} />
+            </Pressable>
+          ) : null}
           <View style={[styles.divider, { backgroundColor: theme.border }]} />
           <View style={styles.settingRow}>
             <View style={styles.grow}>

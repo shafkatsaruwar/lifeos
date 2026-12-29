@@ -7,6 +7,7 @@ import {
   Smile, Tag, Upload, X, type LucideIcon,
 } from "lucide-react";
 import { get, ref } from "firebase/database";
+import { AnimatePresence, motion, MotionConfig, useMotionValue, useTransform, type HTMLMotionProps } from "framer-motion";
 import { LockedFinance, PinEntry, useFinanceLock } from "./FinanceLock";
 import { TreasuryOSDashboard } from "./TreasuryOSDashboard";
 import { useFinance } from "./useFinance";
@@ -431,8 +432,84 @@ function Big({ cents }: { cents: number }) {
 type OverviewProps = PageProps & { view: ReturnType<typeof overview>; add: (type?: Transaction["type"]) => void };
 
 /** The number and your cards, on the glow. */
+const CARD_COLORS = ["#F8CFA8", "#D58F68", "#B4644A"];
+
+/** Leans the way it's pulled. */
+function DeckCard({ style, ...props }: HTMLMotionProps<"div">) {
+  const x = useMotionValue(0);
+  const rotate = useTransform(x, [-520, 0, 520], [-20, 0, 20]);
+  return <motion.div {...props} style={{ ...style, x, rotate, originY: 0 }} />;
+}
+
+/** Your accounts as a deck. Fling the top card either way, or click it, and it goes to the back. */
+function CardStack({ data, accounts, today, onEdit }: { data: FinanceData; accounts: Account[]; today: string; onEdit: (account: Account) => void }) {
+  const [turn, setTurn] = useState({ at: 0, side: -1 });
+  const deck = useRef<HTMLDivElement>(null);
+  const dragged = useRef(false);
+  const refocus = useRef(false);
+  const behind = Math.min(2, accounts.length - 1);
+  const next = (side: number) => behind && setTurn({ at: turn.at + 1, side });
+  useEffect(() => {
+    if (refocus.current) [...(deck.current?.querySelectorAll<HTMLElement>(".front .fin-card") ?? [])].at(-1)?.focus();
+    refocus.current = false;
+  }, [turn.at]);
+  return (
+    <MotionConfig reducedMotion="user">
+      <div ref={deck} className="fin-deck" style={{ marginTop: behind * 12 }}>
+        <AnimatePresence initial={false} custom={turn.side}>
+          {Array.from({ length: behind + 1 }, (_, depth) => {
+            const index = (turn.at + depth) % accounts.length;
+            const account = accounts[index];
+            const shown = shownBalance(data, account, today);
+            const [dollars, cents] = splitMoney(shown.cents);
+            const front = depth === 0;
+            const spot = { x: 0, y: depth * -12, scale: 1 - depth * 0.08, backgroundColor: CARD_COLORS[depth] };
+            return (
+              <DeckCard
+                key={turn.at + depth}
+                className={front ? "front" : undefined}
+                aria-hidden={!front}
+                style={{ zIndex: 3 - depth }}
+                initial={spot}
+                animate={spot}
+                variants={{ gone: (side: number) => ({ x: side * 520, opacity: 0, zIndex: 4, transition: { duration: 0.32, ease: "easeOut" } }) }}
+                exit="gone"
+                transition={{ type: "spring", stiffness: 320, damping: 28 }}
+                drag={front && behind ? "x" : false}
+                dragSnapToOrigin
+                whileDrag={{ cursor: "grabbing" }}
+                onPointerDown={() => { dragged.current = false; }}
+                onDragStart={() => { dragged.current = true; }}
+                onDragEnd={(_, info) => {
+                  const thrown = Math.abs(info.velocity.x) > 500 && info.velocity.x * info.offset.x > 0;
+                  if (Math.abs(info.offset.x) > 100 || thrown) next(Math.sign(info.offset.x));
+                }}
+              >
+                <button
+                  type="button"
+                  className="fin-card"
+                  tabIndex={front ? 0 : -1}
+                  title={behind ? "Swipe or click for the next account" : undefined}
+                  onClick={(event) => {
+                    if (dragged.current) return;
+                    refocus.current = event.detail === 0;
+                    next(-1);
+                  }}
+                >
+                  <span><b>{account.name}</b><small>{KIND_LABELS[account.kind]}</small></span>
+                  <span><strong>{dollars}<small>{cents}</small>{shown.owed ? <small> owed</small> : null}</strong>{behind ? <small>{index + 1} of {accounts.length}</small> : null}</span>
+                </button>
+                <button type="button" className="fin-card-edit" tabIndex={front ? 0 : -1} onClick={() => dragged.current || onEdit(account)} aria-label={`Update ${account.name}`}><Pencil size={16} /></button>
+              </DeckCard>
+            );
+          })}
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
+  );
+}
+
 function Balance({ data, view, today, open, add }: OverviewProps) {
-  const [at, setAt] = useState(0);
   const { safe, health } = view;
   const accounts = data.accounts.filter((account) => !account.archived);
   if (health === "setup") {
@@ -444,10 +521,6 @@ function Balance({ data, view, today, open, add }: OverviewProps) {
       </div>
     );
   }
-  const index = at % accounts.length;
-  const account = accounts[index];
-  const shown = shownBalance(data, account, today);
-  const [dollars, cents] = splitMoney(shown.cents);
   return (
     <div className="fin-balance">
       <div data-testid="finance-safe">
@@ -460,13 +533,7 @@ function Balance({ data, view, today, open, add }: OverviewProps) {
           <button type="button" className="fin-glass wide" onClick={() => add("income")}><ArrowDownLeft size={17} /> Got paid</button>
         </div>
       </div>
-      <div className={`fin-stack-cards behind-${Math.min(2, accounts.length - 1)}`}>
-        <button type="button" className="fin-card" onClick={() => setAt(index + 1)} title={accounts.length > 1 ? "Next account" : undefined}>
-          <span><b>{account.name}</b><small>{KIND_LABELS[account.kind]}</small></span>
-          <span><strong>{dollars}<small>{cents}</small>{shown.owed ? <small> owed</small> : null}</strong>{accounts.length > 1 ? <small>{index + 1} of {accounts.length}</small> : null}</span>
-        </button>
-        <button type="button" className="fin-card-edit" onClick={() => open(accountForm(data, today, account))} aria-label={`Update ${account.name}`}><Pencil size={16} /></button>
-      </div>
+      <CardStack data={data} accounts={accounts} today={today} onEdit={(account) => open(accountForm(data, today, account))} />
     </div>
   );
 }
