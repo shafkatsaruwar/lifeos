@@ -1,7 +1,7 @@
 import {
   addMonths, applyPatch, balanceOf, billsDue, dropRecord, emptyFinance, formatMoney, importRows, looksFlipped, markBillRecorded, nextAfter,
   normalizeFinance, occurrences, overview, parseMoney, parseStatement, payBill, putRecord, removeAccount, reviewStatement, safeToSpend, setBalance,
-  packBubbles, spendingSlices, spentIn, splitMoney, treasuryCategories, type Account, type Bill, type FinanceData, type Transaction,
+  packBubbles, spendingSlices, spentIn, splitMoney, treasuryCategories, waitingSlices, type Account, type Bill, type FinanceData, type Transaction,
 } from "../lib/finance";
 
 const TODAY = "2026-12-29";
@@ -269,5 +269,15 @@ describe("the look", () => {
       { id: "food", name: "Food", cents: 7500, share: 0.75, icon: "cart", used: 0.75 },
       { id: "", name: "No category", cents: 2500, share: 0.25, icon: "other", used: undefined },
     ]);
+  });
+  it("remembers the list view", () => {
+    const on = save(data(), { "settings/spendingList": true });
+    expect(on.settings.spendingList).toBe(true);
+    expect(save(on, { "settings/spendingList": null }).settings.spendingList).toBeUndefined();
+  });
+  it("has empty bubbles ready before anything is spent", () => {
+    expect(waitingSlices(data()).map((slice) => slice.name)).toEqual(["Food", "Getting around", "Phone and internet", "Health", "Eating out", "Fun"]);
+    const own = data({ categories: [{ id: "a", name: "Coffee", essential: false, budget: 5000 }, { id: "b", name: "Old", essential: false, budget: 0, archived: true }] });
+    expect(waitingSlices(own)).toEqual([{ id: "a", name: "Coffee", cents: 0, share: 1, icon: "coffee", used: undefined }]);
   });
 });

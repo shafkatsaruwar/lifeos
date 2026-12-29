@@ -16,7 +16,7 @@ import { getClientDatabase } from "@/lib/firebase";
 import {
   accountForm, addMonths, billForm, categoryForm, clearPending, formatMoney, HEALTH_TEXT, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, monthOf, monthStart, newId, nextPayday,
   overview, packBubbles, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
-  transactionView, treasuryCategories,
+  transactionView, treasuryCategories, waitingSlices,
   type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type StatementRow, type Transaction, type Values,
 } from "@/lib/finance";
 
@@ -539,7 +539,8 @@ function Balance({ data, view, today, open, add }: OverviewProps) {
 }
 
 /** Bigger means more of this month's spending. A bubble fills up as its budget gets used. */
-function Bubbles({ data, month }: { data: FinanceData; month: string }) {
+function Spending({ data, month, save }: { data: FinanceData; month: string; save: PageProps["save"] }) {
+  const list = Boolean(data.settings.spendingList);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -547,14 +548,38 @@ function Bubbles({ data, month }: { data: FinanceData; month: string }) {
     const watch = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
     watch.observe(box.current);
     return () => watch.disconnect();
-  }, []);
-  const slices = spendingSlices(data, month);
+  }, [list]);
+  const max = list ? Infinity : undefined;
+  const spent = spendingSlices(data, month, max);
+  const slices = spent.length ? spent : waitingSlices(data, max);
   const { bubbles, height } = packBubbles(slices.map((slice) => slice.share), width || 300);
   return (
     <section className="fin-glow fin-bubbles">
       <h2>Where it went in {monthLabel(month).split(" ")[0]}</h2>
-      <Big cents={slices.reduce((total, slice) => total + slice.cents, 0)} />
-      <div ref={box} style={{ height: width ? height : 0 }}>
+      <header>
+        <Big cents={slices.reduce((total, slice) => total + slice.cents, 0)} />
+        <span role="group" aria-label="Show spending as">
+          {[false, true].map((option) => (
+            <button key={String(option)} type="button" aria-pressed={option === list} onClick={() => save({ "settings/spendingList": option || null })}>{option ? "List" : "Bubbles"}</button>
+          ))}
+        </span>
+      </header>
+      {list ? (
+        <ul>
+          {slices.map((slice) => {
+            const Icon = ICONS[slice.icon];
+            const percent = Math.max(1, Math.round(slice.share * 100));
+            return (
+              <li key={slice.id}>
+                <i><Icon size={17} aria-hidden /></i>
+                <span><b>{slice.name}</b>{spent.length ? <small>{percent}% of spending{slice.used === undefined ? "" : ` · ${Math.round(slice.used * 100)}% of its budget`}</small> : null}</span>
+                <strong>{formatMoney(slice.cents)}</strong>
+                <em>{spent.length ? <u style={{ width: `${percent}%` }} /> : null}</em>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <div ref={box} style={{ height: width ? height : 0 }}>
         {width ? slices.map((slice, index) => {
           const Icon = ICONS[slice.icon];
           const { x, y, size } = bubbles[index];
@@ -563,12 +588,14 @@ function Bubbles({ data, month }: { data: FinanceData; month: string }) {
               {slice.used ? <i style={{ height: `${slice.used * 100}%` }} /> : null}
               <Icon size={size < 96 ? 15 : 20} aria-hidden />
               <span>{slice.name}</span>
-              <b>{Math.max(1, Math.round(slice.share * 100))}%</b>
+              {spent.length ? <b>{Math.max(1, Math.round(slice.share * 100))}%</b> : null}
             </div>
           );
         }) : null}
-      </div>
-      {slices.some((slice) => slice.used !== undefined) ? <p>A bubble fills up as you use its budget.</p> : null}
+      </div>}
+      {spent.length ? null : <p>Nothing spent yet. {list ? "Add some spending to fill this in." : "These grow as you add spending."}</p>}
+      {data.categories.length ? null : <button type="button" className="fin-cream" onClick={() => save(starterCategories())}>Add the usual categories</button>}
+      {!list && slices.some((slice) => slice.used !== undefined) ? <p>A bubble fills up as you use its budget.</p> : null}
     </section>
   );
 }
@@ -650,7 +677,7 @@ function Overview({ data, view, today, open, save, goPlan, goActivity }: Overvie
               ) : null}
             </div>
             <div className="fin-stack">
-              {spendingSlices(data, month).length ? <Bubbles data={data} month={month} /> : null}
+              <Spending data={data} month={month} save={save} />
               <Panel title="Accounts" action={<AddButton label="Account" onClick={() => open(accountForm(data, today))} />}>
                 <ul className="fin-list">
                   {accounts.map((account) => <AccountRow key={account.id} data={data} account={account} today={today} onOpen={() => open(accountForm(data, today, account))} />)}

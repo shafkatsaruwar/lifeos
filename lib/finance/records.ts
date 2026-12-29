@@ -32,6 +32,7 @@ export function normalizeFinance(raw: unknown): FinanceData {
       ...(isDay(payday?.date) && ["weekly", "biweekly", "monthly"].includes(payday.repeat) ? { payday } : {}),
       ...(typeof lock?.salt === "string" && lock.hash && typeof lock.hash === "string" ? { lock: { salt: lock.salt, hash: lock.hash } } : {}),
       ...(root.settings?.treasuryHandled ? { treasuryHandled: true } : {}),
+      ...(root.settings?.spendingList === true ? { spendingList: true } : {}),
     },
   };
 }

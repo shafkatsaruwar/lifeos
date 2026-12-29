@@ -30,6 +30,16 @@ export function transactionIcon(data: FinanceData, tx: Transaction): FinanceIcon
 
 export type Slice = { id: string; name: string; cents: number; share: number; icon: FinanceIcon; /** Part of the budget used, 0 to 1. Missing without a budget. */ used?: number };
 
+/** [name, essential] */
+export const USUAL_CATEGORIES: [string, boolean][] = [["Food", true], ["Getting around", true], ["Phone and internet", true], ["Health", true], ["Eating out", false], ["Fun", false]];
+
+/** Empty bubbles, all the same size, for a month with no spending in it yet. */
+export function waitingSlices(data: FinanceData, max = 6): Slice[] {
+  const open = data.categories.filter((category) => !category.archived).map(({ id, name }) => ({ id, name }));
+  const shown = (open.length ? open : USUAL_CATEGORIES.map(([name]) => ({ id: name, name }))).slice(0, max);
+  return shown.map((slice) => ({ ...slice, cents: 0, share: 1 / shown.length, icon: categoryIcon(slice.name), used: undefined }));
+}
+
 /** Where this month's spending went, biggest first. */
 export function spendingSlices(data: FinanceData, month: string, max = 7): Slice[] {
   const all = [

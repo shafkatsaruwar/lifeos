@@ -81,6 +81,8 @@ export type FinanceSettings = {
   payday?: { date: string; repeat: Exclude<Repeat, "once" | "yearly"> };
   /** Old Treasury categories were brought in, or the offer was turned down. */
   treasuryHandled?: boolean;
+  /** Show spending as a list. Bubbles otherwise. */
+  spendingList?: boolean;
 };
 
 export type FinanceData = {

@@ -7,7 +7,7 @@ import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/F
 import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
 import { StatementImport } from "../components/finance/StatementImport";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
-import { BigMoney, CardStack, GlassButton, GlassTabs, GLOW, GlowHeader, IconDot, SpendingBubbles, warmAccent } from "../components/finance/FinanceLook";
+import { BigMoney, CardStack, GlassButton, GlassTabs, GLOW, GlowSky, IconDot, SpendingPanel, warmAccent } from "../components/finance/FinanceLook";
 import { ActionButton, IconButton } from "../components/UI";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { biometricCheck, biometricFor, biometricName, biometricsNeedBuild, setBiometricFor } from "../lib/biometrics";
@@ -37,6 +37,7 @@ import {
   transactionForm,
   transactionView,
   spendingSlices,
+  waitingSlices,
   transactionIcon,
   categoryIcon,
   type FinanceData,
@@ -51,6 +52,7 @@ import { useMinute } from "../lib/house";
 import { useLayout } from "../lib/layout";
 import { useFinance } from "../lib/useFinance";
 
+const CORNER = 32;
 type Tab = "overview" | "transactions" | "plan";
 type PageProps = { data: FinanceData; today: string; open: (form: Form) => void; save: (patch: FinancePatch) => void };
 
@@ -71,10 +73,12 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
   const lock = data.settings.lock;
   const { here, open: unlocked, covered, refresh, lockNow } = useFinanceLock(lock);
   const hasAccounts = data.accounts.some((account) => !account.archived);
-  const [scrolled, setScrolled] = useState(false);
   const insets = useSafeAreaInsets();
   const scroller = useRef<ScrollView>(null);
-  const glowEnd = useRef(420);
+  const [topHeight, setTopHeight] = useState(190);
+  const [balanceHeight, setBalanceHeight] = useState(320);
+  const balance = status === "ready" && tab === "overview";
+  const column = [styles.column, contentMaxWidth ? { maxWidth: contentMaxWidth } : null];
   const lockAt = route?.params?.lockAt;
   useEffect(() => {
     if (!lockAt) return;
@@ -85,8 +89,6 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
   const view = useMemo(() => overview(data, today), [data, today]);
   const add = (type?: Transaction["type"]) => setForm(hasAccounts ? transactionForm(data, today, undefined, type) : accountForm(data, today));
   const page = { data, today, open: setForm, save };
-
-  const light = <StatusBar style={scrolled && !dark ? "dark" : "light"} />;
 
   if (status === "ready" && lock && !unlocked) {
     return (
@@ -99,54 +101,58 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
-      {here ? light : null}
-      {/* Pulling down shows more night sky, not a white gap. */}
-      <View style={styles.sky} />
-      <ScrollView
-        ref={scroller}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        scrollEventThrottle={64}
-        onScroll={(event) => {
-          const next = event.nativeEvent.contentOffset.y > glowEnd.current - insets.top;
-          if (next !== scrolled) setScrolled(next);
-        }}
-        contentContainerStyle={{ flexGrow: 1 }}
-      >
-        <View style={{ backgroundColor: theme.bg }} onLayout={(event) => { glowEnd.current = event.nativeEvent.layout.height; }}>
-          <GlowHeader>
-            <View style={styles.between}>
-              <Text accessibilityRole="header" style={styles.pageTitle}>Finance</Text>
-              {status === "ready" ? (
-                <View style={{ flexDirection: "row", gap: 10 }}>
-                  {lock ? <GlassButton icon="lock" label="Lock Finance" onPress={lockNow} /> : null}
-                  <GlassButton icon="plus" label={hasAccounts ? "Add transaction" : "Add an account"} onPress={() => add()} />
-                </View>
-              ) : null}
-            </View>
-            {status === "loading" ? <Text style={[styles.body, { color: GLOW.soft }]}>Opening your finances…</Text> : null}
-            {status === "error" ? (
-              <Text accessibilityRole="alert" style={[styles.body, { color: GLOW.text }]}>Couldn&apos;t open your finances. Nothing was changed. Check your connection, and it will open by itself.</Text>
-            ) : null}
+      {here ? <StatusBar style="light" /> : null}
+      <GlowSky height={topHeight + (balance ? balanceHeight : 0) + CORNER} />
+      <View onLayout={(event) => setTopHeight(event.nativeEvent.layout.height)} style={[styles.top, { paddingTop: insets.top + 10 }]}>
+        <View style={column}>
+          <View style={styles.between}>
+            <Text accessibilityRole="header" style={styles.pageTitle}>Finance</Text>
             {status === "ready" ? (
-              <GlassTabs value={tab} onChange={(next) => { setTab(next); setScrolled(false); }} options={[{ key: "overview", label: "Overview" }, { key: "transactions", label: "Activity" }, { key: "plan", label: "Plan" }]} />
-            ) : null}
-            {status === "ready" && tab === "overview" ? <Balance {...page} view={view} add={add} /> : null}
-          </GlowHeader>
-        </View>
-        <View style={[styles.sheet, { backgroundColor: theme.bg, paddingBottom: tabBarPad }]}>
-          <View style={[{ width: "100%", alignSelf: "center", gap: 18 }, contentMaxWidth ? { maxWidth: contentMaxWidth } : null]}>
-            {error ? <Text accessibilityRole="alert" style={[styles.body, { color: theme.danger, fontWeight: "700" }]}>{error}</Text> : null}
-            {status === "ready" ? (
-              <>
-                {tab === "overview" ? <Overview {...page} view={view} add={add} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onTyping={() => scroller.current?.scrollTo({ y: glowEnd.current - insets.top - 12 })} /> : null}
-                {tab === "transactions" ? <Transactions {...page} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
-                {tab === "plan" ? <Plan {...page} onPin={setPinTask} /> : null}
-              </>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                {lock ? <GlassButton icon="lock" label="Lock Finance" onPress={lockNow} /> : null}
+                <GlassButton icon="plus" label={hasAccounts ? "Add transaction" : "Add an account"} onPress={() => add()} />
+              </View>
             ) : null}
           </View>
+          {status === "loading" ? <Text style={[styles.body, { color: GLOW.soft }]}>Opening your finances…</Text> : null}
+          {status === "error" ? (
+            <Text accessibilityRole="alert" style={[styles.body, { color: GLOW.text }]}>Couldn&apos;t open your finances. Nothing was changed. Check your connection, and it will open by itself.</Text>
+          ) : null}
+          {status === "ready" ? (
+            <GlassTabs value={tab} onChange={setTab} options={[{ key: "overview", label: "Overview" }, { key: "transactions", label: "Activity" }, { key: "plan", label: "Plan" }]} />
+          ) : null}
         </View>
-      </ScrollView>
+      </View>
+      {/* The title and tabs stay. Only this part scrolls, sliding up over the glow. */}
+      <View style={styles.window}>
+        <ScrollView
+          key={tab}
+          ref={scroller}
+          bounces={false}
+          overScrollMode="never"
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={{ flexGrow: 1 }}
+        >
+          {balance ? (
+            <View onLayout={(event) => setBalanceHeight(event.nativeEvent.layout.height)} style={styles.balance}>
+              <View style={column}><Balance {...page} view={view} add={add} /></View>
+            </View>
+          ) : null}
+          <View style={[styles.sheet, { backgroundColor: theme.bg, paddingBottom: tabBarPad }]}>
+            <View style={column}>
+              {error ? <Text accessibilityRole="alert" style={[styles.body, { color: theme.danger, fontWeight: "700" }]}>{error}</Text> : null}
+              {status === "ready" ? (
+                <>
+                  {tab === "overview" ? <Overview {...page} view={view} add={add} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onTyping={() => scroller.current?.scrollTo({ y: balanceHeight })} /> : null}
+                  {tab === "transactions" ? <Transactions {...page} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
+                  {tab === "plan" ? <Plan {...page} onPin={setPinTask} /> : null}
+                </>
+              ) : null}
+            </View>
+          </View>
+        </ScrollView>
+      </View>
       {covered ? <View style={[StyleSheet.absoluteFill, { backgroundColor: GLOW.top }]} /> : null}
       {pinTask ? (
         <FinanceSheet title={pinTask === "set" ? "Lock Finance" : pinTask === "change" ? "Change your PIN" : "Turn off the PIN"} onClose={() => setPinTask(null)}>
@@ -330,7 +336,8 @@ function Overview({ data, today, open, save, view, add, goPlan, goActivity, onTy
   const setup = view.health === "setup";
   const accounts = data.accounts.filter((account) => !account.archived);
   const hidden = data.accounts.filter((account) => account.archived);
-  const slices = spendingSlices(data, monthOf(today));
+  const list = Boolean(data.settings.spendingList);
+  const slices = spendingSlices(data, monthOf(today), list ? Infinity : undefined);
   const recent = data.transactions.filter((tx) => tx.date <= today).slice(0, 5);
   const steps = [
     { done: safe.hasPayday, label: "Say when payday is", go: () => open(paydayForm(today)) },
@@ -429,7 +436,16 @@ function Overview({ data, today, open, save, view, add, goPlan, goActivity, onTy
         </Panel>
       ) : null}
 
-      {slices.length ? <SpendingBubbles slices={slices} total={slices.reduce((sum, slice) => sum + slice.cents, 0)} month={monthLabel(monthOf(today)).split(" ")[0]} /> : null}
+      {setup ? null : (
+        <SpendingPanel
+          slices={slices.length ? slices : waitingSlices(data, list ? Infinity : undefined)}
+          list={list}
+          onList={(next) => save({ "settings/spendingList": next || null })}
+          total={slices.reduce((sum, slice) => sum + slice.cents, 0)}
+          month={monthLabel(monthOf(today)).split(" ")[0]}
+          onCategories={data.categories.length ? undefined : () => save(starterCategories())}
+        />
+      )}
 
       {recent.length ? (
         <Panel title="Recent activity" action="View all" onAction={goActivity}>
@@ -612,8 +628,11 @@ const styles = StyleSheet.create({
   amount: { fontSize: 15, fontWeight: "800", fontVariant: ["tabular-nums"] },
   pill: { minHeight: 38, paddingHorizontal: 13, borderRadius: 11, borderWidth: 1, justifyContent: "center" },
   track: { height: 6, borderRadius: 3, overflow: "hidden", marginTop: 8, marginBottom: 4, maxWidth: 220 },
-  sky: { position: "absolute", top: 0, left: 0, right: 0, height: 360, backgroundColor: GLOW.top },
-  sheet: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 18 },
+  column: { width: "100%", alignSelf: "center", gap: 18 },
+  top: { paddingHorizontal: 20, paddingBottom: 18 },
+  window: { flex: 1, overflow: "hidden", borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER },
+  balance: { paddingHorizontal: 20, paddingBottom: 22 },
+  sheet: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 20, borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER },
   pageTitle: { color: GLOW.text, fontSize: 26, fontWeight: "700", letterSpacing: -0.6 },
   invite: { color: GLOW.cream, fontSize: 34, lineHeight: 39, fontWeight: "600", letterSpacing: -1 },
   start: { alignSelf: "flex-start", minHeight: 50, paddingHorizontal: 22, borderRadius: 25, justifyContent: "center", backgroundColor: GLOW.cream },

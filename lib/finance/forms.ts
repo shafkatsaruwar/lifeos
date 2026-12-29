@@ -1,5 +1,6 @@
 import { isDay } from "./days";
 import { balanceOf, carriedDebt, isOwedKind } from "./engine";
+import { USUAL_CATEGORIES } from "./look";
 import { formatMoney, moneyInput, parseMoney } from "./money";
 import { dropRecord, markBillRecorded, newId, payBill, putRecord, removeAccount, setBalance } from "./records";
 import type { Account, AccountKind, Bill, Category, FinanceData, FinancePatch, FinanceSettings, Repeat, Reserve, Transaction } from "./types";
@@ -284,7 +285,7 @@ export function paydayForm(today: string, payday?: FinanceSettings["payday"]): F
 
 /** A few usual categories, so nobody starts with a blank page. Budgets stay empty for you to fill in. */
 export const starterCategories = (): FinancePatch =>
-  Object.assign({}, ...[["Food", true], ["Getting around", true], ["Phone and internet", true], ["Health", true], ["Eating out", false], ["Fun", false]].map(([name, essential]) =>
+  Object.assign({}, ...USUAL_CATEGORIES.map(([name, essential]) =>
     putRecord("categories", { id: newId(), name, essential, budget: 0 }),
   ));
 
