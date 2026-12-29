@@ -39,22 +39,27 @@ export function isTerminalStage(stageId: CareerStageId) {
   return CAREER_STAGES.find((s) => s.id === stageId)?.isTerminal ?? false;
 }
 
+/** Firebase can hand a list back as an object, or with holes. Reading that as empty would erase it on the next save. */
+function asList<T>(value: T[] | undefined): T[] {
+  return value && typeof value === "object" ? Object.values(value).filter((item) => item && typeof item === "object") : [];
+}
+
 export function normalizeCareerHub(raw: unknown): CareerHub {
   const empty = emptyCareerHub();
   if (!raw || typeof raw !== "object") return empty;
   const data = raw as Partial<CareerHub>;
   return {
     version: 1,
-    companies: Array.isArray(data.companies) ? data.companies : [],
-    applications: Array.isArray(data.applications) ? data.applications : [],
-    stageHistory: Array.isArray(data.stageHistory) ? data.stageHistory : [],
-    contacts: Array.isArray(data.contacts) ? data.contacts : [],
-    interactions: Array.isArray(data.interactions) ? data.interactions : [],
-    interviews: Array.isArray(data.interviews) ? data.interviews : [],
-    tasks: Array.isArray(data.tasks) ? data.tasks : [],
-    documents: Array.isArray(data.documents) ? data.documents : [],
-    activity: Array.isArray(data.activity) ? data.activity : [],
-    observations: Array.isArray(data.observations) ? data.observations : [],
+    companies: asList(data.companies),
+    applications: asList(data.applications),
+    stageHistory: asList(data.stageHistory),
+    contacts: asList(data.contacts),
+    interactions: asList(data.interactions),
+    interviews: asList(data.interviews),
+    tasks: asList(data.tasks),
+    documents: asList(data.documents),
+    activity: asList(data.activity),
+    observations: asList(data.observations),
     settings: {
       defaultCurrency: data.settings?.defaultCurrency || empty.settings.defaultCurrency,
       defaultTimezone: data.settings?.defaultTimezone || empty.settings.defaultTimezone,

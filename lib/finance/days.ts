@@ -47,3 +47,20 @@ export function nextAfter(first: string, repeat: Repeat, today: string): string 
     if (day > today || repeat === "once") return day;
   }
 }
+
+const WEEK = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+/** Takes "yesterday" or "last friday" out of a line and gives the day it means. Today if there isn't one. */
+export function takeDay(text: string, today: string): [string, string] {
+  let day = today;
+  const rest = ` ${text} `.replace(/\s(?:on )?(today|yesterday|(?:last )?(?:sun|mon|tues|wednes|thurs|fri|satur)day)(?=\s)/i, (_, word: string) => {
+    const name = word.toLowerCase().replace("last ", "");
+    if (name === "yesterday") day = addDays(today, -1);
+    else if (name !== "today") {
+      const back = (new Date(`${today}T12:00:00Z`).getUTCDay() - WEEK.indexOf(name) + 7) % 7;
+      day = addDays(today, -(back || 7));
+    }
+    return " ";
+  });
+  return [rest, day];
+}

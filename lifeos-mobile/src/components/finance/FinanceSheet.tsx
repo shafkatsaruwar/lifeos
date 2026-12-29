@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLifeOS } from "../../lib/LifeOSContext";
-import type { Field, FinancePatch, Form, Values } from "../../lib/finance";
+import { hintOf, type Field, type FinancePatch, type Form, type Values } from "../../lib/finance";
 import { toDateKey } from "../../lib/helpers";
 import { ActionButton, IconButton } from "../UI";
 
@@ -145,7 +145,7 @@ export function FinanceForm({ form, onSave, onClose }: { form: Form; onSave: (pa
           <View key={field.label} style={styles.toggle}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.label, { color: theme.text }]}>{field.label}</Text>
-              {field.hint ? <Text style={[styles.hint, { color: theme.muted }]}>{field.hint}</Text> : null}
+              {hintOf(field, values) ? <Text style={[styles.hint, { color: theme.muted }]}>{hintOf(field, values)}</Text> : null}
             </View>
             <Switch accessibilityLabel={field.label} value={Boolean(values[field.key])} onValueChange={(next) => set(field.key, next)} trackColor={{ true: theme.accent }} />
           </View>
@@ -153,7 +153,7 @@ export function FinanceForm({ form, onSave, onClose }: { form: Form; onSave: (pa
           <View key={field.label} style={{ gap: 8 }}>
             <Text style={[styles.label, { color: theme.text }]}>{field.label}</Text>
             {control(field)}
-            {field.hint ? <Text style={[styles.hint, { color: theme.muted }]}>{field.hint}</Text> : null}
+            {hintOf(field, values) ? <Text style={[styles.hint, { color: theme.muted }]}>{hintOf(field, values)}</Text> : null}
           </View>
         ),
       )}
