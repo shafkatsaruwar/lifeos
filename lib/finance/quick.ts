@@ -58,8 +58,8 @@ export function parseQuick(data: FinanceData, raw: string, today: string): Quick
   if (!found || !cents) return { error: "Start with an amount, like 12.50 coffee." };
   text = ` ${tokens.filter((_, at) => at !== found.at).join(" ")} `;
 
-  let date: string;
-  [text, date] = takeDay(text, today);
+  const [undated, date] = takeDay(text, today);
+  text = undated;
 
   const base = { id: newId(), date, status: "posted" as const, postedAt: new Date().toISOString(), source: "manual" as const };
   const day = date === today ? "" : date === addDays(today, -1) ? " · Yesterday" : ` · ${new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}`;
