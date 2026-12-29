@@ -2619,9 +2619,10 @@ export default function LifeOS() {
   };
 
   const exportData = async () => {
-    let money: Record<string, unknown> = {};
+    let money: Record<string, unknown> | null = {};
     try {
       money = cloudUserId ? await loadMoney(cloudUserId) : {};
+      if (!money && !window.confirm("Finance is locked, so it won't be in this export. To include it, open Finance with your PIN first. Export the rest?")) return;
     } catch {
       if (!window.confirm("Couldn't load Finance, so it won't be in this export. Export the rest?")) return;
     }
@@ -2640,6 +2641,10 @@ export default function LifeOS() {
     if (!window.confirm("Reset LifeOS data? This will clear everything and reload.")) return;
     if (cloudUserId && window.confirm("Erase Finance too? Every account, transaction and bill, and your old Treasury budget, would be gone for good. Cancel keeps them.")) {
       try {
+        if (!(await loadMoney(cloudUserId))) {
+          window.alert("Finance is locked, so nothing was reset. Open Finance with your PIN, then try again.");
+          return;
+        }
         await eraseMoney(cloudUserId);
       } catch {
         window.alert("Couldn't erase Finance, so nothing was reset. Check your connection and try again.");

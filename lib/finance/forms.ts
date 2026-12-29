@@ -55,7 +55,7 @@ const categoryOptions = (data: FinanceData, keep?: string) => [
 ];
 const firstSpendable = (data: FinanceData) => data.accounts.find((account) => !account.archived && (account.kind === "checking" || account.kind === "cash"))?.id;
 
-export function transactionForm(data: FinanceData, today: string, tx?: Transaction): Form {
+export function transactionForm(data: FinanceData, today: string, tx?: Transaction, type: Transaction["type"] = "expense"): Form {
   const elsewhere = { value: "", label: "Somewhere not listed" };
   const accounts = accountOptions(data, [tx?.accountId, tx?.toAccountId]);
   const payable = accountOptions(data, [tx?.accountId], (account) => account.kind !== "debt");
@@ -64,7 +64,7 @@ export function transactionForm(data: FinanceData, today: string, tx?: Transacti
     title: tx ? "Edit transaction" : "Add transaction",
     submitLabel: tx ? "Save" : "Add",
     initial: {
-      type: !tx ? "expense" : tx.type === "expense" && tx.cents > 0 ? "refund" : tx.type,
+      type: !tx ? type : tx.type === "expense" && tx.cents > 0 ? "refund" : tx.type,
       amount: tx ? moneyInput(tx.cents) : "",
       description: tx?.description ?? "",
       date: tx?.date ?? today,

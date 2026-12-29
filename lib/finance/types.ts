@@ -73,7 +73,11 @@ export type Category = {
 /** Money inside checking or cash that is spoken for. */
 export type Reserve = { id: string; name: string; cents: number; emergency?: boolean };
 
+/** Salted hash of the PIN. */
+export type FinanceLock = { salt: string; hash: string };
+
 export type FinanceSettings = {
+  lock?: FinanceLock;
   payday?: { date: string; repeat: Exclude<Repeat, "once" | "yearly"> };
   /** Old Treasury categories were brought in, or the offer was turned down. */
   treasuryHandled?: boolean;

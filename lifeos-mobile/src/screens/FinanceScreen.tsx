@@ -1,17 +1,22 @@
 import Feather from "@expo/vector-icons/Feather";
-import { useMemo, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { FinanceForm } from "../components/finance/FinanceSheet";
+import { StatusBar } from "expo-status-bar";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/FinanceLock";
+import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
 import { StatementImport } from "../components/finance/StatementImport";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
-import { ActionButton, IconButton, Page, SegmentedControl, Title } from "../components/UI";
+import { BigMoney, CardStack, GlassButton, GlassTabs, GLOW, GlowHeader, IconDot, SpendingBubbles, warmAccent } from "../components/finance/FinanceLook";
+import { ActionButton, IconButton } from "../components/UI";
 import { useLifeOS } from "../lib/LifeOSContext";
+import { biometricCheck, biometricFor, biometricName, setBiometricFor } from "../lib/biometrics";
 import {
   accountForm,
   addMonths,
   billForm,
   categoryForm,
   clearPending,
+  dropRecord,
   formatMoney,
   HEALTH_TEXT,
   KIND_LABELS,
@@ -19,21 +24,30 @@ import {
   monthStart,
   nextPayday,
   overview,
+  parseQuick,
   payBillForm,
   paydayForm,
   REPEAT_LABELS,
+  putRecord,
   reserveForm,
   shownBalance,
   spentIn,
   starterCategories,
   transactionForm,
   transactionView,
+  spendingSlices,
+  transactionIcon,
+  categoryIcon,
   type FinanceData,
+  type FinanceIcon,
   type FinancePatch,
   type Form,
+  type PinTask,
+  type Transaction,
 } from "../lib/finance";
 import { toDateKey } from "../lib/helpers";
 import { useMinute } from "../lib/house";
+import { useLayout } from "../lib/layout";
 import { useFinance } from "../lib/useFinance";
 
 type Tab = "overview" | "transactions" | "plan";
@@ -43,57 +57,112 @@ const dayLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString
 const monthLabel = (month: string) => new Date(`${month}-15T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 
 export function FinanceScreen() {
-  const { theme, user } = useLifeOS();
+  const { theme, dark, user } = useLifeOS();
+  const { contentMaxWidth } = useLayout();
   const { data, status, error, save } = useFinance(user.uid);
   const today = toDateKey(useMinute());
   const tabBarPad = useFloatingTabBarContentPadding(28);
   const [tab, setTab] = useState<Tab>("overview");
   const [form, setForm] = useState<Form | null>(null);
   const [importing, setImporting] = useState(false);
+  const [pinTask, setPinTask] = useState<PinTask | null>(null);
+  const lock = data.settings.lock;
+  const { here, open: unlocked, covered, refresh, lockNow } = useFinanceLock(lock);
   const hasAccounts = data.accounts.some((account) => !account.archived);
-  const add = () => setForm(hasAccounts ? transactionForm(data, today) : accountForm(data, today));
+  const [scrolled, setScrolled] = useState(false);
+  const view = useMemo(() => overview(data, today), [data, today]);
+  const add = (type?: Transaction["type"]) => setForm(hasAccounts ? transactionForm(data, today, undefined, type) : accountForm(data, today));
   const page = { data, today, open: setForm, save };
 
+  const light = <StatusBar style={scrolled && !dark ? "dark" : "light"} />;
+
+  if (status === "ready" && lock && !unlocked) {
+    return (
+      <View style={{ flex: 1, backgroundColor: GLOW.top }}>
+        {here ? <StatusBar style="light" /> : null}
+        <LockedFinance lock={lock} here={here} onOpen={refresh} onReset={() => save({ "settings/lock": null })} />
+      </View>
+    );
+  }
+
   return (
-    <Page>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: tabBarPad, gap: 18 }}>
-        <View style={styles.between}>
-          <Title>Finance</Title>
-          {status === "ready" ? <IconButton icon="plus" label={hasAccounts ? "Add transaction" : "Add an account"} onPress={add} /> : null}
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+      {here ? light : null}
+      {/* Pulling down shows more night sky, not a white gap. */}
+      <View style={styles.sky} />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        scrollEventThrottle={64}
+        onScroll={(event) => {
+          const next = event.nativeEvent.contentOffset.y > (tab === "overview" ? 420 : 100);
+          if (next !== scrolled) setScrolled(next);
+        }}
+        contentContainerStyle={{ flexGrow: 1 }}
+      >
+        <View style={{ backgroundColor: theme.bg }}>
+          <GlowHeader>
+            <View style={styles.between}>
+              <Text accessibilityRole="header" style={styles.pageTitle}>Finance</Text>
+              {status === "ready" ? (
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  {lock ? <GlassButton icon="lock" label="Lock Finance" onPress={lockNow} /> : null}
+                  <GlassButton icon="plus" label={hasAccounts ? "Add transaction" : "Add an account"} onPress={() => add()} />
+                </View>
+              ) : null}
+            </View>
+            {status === "loading" ? <Text style={[styles.body, { color: GLOW.soft }]}>Opening your finances…</Text> : null}
+            {status === "error" ? (
+              <Text accessibilityRole="alert" style={[styles.body, { color: GLOW.text }]}>Couldn&apos;t open your finances. Nothing was changed. Check your connection, and it will open by itself.</Text>
+            ) : null}
+            {status === "ready" ? (
+              <GlassTabs value={tab} onChange={(next) => { setTab(next); setScrolled(false); }} options={[{ key: "overview", label: "Overview" }, { key: "transactions", label: "Activity" }, { key: "plan", label: "Plan" }]} />
+            ) : null}
+            {status === "ready" && tab === "overview" ? <Balance {...page} view={view} add={add} /> : null}
+          </GlowHeader>
         </View>
-        {error ? <Text accessibilityRole="alert" style={[styles.body, { color: theme.danger, fontWeight: "700" }]}>{error}</Text> : null}
-        {status === "loading" ? <Text style={[styles.body, { color: theme.muted }]}>Opening your finances…</Text> : null}
-        {status === "error" ? (
-          <Text accessibilityRole="alert" style={[styles.body, { color: theme.danger }]}>Couldn&apos;t open your finances. Nothing was changed. Check your connection, and it will open by itself.</Text>
-        ) : null}
-        {status === "ready" ? (
-          <>
-            <SegmentedControl
-              value={tab}
-              onChange={setTab}
-              options={[{ key: "overview", label: "Overview" }, { key: "transactions", label: "Transactions" }, { key: "plan", label: "Plan" }]}
-            />
-            {tab === "overview" ? <Overview {...page} goPlan={() => setTab("plan")} /> : null}
-            {tab === "transactions" ? <Transactions {...page} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
-            {tab === "plan" ? <Plan {...page} /> : null}
-          </>
-        ) : null}
+        <View style={[styles.sheet, { backgroundColor: theme.bg, paddingBottom: tabBarPad }]}>
+          <View style={[{ width: "100%", alignSelf: "center", gap: 18 }, contentMaxWidth ? { maxWidth: contentMaxWidth } : null]}>
+            {error ? <Text accessibilityRole="alert" style={[styles.body, { color: theme.danger, fontWeight: "700" }]}>{error}</Text> : null}
+            {status === "ready" ? (
+              <>
+                {tab === "overview" ? <Overview {...page} view={view} add={add} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} /> : null}
+                {tab === "transactions" ? <Transactions {...page} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
+                {tab === "plan" ? <Plan {...page} onPin={setPinTask} /> : null}
+              </>
+            ) : null}
+          </View>
+        </View>
       </ScrollView>
+      {covered ? <View style={[StyleSheet.absoluteFill, { backgroundColor: GLOW.top }]} /> : null}
+      {pinTask ? (
+        <FinanceSheet title={pinTask === "set" ? "Lock Finance" : pinTask === "change" ? "Change your PIN" : "Turn off the PIN"} onClose={() => setPinTask(null)}>
+          <PinEntry
+            task={pinTask}
+            lock={lock}
+            onDone={(result) => {
+              if (result.patch) save(result.patch);
+              setPinTask(null);
+            }}
+          />
+        </FinanceSheet>
+      ) : null}
       {form ? <FinanceForm form={form} onSave={save} onClose={() => setForm(null)} /> : null}
       {importing ? <StatementImport data={data} onSave={save} onClose={() => setImporting(false)} /> : null}
-    </Page>
+    </View>
   );
 }
 
 function Panel({ title, action, onAction, children }: { title: string; action?: string; onAction?: () => void; children: ReactNode }) {
-  const { theme } = useLifeOS();
+  const { theme, dark } = useLifeOS();
+  const warm = warmAccent(dark);
   return (
     <View style={[styles.panel, { backgroundColor: theme.surface, borderColor: theme.border }]}>
       <View style={[styles.between, styles.panelHead]}>
         <Text accessibilityRole="header" style={[styles.heading, { color: theme.text }]}>{title}</Text>
         {action ? (
           <Pressable accessibilityRole="button" hitSlop={12} onPress={onAction}>
-            <Text style={{ color: theme.accent, fontSize: 14, fontWeight: "800" }}>{action}</Text>
+            <Text style={{ color: warm, fontSize: 14, fontWeight: "800" }}>{action}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -102,18 +171,20 @@ function Panel({ title, action, onAction, children }: { title: string; action?: 
   );
 }
 
-type RowProps = { title: string; detail?: string; amount?: string; amountNote?: string; good?: boolean; late?: boolean; progress?: number; onPress?: () => void; action?: string; actionLabel?: string; onAction?: () => void };
+type RowProps = { title: string; icon?: FinanceIcon; detail?: string; amount?: string; amountNote?: string; good?: boolean; late?: boolean; progress?: number; onPress?: () => void; action?: string; actionLabel?: string; onAction?: () => void };
 
-function Row({ title, detail, amount, amountNote, good, late, progress, onPress, action, actionLabel, onAction }: RowProps) {
-  const { theme } = useLifeOS();
+function Row({ title, icon, detail, amount, amountNote, good, late, progress, onPress, action, actionLabel, onAction }: RowProps) {
+  const { theme, dark } = useLifeOS();
+  const warm = warmAccent(dark);
   return (
     <View style={[styles.row, { borderTopColor: theme.border }]}>
       <Pressable accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.rowMain, { opacity: pressed ? 0.6 : 1 }]}>
+        {icon ? <IconDot icon={icon} color={good ? theme.success : theme.text} background={theme.bg} /> : null}
         <View style={{ flex: 1 }}>
           <Text style={[styles.rowTitle, { color: theme.text }]}>{title}</Text>
           {progress === undefined ? null : (
             <View style={[styles.track, { backgroundColor: theme.border }]}>
-              <View style={{ height: 6, width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`, backgroundColor: progress > 1 ? theme.danger : theme.accent }} />
+              <View style={{ height: 6, width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`, backgroundColor: progress > 1 ? theme.danger : warm }} />
             </View>
           )}
           {detail ? <Text style={[styles.detail, { color: late ? theme.danger : theme.muted }]}>{detail}</Text> : null}
@@ -141,26 +212,110 @@ function Note({ children }: { children: ReactNode }) {
   return <Text style={[styles.body, styles.note, { color: theme.muted }]}>{children}</Text>;
 }
 
-function Overview({ data, today, open, save, goPlan }: PageProps & { goPlan: () => void }) {
+type OverviewProps = PageProps & { view: ReturnType<typeof overview>; add: (type?: Transaction["type"]) => void };
+
+/** The number, on the glow. */
+function Balance({ data, today, open, view, add }: OverviewProps) {
+  const { safe, health } = view;
+  const accounts = data.accounts.filter((account) => !account.archived);
+  if (health === "setup") {
+    return (
+      <View style={{ gap: 16, paddingVertical: 14 }}>
+        <Text style={styles.invite}>Let&apos;s find out what&apos;s safe to spend.</Text>
+        <Text style={[styles.body, { color: GLOW.soft }]}>{HEALTH_TEXT.setup.text} You type in the balance, so there&apos;s no bank login to share.</Text>
+        <Pressable accessibilityRole="button" onPress={() => (accounts.length ? open(accountForm(data, today)) : add())} style={styles.start}>
+          <Text style={{ color: "#3A1420", fontSize: 16, fontWeight: "800" }}>Add an account</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  return (
+    <>
+      <View style={{ alignItems: "center", gap: 6, paddingTop: 8, paddingBottom: 6 }}>
+        <Text style={{ color: GLOW.text, fontSize: 16, fontWeight: "600" }}>{safe.safe < 0 ? "You're short" : "Safe to spend"}</Text>
+        <BigMoney cents={Math.abs(safe.safe)} />
+        <View style={styles.chip}>
+          <Text style={{ color: GLOW.text, fontSize: 14, fontWeight: "700" }}>
+            {HEALTH_TEXT[health].label} {safe.hasPayday ? `until ${dayLabel(safe.until)}` : "for 30 days"}
+          </Text>
+        </View>
+      </View>
+      <CardStack data={data} accounts={accounts} today={today} onEdit={(account) => open(accountForm(data, today, account))} />
+    </>
+  );
+}
+
+/** Type it like you'd say it. Shows what it understood before you add it. */
+function QuickAdd({ data, today, open, save }: PageProps) {
+  const { theme, dark } = useLifeOS();
+  const [text, setText] = useState("");
+  const [note, setNote] = useState("");
+  const [added, setAdded] = useState<{ tx: Transaction; summary: string } | null>(null);
+  const result = parseQuick(data, text, today);
+  const ready = result && "tx" in result ? result : null;
+  const current = added && data.transactions.find((tx) => tx.id === added.tx.id);
+  const submit = () => {
+    if (!result) return;
+    if ("error" in result) return setNote(result.error);
+    save(putRecord("transactions", result.tx));
+    setAdded(result);
+    setText("");
+  };
+  const link = (label: string, onPress: () => void) => (
+    <Pressable accessibilityRole="button" hitSlop={10} onPress={onPress}>
+      <Text style={{ color: warmAccent(dark), fontSize: 14, fontWeight: "800" }}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ gap: 9 }}>
+      <View style={[styles.quickBar, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <TextInput
+          accessibilityLabel="Quick add a transaction"
+          value={text}
+          onChangeText={(next) => { setText(next); setNote(""); setAdded(null); }}
+          onSubmitEditing={submit}
+          submitBehavior="submit"
+          returnKeyType="done"
+          autoCorrect={false}
+          placeholder="Quick add: 12.50 coffee"
+          placeholderTextColor={theme.muted}
+          style={{ flex: 1, minHeight: 52, color: theme.text, fontSize: 16 }}
+        />
+        <Pressable accessibilityRole="button" accessibilityLabel="Add it" disabled={!text.trim()} onPress={submit} style={({ pressed }) => [styles.quickGo, { backgroundColor: theme.text, opacity: !text.trim() ? 0.35 : pressed ? 0.7 : 1 }]}>
+          <Feather name="arrow-up" size={19} color={theme.surface} />
+        </Pressable>
+      </View>
+      <View style={styles.quickNote}>
+        <Text accessibilityLiveRegion="polite" style={{ flexShrink: 1, color: note ? theme.danger : theme.muted, fontSize: 14, lineHeight: 19 }}>
+          {note || ready?.summary || (added && current ? `Added. ${added.summary}` : "Or “+500 paycheck”, “moved 50 to savings”")}
+        </Text>
+        {added && current ? (
+          <>
+            {link("Edit", () => open(transactionForm(data, today, current)))}
+            {link("Undo", () => { save(dropRecord("transactions", added.tx.id)); setAdded(null); })}
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function Overview({ data, today, open, save, view, add, goPlan, goActivity }: OverviewProps & { goPlan: () => void; goActivity: () => void }) {
   const { theme } = useLifeOS();
   const [why, setWhy] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
-  const view = useMemo(() => overview(data, today), [data, today]);
   const { safe } = view;
-  const health = HEALTH_TEXT[view.health];
   const setup = view.health === "setup";
   const accounts = data.accounts.filter((account) => !account.archived);
   const hidden = data.accounts.filter((account) => account.archived);
-  const tone = view.health === "short" ? theme.danger : view.health === "covered" ? theme.success : theme.text;
+  const slices = spendingSlices(data, monthOf(today));
+  const recent = data.transactions.filter((tx) => tx.date <= today).slice(0, 5);
   const steps = [
-    { done: accounts.length > 0, label: "Add an account", go: () => open(accountForm(data, today)) },
     { done: safe.hasPayday, label: "Say when payday is", go: () => open(paydayForm(today)) },
     { done: data.bills.length > 0, label: "Add your rent or a bill", go: () => open(billForm(data, today)) },
     { done: data.categories.length > 0, label: "Pick your spending categories", go: () => { save(starterCategories()); goPlan(); } },
   ].filter((step) => !step.done);
   const facts = [
-    ["In checking and cash", safe.available],
-    ["Already spoken for", safe.committed],
     ["Money in this month", view.income],
     ["Spent this month", view.spent],
     ["Emergency savings", view.emergency],
@@ -188,75 +343,98 @@ function Overview({ data, today, open, save, goPlan }: PageProps & { goPlan: () 
       />
     );
   };
+  const quick = (label: string, icon: "arrow-up-right" | "repeat" | "arrow-down-left", type: Transaction["type"], short?: boolean) => (
+    <Pressable
+      key={label}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => add(type)}
+      style={({ pressed }) => [styles.quick, short ? { width: 54, paddingHorizontal: 0 } : { flex: 1 }, { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Feather name={icon} size={18} color={theme.text} />
+      {short ? null : <Text style={{ color: theme.text, fontSize: 15, fontWeight: "800" }}>{label}</Text>}
+    </Pressable>
+  );
 
   return (
     <>
-      <View style={[styles.safe, { backgroundColor: theme.soft }]}>
-        <Text style={{ color: theme.text, fontSize: 15, fontWeight: "700" }}>
-          {safe.safe < 0 ? "You're short" : "Safe to spend"}
-          {setup ? "" : safe.hasPayday ? ` until payday, ${dayLabel(safe.until)}` : " for the next 30 days"}
-        </Text>
-        <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.big, { color: theme.text }]}>{setup ? "–" : formatMoney(Math.abs(safe.safe))}</Text>
-        <Text style={[styles.body, { color: theme.text }]}>
-          <Text style={{ color: tone, fontWeight: "800" }}>{health.label}. </Text>
-          {health.text}
-        </Text>
-        {setup ? null : (
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: why }} hitSlop={10} onPress={() => setWhy(!why)} style={styles.why}>
-            <Text style={{ color: theme.text, fontSize: 14, fontWeight: "800" }}>How this is worked out</Text>
-            <Feather name={why ? "chevron-up" : "chevron-down"} size={16} color={theme.text} />
-          </Pressable>
-        )}
-        {why && !setup ? (
-          <View>
-            {safe.accounts.map((item) => line(item.label, formatMoney(item.cents)))}
-            {safe.lines.map((item) => line(item.label, `-${formatMoney(item.cents)}`, item.items.map((part) => `${part.label} ${formatMoney(part.cents)}`).join(", ")))}
-            {line(safe.safe < 0 ? "Short by" : "Safe to spend", formatMoney(Math.abs(safe.safe)), undefined, true)}
-            <Text style={[styles.body, { color: theme.muted, marginTop: 10 }]}>Pay that hasn&apos;t arrived isn&apos;t counted. Neither are your savings.</Text>
+      {setup ? null : (
+        <>
+          <QuickAdd data={data} today={today} open={open} save={save} />
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            {quick("Spent", "arrow-up-right", "expense")}
+            {quick("Moved", "repeat", "transfer", true)}
+            {quick("Got paid", "arrow-down-left", "income")}
           </View>
-        ) : null}
-      </View>
+          <View style={[styles.panel, styles.whyPanel, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: why }} onPress={() => setWhy(!why)} style={[styles.between, { minHeight: 56 }]}>
+              <Text style={{ flex: 1, color: theme.text, fontSize: 15, fontWeight: "700" }}>{why ? "How this is worked out" : `${formatMoney(safe.committed)} is already spoken for`}</Text>
+              <Feather name={why ? "chevron-up" : "chevron-down"} size={18} color={theme.muted} />
+            </Pressable>
+            {why ? (
+              <View style={{ paddingBottom: 16 }}>
+                {safe.accounts.map((item) => line(item.label, formatMoney(item.cents)))}
+                {safe.lines.map((item) => line(item.label, `-${formatMoney(item.cents)}`, item.items.map((part) => `${part.label} ${formatMoney(part.cents)}`).join(", ")))}
+                {line(safe.safe < 0 ? "Short by" : "Safe to spend", formatMoney(Math.abs(safe.safe)), undefined, true)}
+                <Text style={[styles.body, { color: theme.muted, marginTop: 8 }]}>{HEALTH_TEXT[view.health].text} Pay that hasn&apos;t arrived isn&apos;t counted. Neither are your savings.</Text>
+              </View>
+            ) : null}
+          </View>
+        </>
+      )}
 
-      {steps.length ? (
-        <Panel title={accounts.length ? "Make it more accurate" : "Start here"}>
-          {steps.map((step) => <Row key={step.label} title={step.label} onPress={step.go} />)}
+      {steps.length ? <Panel title={setup ? "Then these" : "Make it more accurate"}>{steps.map((step) => <Row key={step.label} title={step.label} onPress={step.go} />)}</Panel> : null}
+
+      {data.bills.length ? (
+        <Panel title="Coming up" action="Add bill" onAction={() => open(billForm(data, today))}>
+          {view.upcoming.length ? (
+            view.upcoming.map((due) => (
+              <Row
+                key={`${due.bill.id}${due.date}`}
+                icon={due.bill.toAccountId ? "move" : categoryIcon(due.bill.name)}
+                title={due.bill.name}
+                detail={`${due.overdue ? "Was due" : due.date === today ? "Due today," : "Due"} ${dayLabel(due.date)}`}
+                late={due.overdue}
+                amount={formatMoney(due.bill.cents)}
+                action="Paid"
+                actionLabel={`Mark ${due.bill.name} paid`}
+                onAction={() => open(payBillForm(data, today, due.bill, due.date))}
+              />
+            ))
+          ) : (
+            <Note>Nothing due in the next 30 days.</Note>
+          )}
+        </Panel>
+      ) : null}
+
+      {slices.length ? <SpendingBubbles slices={slices} total={slices.reduce((sum, slice) => sum + slice.cents, 0)} month={monthLabel(monthOf(today)).split(" ")[0]} /> : null}
+
+      {recent.length ? (
+        <Panel title="Recent activity" action="View all" onAction={goActivity}>
+          {recent.map((tx) => {
+            const row = transactionView(data, tx);
+            return <Row key={tx.id} {...row} icon={transactionIcon(data, tx)} detail={`${tx.date === today ? "Today" : dayLabel(tx.date)}${tx.status === "pending" ? " · Pending" : ""}`} onPress={() => open(transactionForm(data, today, tx))} />;
+          })}
         </Panel>
       ) : null}
 
       {accounts.length ? (
-        <View style={styles.facts}>
-          {facts.map(([label, cents]) => (
-            <View key={label} style={styles.fact}>
-              <Text style={{ color: theme.muted, fontSize: 13 }}>{label}</Text>
-              <Text style={[styles.factValue, { color: theme.text }]}>{formatMoney(cents)}</Text>
-            </View>
-          ))}
-        </View>
+        <>
+          <View style={styles.facts}>
+            {facts.map(([label, cents]) => (
+              <View key={label} style={styles.fact}>
+                <Text style={{ color: theme.muted, fontSize: 13 }}>{label}</Text>
+                <Text style={[styles.factValue, { color: theme.text }]}>{formatMoney(cents)}</Text>
+              </View>
+            ))}
+          </View>
+          <Panel title="Accounts" action="Add account" onAction={() => open(accountForm(data, today))}>
+            {accounts.map(accountRow)}
+            {showHidden ? hidden.map(accountRow) : null}
+            {hidden.length ? <Row title={showHidden ? "Hide removed accounts" : `${hidden.length} removed`} onPress={() => setShowHidden(!showHidden)} /> : null}
+          </Panel>
+        </>
       ) : null}
-
-      <Panel title="Coming up" action="Add bill" onAction={() => open(billForm(data, today))}>
-        {view.upcoming.length ? (
-          view.upcoming.map((due) => (
-            <Row
-              key={`${due.bill.id}${due.date}`}
-              title={due.bill.name}
-              detail={`${due.overdue ? "Was due" : due.date === today ? "Due today," : "Due"} ${dayLabel(due.date)}`}
-              late={due.overdue}
-              amount={formatMoney(due.bill.cents)}
-              action="Paid"
-              actionLabel={`Mark ${due.bill.name} paid`}
-              onAction={() => open(payBillForm(data, today, due.bill, due.date))}
-            />
-          ))
-        ) : (
-          <Note>Nothing due in the next 30 days.</Note>
-        )}
-      </Panel>
-      <Panel title="Accounts" action="Add account" onAction={() => open(accountForm(data, today))}>
-        {accounts.length ? accounts.map(accountRow) : <Note>No accounts yet. You type in the balance, so there&apos;s no bank login to share.</Note>}
-        {showHidden ? hidden.map(accountRow) : null}
-        {hidden.length ? <Row title={showHidden ? "Hide removed accounts" : `${hidden.length} removed`} onPress={() => setShowHidden(!showHidden)} /> : null}
-      </Panel>
     </>
   );
 }
@@ -284,8 +462,11 @@ function Transactions({ data, today, open, save, onImport }: PageProps & { onImp
                 <Row
                   key={tx.id}
                   {...row}
+                  icon={transactionIcon(data, tx)}
+                  detail={tx.status === "pending" ? "Pending" : row.detail}
                   onPress={() => open(transactionForm(data, today, tx))}
-                  action={tx.status === "pending" ? "Went through" : undefined}
+                  action={tx.status === "pending" ? "Cleared" : undefined}
+                  actionLabel={`${row.title} went through`}
                   onAction={() => save(clearPending(tx, today))}
                 />
               );
@@ -299,7 +480,37 @@ function Transactions({ data, today, open, save, onImport }: PageProps & { onImp
   );
 }
 
-function Plan({ data, today, open, save }: PageProps) {
+/** One PIN for every device. Face ID is a choice for this phone only. */
+function LockPanel({ data, onPin }: { data: FinanceData; onPin: (task: PinTask) => void }) {
+  const { theme, dark } = useLifeOS();
+  const warm = warmAccent(dark);
+  const hash = data.settings.lock?.hash;
+  const [name, setName] = useState<string | null>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    void biometricName().then(setName);
+    void biometricFor().then((saved) => setOn(Boolean(hash) && saved === hash));
+  }, [hash]);
+  const toggle = async (next: boolean) => {
+    if (next && !(await biometricCheck())) return;
+    await setBiometricFor(next && hash ? hash : null);
+    setOn(next);
+  };
+  return (
+    <Panel title="PIN lock" action={hash ? "Change" : "Set a PIN"} onAction={() => onPin(hash ? "change" : "set")}>
+      <Note>{hash ? "On, here and on the website. Finance locks when you're away from it for a minute." : "Keep out anyone who picks up your phone or laptop. One PIN works on both."}</Note>
+      {hash && name ? (
+        <View style={[styles.row, styles.toggle, { borderTopColor: theme.border }]}>
+          <Text style={[styles.rowTitle, { color: theme.text }]}>Open with {name}</Text>
+          <Switch accessibilityLabel={`Open with ${name}`} value={on} onValueChange={(next) => void toggle(next)} trackColor={{ true: warm }} />
+        </View>
+      ) : null}
+      {hash ? <Row title="Turn off the PIN" onPress={() => onPin("remove")} /> : null}
+    </Panel>
+  );
+}
+
+function Plan({ data, today, open, save, onPin }: PageProps & { onPin: (task: PinTask) => void }) {
   const month = monthOf(today);
   const categories = data.categories.filter((category) => !category.archived);
   const bills = data.bills.filter((bill) => !bill.archived);
@@ -318,6 +529,7 @@ function Plan({ data, today, open, save }: PageProps) {
             return (
               <Row
                 key={category.id}
+                icon={categoryIcon(category.name)}
                 title={category.name}
                 progress={category.budget ? spent / category.budget : undefined}
                 detail={`${category.essential ? "Essential. " : ""}${category.budget ? (left < 0 ? `${formatMoney(-left)} over budget` : `${formatMoney(left)} left`) : "No budget set"}`}
@@ -353,6 +565,7 @@ function Plan({ data, today, open, save }: PageProps) {
           <Note>Hold money in checking for something, without moving it.</Note>
         )}
       </Panel>
+      <LockPanel data={data} onPin={onPin} />
     </>
   );
 }
@@ -362,18 +575,27 @@ const styles = StyleSheet.create({
   body: { fontSize: 15, lineHeight: 21 },
   note: { paddingHorizontal: 18, paddingBottom: 18 },
   heading: { fontSize: 17, fontWeight: "800" },
-  panel: { borderWidth: 1, borderRadius: 20, overflow: "hidden" },
+  panel: { borderWidth: 1, borderRadius: 24, overflow: "hidden" },
   panelHead: { paddingHorizontal: 18, paddingVertical: 15 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, paddingRight: 18 },
+  toggle: { justifyContent: "space-between", minHeight: 62, paddingLeft: 18 },
   rowMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, minHeight: 62, paddingLeft: 18, paddingVertical: 11 },
   rowTitle: { fontSize: 15, fontWeight: "700" },
   detail: { fontSize: 13, lineHeight: 18, marginTop: 2 },
   amount: { fontSize: 15, fontWeight: "800", fontVariant: ["tabular-nums"] },
   pill: { minHeight: 38, paddingHorizontal: 13, borderRadius: 11, borderWidth: 1, justifyContent: "center" },
   track: { height: 6, borderRadius: 3, overflow: "hidden", marginTop: 8, marginBottom: 4, maxWidth: 220 },
-  safe: { borderRadius: 24, padding: 20, gap: 6 },
-  big: { fontSize: 54, lineHeight: 62, fontWeight: "800", letterSpacing: -2, fontVariant: ["tabular-nums"] },
-  why: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10, minHeight: 28 },
+  sky: { position: "absolute", top: 0, left: 0, right: 0, height: 360, backgroundColor: GLOW.top },
+  sheet: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 18 },
+  pageTitle: { color: GLOW.text, fontSize: 26, fontWeight: "700", letterSpacing: -0.6 },
+  invite: { color: GLOW.cream, fontSize: 34, lineHeight: 39, fontWeight: "600", letterSpacing: -1 },
+  start: { alignSelf: "flex-start", minHeight: 50, paddingHorizontal: 22, borderRadius: 25, justifyContent: "center", backgroundColor: GLOW.cream },
+  chip: { minHeight: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: "center", backgroundColor: GLOW.glass },
+  quick: { minHeight: 54, borderRadius: 27, borderWidth: 1, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 },
+  quickBar: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 28, paddingLeft: 20, paddingRight: 7 },
+  quickGo: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  quickNote: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 14, rowGap: 4, paddingHorizontal: 20 },
+  whyPanel: { paddingHorizontal: 18 },
   mathRow: { alignItems: "flex-start", paddingVertical: 10 },
   facts: { flexDirection: "row", flexWrap: "wrap", rowGap: 16 },
   fact: { width: "50%" },

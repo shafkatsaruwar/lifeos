@@ -8,7 +8,7 @@ import { toDateKey } from "../../lib/helpers";
 import { ActionButton, IconButton } from "../UI";
 
 /** Bottom sheet used by every Finance form. */
-export function FinanceSheet({ title, onClose, footer, error, children }: { title: string; onClose: () => void; footer: ReactNode; error?: string; children: ReactNode }) {
+export function FinanceSheet({ title, onClose, footer, error, children }: { title: string; onClose: () => void; footer?: ReactNode; error?: string; children: ReactNode }) {
   const { theme, workspace } = useLifeOS();
   const insets = useSafeAreaInsets();
   return (
@@ -22,7 +22,7 @@ export function FinanceSheet({ title, onClose, footer, error, children }: { titl
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.body}>{children}</ScrollView>
           {error ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
-          <View style={styles.footer}>{footer}</View>
+          {footer ? <View style={styles.footer}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>

@@ -97,6 +97,10 @@
           "cameraPermission": "LifeOS uses the camera to read events from a flyer or schedule, and to take your Focus Enforcer photo."
         }
       ],
+      [
+        "expo-local-authentication",
+        { "faceIDPermission": "LifeOS uses Face ID to open Finance without typing your PIN." }
+      ],
       "expo-live-activity",
       "expo-notifications",
       "expo-updates",

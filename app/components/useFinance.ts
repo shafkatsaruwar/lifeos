@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { get, onValue, ref, update } from "firebase/database";
-import { applyPatch, normalizeFinance, type FinancePatch } from "@/lib/finance";
+import { applyPatch, isOpen, normalizeFinance, WEB_IDLE_MS, type FinancePatch } from "@/lib/finance";
 import { getClientDatabase } from "@/lib/firebase";
 
 const SLOW_MS = 8_000;
@@ -61,12 +61,15 @@ export function useFinance(uid: string | null) {
   return { data, status, error, save };
 }
 
-/** Finance and the old Treasury budget, for a full export. Throws when they can't be read. */
-export async function loadMoney(uid: string): Promise<Record<string, unknown>> {
+/** Finance and the old Treasury budget, for a full export. Null while the PIN lock is closed. Throws when they can't be read. */
+export async function loadMoney(uid: string): Promise<Record<string, unknown> | null> {
   const database = getClientDatabase();
   if (!database) throw new Error("No database");
   const [finance, treasuryOS] = await Promise.all(["finance", "treasuryOS"].map((key) => get(ref(database, `users/${uid}/${key}`))));
-  return { finance: finance.val(), treasuryOS: treasuryOS.val() };
+  const value = finance.val();
+  if (!isOpen(normalizeFinance(value).settings.lock, WEB_IDLE_MS)) return null;
+  if (value?.settings) delete value.settings.lock;
+  return { finance: value, treasuryOS: treasuryOS.val() };
 }
 
 export async function eraseMoney(uid: string): Promise<void> {
