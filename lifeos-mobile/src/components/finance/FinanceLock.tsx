@@ -2,7 +2,7 @@ import Feather from "@expo/vector-icons/Feather";
 import { useIsFocused } from "@react-navigation/native";
 import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, AppState, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLifeOS } from "../../lib/LifeOSContext";
 import { biometricCheck, biometricFor, biometricName } from "../../lib/biometrics";
 import {
@@ -21,7 +21,7 @@ import {
   type PinTask,
 } from "../../lib/finance";
 import { auth } from "../../lib/firebase";
-import { ActionButton } from "../UI";
+import { GLOW, GlowBackdrop } from "./FinanceLook";
 
 const digest = (text: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, text);
 
@@ -54,7 +54,7 @@ export function useFinanceLock(lock: FinanceLock | undefined) {
   };
 }
 
-export function PinEntry({ task, lock, onDone }: { task: PinTask; lock?: FinanceLock; onDone: (result: { lock?: FinanceLock; patch?: FinancePatch }) => void }) {
+export function PinEntry({ task, lock, onDone, glow }: { glow?: boolean; task: PinTask; lock?: FinanceLock; onDone: (result: { lock?: FinanceLock; patch?: FinancePatch }) => void }) {
   const { theme } = useLifeOS();
   const [state, setState] = useState(() => startPin(task));
   const [pin, setPin] = useState("");
@@ -70,7 +70,7 @@ export function PinEntry({ task, lock, onDone }: { task: PinTask; lock?: Finance
   };
   return (
     <View style={styles.pin}>
-      <Text style={{ color: theme.text, fontSize: 16, fontWeight: "700" }}>{PIN_PROMPT[state.step]}</Text>
+      <Text style={{ color: glow ? GLOW.text : theme.text, fontSize: 16, fontWeight: "700" }}>{PIN_PROMPT[state.step]}</Text>
       <TextInput
         ref={input}
         accessibilityLabel={PIN_PROMPT[state.step]}
@@ -82,15 +82,14 @@ export function PinEntry({ task, lock, onDone }: { task: PinTask; lock?: Finance
         maxLength={PIN_LENGTH}
         value={pin}
         onChangeText={(value) => void change(value)}
-        style={[styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface }]}
+        style={[styles.input, glow ? { color: GLOW.text, borderColor: "rgba(255,255,255,0.4)", backgroundColor: GLOW.glass } : { color: theme.text, borderColor: theme.border, backgroundColor: theme.bg }]}
       />
-      <Text accessibilityRole="alert" style={{ color: theme.danger, fontSize: 14, fontWeight: "700", minHeight: 20, textAlign: "center" }}>{state.error ?? ""}</Text>
+      <Text accessibilityRole="alert" style={{ color: glow ? GLOW.cream : theme.danger, fontSize: 14, fontWeight: "700", minHeight: 20, textAlign: "center" }}>{state.error ?? ""}</Text>
     </View>
   );
 }
 
 export function LockedFinance({ lock, here, onOpen, onReset }: { lock: FinanceLock; here: boolean; onOpen: () => void; onReset: () => void }) {
-  const { theme } = useLifeOS();
   const [name, setName] = useState<string | null>(null);
   const fresh = signedInJustNow(auth?.currentUser?.metadata.lastSignInTime);
 
@@ -114,15 +113,14 @@ export function LockedFinance({ lock, here, onOpen, onReset }: { lock: FinanceLo
   }, [here]);
 
   return (
-    <View style={styles.locked}>
-      <Feather name="lock" size={30} color={theme.text} />
-      <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 22, fontWeight: "800" }}>Finance is locked</Text>
-      <PinEntry task="open" lock={lock} onDone={onOpen} />
-      {name ? <ActionButton label={`Use ${name}`} quiet onPress={() => void check()} /> : null}
+    <GlowBackdrop>
+      <Feather name="lock" size={30} color={GLOW.cream} />
+      <Text accessibilityRole="header" style={{ color: GLOW.text, fontSize: 26, fontWeight: "700", letterSpacing: -0.5 }}>Finance is locked</Text>
+      <PinEntry glow task="open" lock={lock} onDone={onOpen} />
+      {name ? <GlassPill label={`Use ${name}`} onPress={() => void check()} /> : null}
       {fresh ? (
-        <ActionButton
+        <GlassPill
           label="Forgot it? Turn off the PIN"
-          quiet
           onPress={() =>
             Alert.alert("Turn off the PIN?", "You just signed in, so LifeOS knows it's you.", [
               { text: "Cancel", style: "cancel" },
@@ -131,16 +129,24 @@ export function LockedFinance({ lock, here, onOpen, onReset }: { lock: FinanceLo
           }
         />
       ) : (
-        <Text style={{ color: theme.muted, fontSize: 14, lineHeight: 20, textAlign: "center", maxWidth: 290 }}>
+        <Text style={{ color: GLOW.soft, fontSize: 14, lineHeight: 20, textAlign: "center", maxWidth: 290 }}>
           Forgot it? Sign out of LifeOS and back in, then come here to turn it off.
         </Text>
       )}
-    </View>
+    </GlowBackdrop>
+  );
+}
+
+function GlassPill({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.pill, { opacity: pressed ? 0.6 : 1 }]}>
+      <Text style={{ color: GLOW.text, fontSize: 15, fontWeight: "700" }}>{label}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   pin: { alignItems: "center", gap: 12, paddingTop: 6 },
   input: { width: 190, height: 62, borderWidth: 1, borderRadius: 16, textAlign: "center", fontSize: 30, letterSpacing: 12, paddingLeft: 12 },
-  locked: { alignItems: "center", gap: 14, paddingTop: 40 },
+  pill: { minHeight: 46, paddingHorizontal: 20, borderRadius: 23, justifyContent: "center", backgroundColor: GLOW.glass },
 });

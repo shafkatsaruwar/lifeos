@@ -56,7 +56,7 @@ export function PinEntry({ task, lock, onDone }: { task: PinTask; lock?: Finance
 export function LockedFinance({ lock, onOpen, onReset }: { lock: FinanceLock; onOpen: () => void; onReset: () => void }) {
   const fresh = signedInJustNow(getClientAuth()?.currentUser?.metadata?.lastSignInTime);
   return (
-    <section className="fin-locked">
+    <section className="fin-glow fin-locked">
       <Lock size={28} />
       <h2>Finance is locked</h2>
       <PinEntry task="open" lock={lock} onDone={onOpen} />

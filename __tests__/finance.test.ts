@@ -1,7 +1,7 @@
 import {
   addMonths, applyPatch, balanceOf, billsDue, dropRecord, emptyFinance, formatMoney, importRows, looksFlipped, markBillRecorded, nextAfter,
   normalizeFinance, occurrences, overview, parseMoney, parseStatement, payBill, putRecord, removeAccount, reviewStatement, safeToSpend, setBalance,
-  spentIn, treasuryCategories, type Account, type Bill, type FinanceData, type Transaction,
+  packBubbles, spendingSlices, spentIn, splitMoney, treasuryCategories, type Account, type Bill, type FinanceData, type Transaction,
 } from "../lib/finance";
 
 const TODAY = "2026-12-29";
@@ -243,5 +243,31 @@ describe("records", () => {
   it("brings in only spending categories from Treasury", () => {
     expect(treasuryCategories({ settings: { data: { categories: [{ name: "Fun", kind: "expense", target: 100 }, { name: "Travel", kind: "savings", target: 150 }] } } })).toEqual([{ name: "Fun", budget: 10000 }]);
     expect(treasuryCategories(null)).toEqual([]);
+  });
+});
+
+describe("the look", () => {
+  it("packs bubbles without overlaps, inside any width", () => {
+    for (const width of [280, 353, 700]) {
+      for (const shares of [[1], [0.5, 0.5], [0.6, 0.2, 0.1, 0.05, 0.03, 0.01, 0.01], Array(7).fill(1 / 7)]) {
+        const { bubbles, height } = packBubbles(shares, width);
+        bubbles.forEach((a, i) => {
+          expect(a.x).toBeGreaterThanOrEqual(-0.01);
+          expect(a.y).toBeGreaterThanOrEqual(-0.01);
+          expect(a.x + a.size).toBeLessThanOrEqual(width + 0.01);
+          expect(a.y + a.size).toBeLessThanOrEqual(height + 0.01);
+          bubbles.slice(i + 1).forEach((b) => expect(Math.hypot(a.x + a.size / 2 - b.x - b.size / 2, a.y + a.size / 2 - b.y - b.size / 2)).toBeGreaterThanOrEqual((a.size + b.size) / 2));
+        });
+      }
+    }
+  });
+
+  it("splits money and spending", () => {
+    expect([splitMoney(124055), splitMoney(-5)]).toEqual([["$1,240", ".55"], ["-$0", ".05"]]);
+    const d = data({ categories: [{ id: "food", name: "Food", essential: true, budget: 10000 }, { id: "fun", name: "Fun", essential: false, budget: 0 }], transactions: [tx({ cents: -7500, categoryId: "food" }), tx({ cents: -2500 }), tx({ cents: 900, categoryId: "fun" })] });
+    expect(spendingSlices(d, "2026-12")).toEqual([
+      { id: "food", name: "Food", cents: 7500, share: 0.75, icon: "cart", used: 0.75 },
+      { id: "", name: "No category", cents: 2500, share: 0.25, icon: "other", used: undefined },
+    ]);
   });
 });
