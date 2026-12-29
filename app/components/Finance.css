@@ -76,6 +76,7 @@
 .fin-why dl .total{border-top:2px solid var(--ink);font-weight:700}
 .fin-why>p{margin:0;padding:0 18px 18px;color:var(--muted);line-height:1.5}
 .fin-bubbles{padding:22px}
+.fin-bubbles .fin-cream{margin-top:14px}
 .fin .fin-bubbles h2{color:rgba(255,255,255,.84);font-size:15px}
 .fin-bubbles .fin-big{font-size:42px;margin-top:4px}
 .fin-bubbles>div{position:relative;margin:14px 0}

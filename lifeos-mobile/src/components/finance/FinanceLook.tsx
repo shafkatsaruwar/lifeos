@@ -32,14 +32,9 @@ export function IconDot({ icon, color, background }: { icon: FinanceIcon; color:
   );
 }
 
-export function GlowHeader({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  const { contentMaxWidth } = useLayout();
-  return (
-    <ImageBackground source={GLOW_ART} resizeMode="cover" style={[styles.header, { paddingTop: insets.top + 10 }]}>
-      <View style={[{ width: "100%", alignSelf: "center", gap: 18 }, contentMaxWidth ? { maxWidth: contentMaxWidth } : null]}>{children}</View>
-    </ImageBackground>
-  );
+/** The glow behind the top of Finance. It stays put while the page moves over it. */
+export function GlowSky({ height }: { height: number }) {
+  return <ImageBackground source={GLOW_ART} resizeMode="cover" style={{ position: "absolute", top: 0, left: 0, right: 0, height }} />;
 }
 
 /** The whole screen in the glow, for when Finance is locked. */
@@ -193,7 +188,7 @@ export function CardStack({ data, accounts, today, onEdit }: { data: FinanceData
 }
 
 /** Bigger means more of this month's spending. A bubble fills up as its budget gets used. */
-export function SpendingBubbles({ slices, total, month }: { slices: Slice[]; total: number; month: string }) {
+export function SpendingBubbles({ slices, total, month, onCategories }: { slices: Slice[]; total: number; month: string; onCategories?: () => void }) {
   const [width, setWidth] = useState(0);
   const { bubbles, height } = packBubbles(slices.map((slice) => slice.share), width || 300);
   return (
@@ -210,18 +205,24 @@ export function SpendingBubbles({ slices, total, month }: { slices: Slice[]; tot
                 <View
                   key={slice.id}
                   accessible
-                  accessibilityLabel={`${slice.name}, ${percent} of spending${slice.used === undefined ? "" : `, ${Math.round(slice.used * 100)}% of its budget used`}`}
+                  accessibilityLabel={total ? `${slice.name}, ${percent} of spending${slice.used === undefined ? "" : `, ${Math.round(slice.used * 100)}% of its budget used`}` : `${slice.name}, nothing spent yet`}
                   style={[styles.bubble, { left: x, top: y, width: size, height: size, borderRadius: size / 2 }]}
                 >
                   {slice.used ? <View style={[styles.fill, { height: `${Math.round(slice.used * 100)}%` }]} /> : null}
                   <Feather name={FEATHER[slice.icon]} size={small ? 15 : 20} color={GLOW.text} />
                   <Text numberOfLines={2} style={[styles.bubbleName, small && { fontSize: 11, lineHeight: 13 }]}>{slice.name}</Text>
-                  <Text style={{ color: GLOW.text, fontSize: small ? 13 : 16, fontWeight: "800" }}>{percent}</Text>
+                  {total ? <Text style={{ color: GLOW.text, fontSize: small ? 13 : 16, fontWeight: "800" }}>{percent}</Text> : null}
                 </View>
               );
             })
           : null}
       </View>
+      {total ? null : <Text style={{ color: GLOW.soft, fontSize: 14, lineHeight: 20, marginTop: 14 }}>Nothing spent yet. These grow as you add spending.</Text>}
+      {onCategories ? (
+        <Pressable accessibilityRole="button" onPress={onCategories} style={({ pressed }) => [styles.pick, { opacity: pressed ? 0.7 : 1 }]}>
+          <Text style={{ color: "#3A1420", fontSize: 15, fontWeight: "800" }}>Add the usual categories</Text>
+        </Pressable>
+      ) : null}
       {slices.some((slice) => slice.used !== undefined) ? <Text style={{ color: GLOW.soft, fontSize: 13, marginTop: 14 }}>A bubble fills up as you use its budget.</Text> : null}
     </ImageBackground>
   );
@@ -229,7 +230,6 @@ export function SpendingBubbles({ slices, total, month }: { slices: Slice[]; tot
 
 const styles = StyleSheet.create({
   dot: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  header: { paddingHorizontal: 20, paddingBottom: 22, borderBottomLeftRadius: 34, borderBottomRightRadius: 34, overflow: "hidden" },
   glass: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: GLOW.glass },
   tabs: { flexDirection: "row", padding: 4, borderRadius: 24, backgroundColor: GLOW.glass },
   tab: { flex: 1, minHeight: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
@@ -242,6 +242,7 @@ const styles = StyleSheet.create({
   cardMoney: { color: "#3A1420", fontSize: 28, fontWeight: "700", letterSpacing: -0.8, fontVariant: ["tabular-nums"] },
   cardEdit: { position: "absolute", top: 12, right: 12, width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(58,20,32,0.1)" },
   bubblePanel: { borderRadius: 28, padding: 20, overflow: "hidden" },
+  pick: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingHorizontal: 20, borderRadius: 22, marginTop: 14, backgroundColor: GLOW.cream },
   bubble: { position: "absolute", overflow: "hidden", alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 7, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(255,255,255,0.1)" },
   bubbleName: { color: GLOW.text, fontSize: 12, fontWeight: "600", textAlign: "center" },
   fill: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: "rgba(255,190,120,0.3)" },
