@@ -191,7 +191,7 @@ export function SettingsScreen() {
               ["work", "Work"],
               ...(CAREER_IOS_ENABLED ? [["career", "Career"] as const] : []),
               ["studyAbroad", "Study Abroad"],
-              ["treasuryOS", "TreasuryOS"],
+              ["treasuryOS", "Finance"],
               ["masterOS", "MasterOS"],
             ] as const
           ).map(([key, label]) => {
@@ -403,8 +403,8 @@ export function SettingsScreen() {
           </View>
           <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8 }}>
             {CAREER_IOS_ENABLED || CAREER_PAGE_ENABLED
-              ? "Home, School, and Career are free. Work and MasterOS need LifeOS Pro."
-              : "Home and School are free. Work and MasterOS need LifeOS Pro."}
+              ? "Home, School, and Career are free. Work, Finance and MasterOS need LifeOS Pro."
+              : "Home and School are free. Work, Finance and MasterOS need LifeOS Pro."}
           </Text>
           <View style={styles.settingRow}>
             <View style={styles.grow}>
@@ -460,6 +460,26 @@ export function SettingsScreen() {
                   return;
                 }
                 patchSettings({ enableWorkOS: value });
+              }}
+              trackColor={{ true: theme.accent }}
+            />
+          </View>
+          <View style={[styles.divider, { backgroundColor: theme.border }]} />
+          <View style={styles.settingRow}>
+            <View style={styles.grow}>
+              <Text style={{ color: theme.text, fontWeight: "800" }}>Finance · Pro</Text>
+              <Text style={{ color: theme.muted, fontSize: 12 }}>What&apos;s safe to spend, bills and budget</Text>
+            </View>
+            <Switch
+              accessibilityLabel="Finance"
+              value={hubsUnlocked && workspace.settings.enableTreasuryOS !== false}
+              onValueChange={(value) => {
+                if (!hubsUnlocked && value) {
+                  Alert.alert("LifeOS Pro", "Finance is a Pro hub. Subscribe or redeem a promo to enable it.");
+                  navigation.navigate("WorkTab");
+                  return;
+                }
+                patchSettings({ enableTreasuryOS: value });
               }}
               trackColor={{ true: theme.accent }}
             />

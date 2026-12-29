@@ -12,6 +12,7 @@ on:
       - "lifeos-mobile/**"
       # Code the phone shares with the website.
       - "lib/commands/**"
+      - "lib/finance/**"
       - "lib/recurrence.ts"
       - ".github/workflows/eas-update.yml"
   workflow_dispatch:

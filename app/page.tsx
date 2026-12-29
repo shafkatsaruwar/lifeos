@@ -177,7 +177,8 @@ import { SettingsBentoGrid, type SettingsBentoSection } from "@/components/ui/be
 import { emptyExecutiveHub, normalizeExecutiveHub } from "@/lib/executive/hub";
 import { tickExecutiveSchedules } from "@/lib/executive/engine";
 import type { ExecutiveHub } from "@/lib/executive/types";
-import { TreasuryOSDashboard } from "@/app/components/TreasuryOSDashboard";
+import { FinanceDashboard } from "@/app/components/FinanceDashboard";
+import { eraseMoney, loadMoney } from "@/app/components/useFinance";
 import { MasterOSDashboard } from "@/app/components/MasterOSDashboard";
 import {
   appendHistory,
@@ -226,7 +227,7 @@ const routedViews: Record<string, View> = {
   library: "Library", notes: "Library", resources: "Library", brain: "Library", knowledge: "Library",
   settings: "Settings", tasks: "Tasks", navigation: "Navigation", guided: "Navigation", executive: "Navigation",
   kept: "Kept", remember: "Kept",
-  budget: "Treasury", treasuryos: "Treasury", "treasury-os": "Treasury", treasury: "Treasury",
+  budget: "Treasury", treasuryos: "Treasury", "treasury-os": "Treasury", treasury: "Treasury", finance: "Treasury",
   masteros: "Mastery", "master-os": "Mastery", master: "Mastery", mastery: "Mastery", mos: "Mastery",
 };
 const viewFromLocation = (): View => {
@@ -362,7 +363,7 @@ const WORKSPACE_COLOR_OPTIONS: {
   { key: "work", label: "Work", navName: "Work", dataEnv: "work", cssVar: "--env-work", enableKey: "enableWorkOS" },
   { key: "career", label: "Career", navName: "Career", dataEnv: "career", cssVar: "--env-career", enableKey: "enableCareerOS" },
   { key: "studyAbroad", label: "Study Abroad", navName: "Study Abroad", dataEnv: "study-abroad", cssVar: "--env-study-abroad", enableKey: "enableStudyAbroad" },
-  { key: "treasuryOS", label: "Treasury", navName: "Treasury", dataEnv: "treasury", cssVar: "--env-treasury", enableKey: "enableTreasuryOS" },
+  { key: "treasuryOS", label: "Finance", navName: "Treasury", dataEnv: "treasury", cssVar: "--env-treasury", enableKey: "enableTreasuryOS" },
   { key: "masterOS", label: "Mastery", navName: "Mastery", dataEnv: "master", cssVar: "--env-master", enableKey: "enableMasterOS" },
 ];
 
@@ -402,7 +403,8 @@ function ColorSwatches({ value, onChange, label = "Color" }: { value: string; on
 type NavItem = { category?: string; name: string; icon: typeof Home; href?: string; view?: View };
 
 /** Sidebar / breadcrumb label. Internal route view stays `Life`. */
-const navDisplayName = (name: string) => (name === "Life" ? "Home" : name);
+/** Finance took over from Treasury, which stays the name in saved settings and links. */
+const navDisplayName = (name: string) => (name === "Life" ? "Home" : name === "Treasury" ? "Finance" : name);
 
 const navTargetView = (item: NavItem): View | null => {
   if (item.href) return null;
@@ -2616,8 +2618,14 @@ export default function LifeOS() {
     }
   };
 
-  const exportData = () => {
-    const payload = { exportedAt: new Date().toISOString(), tasks, projects: projectItems.map(({ icon: _, ...project }) => project), events: calendarEvents, brainItems, classes, notes, resources, life: lifeHub, school: schoolHub, work: workHub, timeTracking, studyAbroad: studyAbroadHub, career: careerHub, guided: guidedHub, settings: settingsState, dark };
+  const exportData = async () => {
+    let money: Record<string, unknown> = {};
+    try {
+      money = cloudUserId ? await loadMoney(cloudUserId) : {};
+    } catch {
+      if (!window.confirm("Couldn't load Finance, so it won't be in this export. Export the rest?")) return;
+    }
+    const payload = { exportedAt: new Date().toISOString(), tasks, projects: projectItems.map(({ icon: _, ...project }) => project), events: calendarEvents, brainItems, classes, notes, resources, life: lifeHub, school: schoolHub, work: workHub, timeTracking, studyAbroad: studyAbroadHub, career: careerHub, guided: guidedHub, ...money, settings: settingsState, dark };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -2628,8 +2636,16 @@ export default function LifeOS() {
     flash("LifeOS data exported");
   };
 
-  const resetLocalData = () => {
+  const resetLocalData = async () => {
     if (!window.confirm("Reset LifeOS data? This will clear everything and reload.")) return;
+    if (cloudUserId && window.confirm("Erase Finance too? Every account, transaction and bill, and your old Treasury budget, would be gone for good. Cancel keeps them.")) {
+      try {
+        await eraseMoney(cloudUserId);
+      } catch {
+        window.alert("Couldn't erase Finance, so nothing was reset. Check your connection and try again.");
+        return;
+      }
+    }
     setTasks([]);
     setProjectItems([]);
     setCalendarEvents([]);
@@ -3076,7 +3092,7 @@ export default function LifeOS() {
           {visibleNav.map((item, idx) => {
             const Icon = item.icon;
             const showCategory = Boolean(item.category && (idx === 0 || visibleNav[idx - 1].category !== item.category));
-            const label = item.name === "Life" ? "Home" : item.name;
+            const label = navDisplayName(item.name);
             const target = navTargetView(item);
             const isActive = Boolean(target && view === target);
             return (
@@ -3121,8 +3137,8 @@ export default function LifeOS() {
             <button type="button" onClick={() => window.location.reload()}>Reload</button>
           </div>
         )}
-        <AnimatePresence mode="wait">
-          <motion.div key={view} className={`page ${view === "Life" || view === "School" || view === "Work" || view === "Career" || view === "Study Abroad" || view === "Mastery" ? "os-page" : ""}`} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: .18 }}>
+        {/* No fade-out: waiting for one could leave the page blank after opening a Settings section. */}
+          <motion.div key={view} className={`page ${view === "Life" || view === "School" || view === "Work" || view === "Career" || view === "Study Abroad" || view === "Treasury" || view === "Mastery" ? "os-page" : ""}`} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18 }}>
             {view === "Life" && <LifeDashboard tasks={tasks} projects={projectItems} notes={notes} events={calendarFeed} workspaceName={workspaceName} onComplete={complete} onOpenTask={openTaskPage} onOpenProject={openProjectSpace} onOpenNote={(id) => { setSelectedNoteId(id); setView("Notes"); }} onOpenTasks={() => go("Tasks")} onOpenProjects={() => openSpacesList("Projects")} onOpenNotes={() => { setSelectedNoteId(null); setView("Notes"); }} onNewTask={() => setComposer("task")} onNewProject={() => setComposer("project")} onNewNote={() => createNote()} onOpenCalendar={() => go("Calendar")} onOpenNow={() => go("Now")} enableMasterOS={settingsState.enableMasterOS !== false} onOpenMasterOS={() => go("Mastery")} />}
             {view === "School" && <SchoolDashboard tasks={tasks} classes={classes} notes={notes} events={calendarFeed} school={schoolHub} schoolView={schoolView} onChangeView={setSchoolView} schoolFocusTaskId={schoolFocusTaskId} onSelectFocusTask={setSchoolFocusTaskId} workspaceName={workspaceName} workspaceEmail={user?.email} onComplete={complete} onOpenTask={openTaskPage} onOpenClass={openClassSpace} onOpenNote={(id) => { setSelectedNoteId(id); setView("Notes"); }} onNewCourse={() => setSpaceComposer("class")} onNewAcademic={() => classes.some(item => !isClassArchived(item)) ? setSchoolClassAction("coursework") : setSpaceComposer("class")} onNewLecture={() => classes.some(item => !isClassArchived(item)) ? setSchoolClassAction("lecture") : setSpaceComposer("class")} onOpenCollection={(key: SchoolHubKey, startAdd) => setHubCollection({ scope: "school", key, startAdd })} onOpenProfile={() => setSchoolProfileOpen(true)} onFocus={(id) => { setSchoolFocusTaskId(id); openFocus(id); }} onOpenCalendar={() => go("Calendar")} onOpenSettings={() => go("Settings")} onImportTimetable={() => setCalendarImporter(true)} onQuickCapture={(payload) => {
               if (payload.kind === "Note") {
@@ -3213,8 +3229,8 @@ export default function LifeOS() {
                         {view === "Career" && <CareerDashboard hub={careerHub} careerView={careerView} onChangeView={setCareerView} onChange={setCareerHub} workspaceName={workspaceName} flash={flash} />}
             {view === "Study Abroad" && <StudyAbroadDashboard hub={studyAbroadHub} studyView={studyAbroadView} onChangeView={setStudyAbroadView} onChange={setStudyAbroadHub} workspaceName={workspaceName} onOpenCalendar={() => go("Calendar")} onFocusStudyTask={focusStudyAbroadTask} focusEntity={studyAbroadFocusEntity} onFocusEntityConsumed={() => setStudyAbroadFocusEntity(null)} />}
             {view === "Treasury" && (
-              <TreasuryOSDashboard
-                lifeosUser={cloudUserId && user ? { uid: cloudUserId, email: user.email ?? null, displayName: user.displayName } : null}
+              <FinanceDashboard
+                user={cloudUserId && user ? { uid: cloudUserId, email: user.email ?? null, displayName: user.displayName } : null}
               />
             )}
             {view === "Mastery" && <MasterOSDashboard />}
@@ -3242,7 +3258,6 @@ export default function LifeOS() {
             {view === "Settings" && <SettingsView dark={dark} setDark={applyDark} onCommitAppearance={commitAppearanceStudio} settings={settingsState} update={updateSettings} tasks={tasks} projects={projectItems} events={calendarEvents} brainItems={brainItems} flash={flash} onSync={syncFromCloud} onReset={resetLocalData} onExport={exportData} onImport={importData} user={user} userId={cloudUserId} onLogout={handleLogout} onOpenTask={openTaskPage} onRestoreTask={(id) => { updateTaskDetails(id, { status: "Not started", done: false, canceled: false, completedAt: undefined }); flash("Task restored to your active list"); }} onRequestPaywall={(hub) => { setPendingPaidHub(hub); setHubPaywallOpen(true); }} icalSubscriptions={settingsState.icalSubscriptions ?? []} onIcalSubscriptionsChange={(icalSubscriptions) => updateSettings({ icalSubscriptions })} onReplaceIcalSubscriptionEvents={replaceIcalSubscriptionEvents} onRemoveIcalSubscriptionEvents={removeIcalSubscriptionEvents} onRecolorIcalSubscriptionEvents={recolorIcalSubscriptionEvents} onSyncIcalSubscriptions={() => void syncIcalSubscriptions()} />}
             {!["Life", "School", "Work", "Career", "Study Abroad", "Treasury", "Mastery", "Now", "Today", "Spaces", "Library", "Dashboard", "Tasks", "Navigation", "Calendar", "Kept", "Notes", "Brain", "Resources", "Settings"].includes(view) && <ComingSoon view={view} onFocus={() => setFocus(true)} />}
           </motion.div>
-        </AnimatePresence>
         </>}
       </main>
       {!focus && floatingFocusTask && <FloatingFocusDock task={floatingFocusTask} onResume={(session) => { updateFocusSession(floatingFocusTask.id, session); setActiveTaskId(floatingFocusTask.id); chooseNowTask(floatingFocusTask.id); setFocus(true); }} onUpdateSession={(session) => updateFocusSession(floatingFocusTask.id, session)} onEnd={() => updateFocusSession(floatingFocusTask.id, { remainingSeconds: getTaskFocusSeconds(floatingFocusTask), hasStarted: false, isRunning: false, halfwayPrompted: Boolean(floatingFocusTask.focusHalfwayPrompted) })} />}
@@ -5387,7 +5402,7 @@ function WorkspaceHubsEditor({
     <div className="workspace-hubs">
       <div className="workspace-hubs-head">
         <span className="settings-field-label">Hubs</span>
-        <p className="settings-note">Home, School, and Career are free. Work, Study Abroad, Treasury, and Mastery need Pro.</p>
+        <p className="settings-note">Home, School, and Career are free. Work, Study Abroad, Finance, and Mastery need Pro.</p>
       </div>
       {WORKSPACE_COLOR_OPTIONS.map(({ key, label, enableKey, navName }) => {
         const current = workspaceColorFor(settings, key);

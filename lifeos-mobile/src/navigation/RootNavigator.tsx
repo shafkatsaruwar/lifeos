@@ -49,6 +49,7 @@ import { FocusEnforcerSetupScreen } from "../screens/FocusEnforcerSetupScreen";
 import { FocusEnforcerSessionScreen } from "../screens/FocusEnforcerSessionScreen";
 import { FocusEnforcerHistoryScreen } from "../screens/FocusEnforcerHistoryScreen";
 import { CareerPageScreen } from "../screens/CareerPageScreen";
+import { FinanceScreen } from "../screens/FinanceScreen";
 import { CAREER_PAGE_ENABLED } from "../lib/careerPage";
 import { ExecutiveHomeScreen } from "../screens/ExecutiveHomeScreen";
 import { KeptScreen } from "../screens/KeptScreen";
@@ -82,6 +83,7 @@ const TAB_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
   WorkTab: "briefcase",
   CareerTab: "target",
   CareerPageTab: "briefcase",
+  FinanceTab: "credit-card",
   LibraryTab: "book-open",
 };
 
@@ -325,6 +327,8 @@ export function RootNavigator() {
   // Never register CareerTab if the screen module failed to load (OTA-safe).
   const careerReady = isCareerHubAvailable();
   const showCareerPage = CAREER_PAGE_ENABLED && isHubVisibleInNav("Career", settings);
+  // "Treasury" is the name Finance has in saved settings.
+  const showFinance = isHubVisibleInNav("Treasury", settings);
   const linking = buildLinking({ includeCareer: careerReady });
 
   const base = dark ? DarkTheme : DefaultTheme;
@@ -444,6 +448,9 @@ export function RootNavigator() {
                   : { display: "none", width: 0, height: 0, minWidth: 0, flex: 0, padding: 0 },
               }}
             />
+          ) : null}
+          {showFinance ? (
+            <Tab.Screen name="FinanceTab" component={FinanceScreen} options={{ title: "Finance", tabBarLabel: "Finance" }} />
           ) : null}
           <Tab.Screen
             name="LibraryTab"
