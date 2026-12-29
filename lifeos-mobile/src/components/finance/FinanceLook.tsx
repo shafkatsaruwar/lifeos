@@ -1,6 +1,6 @@
 import Feather from "@expo/vector-icons/Feather";
-import { useState, type ReactNode } from "react";
-import { ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, Animated, Easing, ImageBackground, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   KIND_LABELS,
@@ -85,41 +85,109 @@ export function BigMoney({ cents, size = 60 }: { cents: number; size?: number })
   );
 }
 
-/** Your accounts as a stack of cards. Tap to bring up the next one. */
+const CARD_COLORS = ["#F8CFA8", "#D58F68", "#B4644A"];
+
+/** Your accounts as a deck. Fling the top card either way, or tap it, and it goes to the back. */
 export function CardStack({ data, accounts, today, onEdit }: { data: FinanceData; accounts: Account[]; today: string; onEdit: (account: Account) => void }) {
-  const [at, setAt] = useState(0);
-  const index = at % accounts.length;
-  const account = accounts[index];
-  const shown = shownBalance(data, account, today);
-  const [dollars, cents] = splitMoney(shown.cents);
+  const { width: screen } = useWindowDimensions();
+  const [width, setWidth] = useState(350);
+  // Each turn gets a fresh drag, so the thrown card never flashes back on top.
+  const [turn, setTurn] = useState(() => ({ at: 0, drag: new Animated.ValueXY() }));
+  const calm = useRef(false);
+  const flying = useRef(false);
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then((on) => { calm.current = on; });
+  }, []);
+
+  const { drag } = turn;
   const behind = Math.min(2, accounts.length - 1);
+  const next = () => {
+    flying.current = false;
+    setTurn({ at: turn.at + 1, drag: new Animated.ValueXY() });
+  };
+  const fling = (side: number, y = 0) => {
+    if (!behind || flying.current) return;
+    if (calm.current) return next();
+    flying.current = true;
+    Animated.timing(drag, { toValue: { x: side * (screen + 60), y }, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: false }).start(next);
+  };
+  const settle = () => Animated.spring(drag, { toValue: { x: 0, y: 0 }, friction: 7, tension: 70, useNativeDriver: false }).start();
+  const live = useRef({ drag, behind, fling, settle });
+  live.current = { drag, behind, fling, settle };
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => live.current.behind > 0 && !flying.current && Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_, g) => live.current.drag.setValue({ x: g.dx, y: g.dy * 0.25 }),
+      onPanResponderRelease: (_, g) => {
+        const thrown = Math.abs(g.vx) > 0.3 && g.vx * g.dx > 0;
+        if (Math.abs(g.dx) > 80 || thrown) live.current.fling(Math.sign(g.dx), g.dy * 0.25);
+        else live.current.settle();
+      },
+      onPanResponderTerminate: () => live.current.settle(),
+    }),
+  ).current;
+
+  /** How a card `depth` places back sits. It steps forward as the top card leaves. */
+  const place = (depth: number) => {
+    const step = <T extends string | number>(value: (depth: number) => T) =>
+      drag.x.interpolate({ inputRange: [-150, 0, 150], outputRange: [value(depth - 1), value(depth), value(depth - 1)] as string[] | number[], extrapolate: "clamp" });
+    return {
+      backgroundColor: step((d) => CARD_COLORS[d]),
+      transform: [{ translateY: step((d) => d * -16) }, { scale: step((d) => 1 - (d * 28) / width) }],
+    };
+  };
+
+  const deck = Array.from({ length: behind + 1 }, (_, depth) => ({ depth, index: (turn.at + depth) % accounts.length })).reverse();
   return (
-    <View style={{ paddingTop: behind * 11 }}>
-      {behind > 1 ? <View style={[styles.behind, { top: 0, left: 28, right: 28, backgroundColor: "#B4644A" }]} /> : null}
-      {behind > 0 ? <View style={[styles.behind, { top: (behind - 1) * 11, left: 14, right: 14, backgroundColor: "#D58F68" }]} /> : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${account.name}, ${dollars}${cents}${shown.owed ? " owed" : ""}. Account ${index + 1} of ${accounts.length}`}
-        accessibilityHint={accounts.length > 1 ? "Shows the next account" : undefined}
-        onPress={() => setAt(index + 1)}
-        style={({ pressed }) => [styles.card, { transform: [{ scale: pressed ? 0.985 : 1 }] }]}
-      >
-        <View style={{ paddingRight: 48 }}>
-          <Text numberOfLines={1} style={styles.cardName}>{account.name}</Text>
-          <Text style={styles.cardKind}>{KIND_LABELS[account.kind]}</Text>
-        </View>
-        <View style={styles.cardFoot}>
-          <Text style={styles.cardMoney}>
-            {dollars}
-            <Text style={{ color: "rgba(58,20,32,0.68)" }}>{cents}</Text>
-            {shown.owed ? <Text style={styles.cardKind}>  owed</Text> : null}
-          </Text>
-          {accounts.length > 1 ? <Text style={styles.cardKind}>{index + 1} of {accounts.length}</Text> : null}
-        </View>
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Update ${account.name}`} hitSlop={6} onPress={() => onEdit(account)} style={[styles.cardEdit, { top: behind * 11 + 12 }]}>
-        <Feather name="edit-2" size={16} color="#3A1420" />
-      </Pressable>
+    <View style={{ marginTop: behind * 11 }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {/* Holds the last spot in the deck while the real cards step forward. */}
+      {behind ? <View style={[styles.card, styles.under, { backgroundColor: CARD_COLORS[behind], transform: [{ translateY: behind * -16 }, { scale: 1 - (behind * 28) / width }] }]} /> : null}
+      {deck.map(({ depth, index }) => {
+        const account = accounts[index];
+        const shown = shownBalance(data, account, today);
+        const [dollars, cents] = splitMoney(shown.cents);
+        const front = depth === 0;
+        return (
+          <Animated.View
+            key={account.id}
+            {...(front ? pan.panHandlers : null)}
+            pointerEvents={front ? "auto" : "none"}
+            accessibilityElementsHidden={!front}
+            importantForAccessibility={front ? "auto" : "no-hide-descendants"}
+            style={[
+              styles.card,
+              front
+                ? { transform: [{ translateX: drag.x }, { translateY: drag.y }, { rotate: drag.x.interpolate({ inputRange: [-screen, 0, screen], outputRange: ["-18deg", "0deg", "18deg"] }) }] }
+                : [styles.under, place(depth)],
+            ]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${account.name}, ${dollars}${cents}${shown.owed ? " owed" : ""}. Account ${index + 1} of ${accounts.length}`}
+              accessibilityHint={behind ? "Shows the next account" : undefined}
+              onPress={() => fling(-1)}
+              style={styles.cardFace}
+            >
+              <View style={{ paddingRight: 48 }}>
+                <Text numberOfLines={1} style={styles.cardName}>{account.name}</Text>
+                <Text style={styles.cardKind}>{KIND_LABELS[account.kind]}</Text>
+              </View>
+              <View style={styles.cardFoot}>
+                <Text style={styles.cardMoney}>
+                  {dollars}
+                  <Text style={{ color: "rgba(58,20,32,0.68)" }}>{cents}</Text>
+                  {shown.owed ? <Text style={styles.cardKind}>  owed</Text> : null}
+                </Text>
+                {behind ? <Text style={styles.cardKind}>{index + 1} of {accounts.length}</Text> : null}
+              </View>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Update ${account.name}`} hitSlop={6} onPress={() => onEdit(account)} style={styles.cardEdit}>
+              <Feather name="edit-2" size={16} color="#3A1420" />
+            </Pressable>
+          </Animated.View>
+        );
+      })}
     </View>
   );
 }
@@ -165,13 +233,14 @@ const styles = StyleSheet.create({
   glass: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: GLOW.glass },
   tabs: { flexDirection: "row", padding: 4, borderRadius: 24, backgroundColor: GLOW.glass },
   tab: { flex: 1, minHeight: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  behind: { position: "absolute", height: 60, borderRadius: 22 },
-  card: { minHeight: 124, borderRadius: 24, padding: 18, justifyContent: "space-between", backgroundColor: "#F8CFA8" },
+  card: { minHeight: 124, borderRadius: 24, backgroundColor: "#F8CFA8" },
+  under: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  cardFace: { flex: 1, minHeight: 124, padding: 18, justifyContent: "space-between" },
   cardName: { color: "#3A1420", fontSize: 16, fontWeight: "800" },
   cardKind: { color: "rgba(58,20,32,0.78)", fontSize: 13, fontWeight: "600" },
   cardFoot: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
   cardMoney: { color: "#3A1420", fontSize: 28, fontWeight: "700", letterSpacing: -0.8, fontVariant: ["tabular-nums"] },
-  cardEdit: { position: "absolute", right: 12, width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(58,20,32,0.1)" },
+  cardEdit: { position: "absolute", top: 12, right: 12, width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(58,20,32,0.1)" },
   bubblePanel: { borderRadius: 28, padding: 20, overflow: "hidden" },
   bubble: { position: "absolute", overflow: "hidden", alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 7, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(255,255,255,0.1)" },
   bubbleName: { color: GLOW.text, fontSize: 12, fontWeight: "600", textAlign: "center" },

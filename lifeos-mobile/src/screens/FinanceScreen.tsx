@@ -1,7 +1,8 @@
 import Feather from "@expo/vector-icons/Feather";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Keyboard, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/FinanceLock";
 import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
 import { StatementImport } from "../components/finance/StatementImport";
@@ -9,7 +10,7 @@ import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { BigMoney, CardStack, GlassButton, GlassTabs, GLOW, GlowHeader, IconDot, SpendingBubbles, warmAccent } from "../components/finance/FinanceLook";
 import { ActionButton, IconButton } from "../components/UI";
 import { useLifeOS } from "../lib/LifeOSContext";
-import { biometricCheck, biometricFor, biometricName, setBiometricFor } from "../lib/biometrics";
+import { biometricCheck, biometricFor, biometricName, biometricsNeedBuild, setBiometricFor } from "../lib/biometrics";
 import {
   accountForm,
   addMonths,
@@ -56,7 +57,8 @@ type PageProps = { data: FinanceData; today: string; open: (form: Form) => void;
 const dayLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const monthLabel = (month: string) => new Date(`${month}-15T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 
-export function FinanceScreen() {
+/** Settings opens this at the lock. `lockAt` changes on every visit so it works more than once. */
+export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number } } }) {
   const { theme, dark, user } = useLifeOS();
   const { contentMaxWidth } = useLayout();
   const { data, status, error, save } = useFinance(user.uid);
@@ -70,6 +72,16 @@ export function FinanceScreen() {
   const { here, open: unlocked, covered, refresh, lockNow } = useFinanceLock(lock);
   const hasAccounts = data.accounts.some((account) => !account.archived);
   const [scrolled, setScrolled] = useState(false);
+  const insets = useSafeAreaInsets();
+  const scroller = useRef<ScrollView>(null);
+  const glowEnd = useRef(420);
+  const lockAt = route?.params?.lockAt;
+  useEffect(() => {
+    if (!lockAt) return;
+    setTab("plan");
+    const timer = setTimeout(() => scroller.current?.scrollToEnd(), 350);
+    return () => clearTimeout(timer);
+  }, [lockAt]);
   const view = useMemo(() => overview(data, today), [data, today]);
   const add = (type?: Transaction["type"]) => setForm(hasAccounts ? transactionForm(data, today, undefined, type) : accountForm(data, today));
   const page = { data, today, open: setForm, save };
@@ -91,16 +103,17 @@ export function FinanceScreen() {
       {/* Pulling down shows more night sky, not a white gap. */}
       <View style={styles.sky} />
       <ScrollView
+        ref={scroller}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         scrollEventThrottle={64}
         onScroll={(event) => {
-          const next = event.nativeEvent.contentOffset.y > (tab === "overview" ? 420 : 100);
+          const next = event.nativeEvent.contentOffset.y > glowEnd.current - insets.top;
           if (next !== scrolled) setScrolled(next);
         }}
         contentContainerStyle={{ flexGrow: 1 }}
       >
-        <View style={{ backgroundColor: theme.bg }}>
+        <View style={{ backgroundColor: theme.bg }} onLayout={(event) => { glowEnd.current = event.nativeEvent.layout.height; }}>
           <GlowHeader>
             <View style={styles.between}>
               <Text accessibilityRole="header" style={styles.pageTitle}>Finance</Text>
@@ -126,7 +139,7 @@ export function FinanceScreen() {
             {error ? <Text accessibilityRole="alert" style={[styles.body, { color: theme.danger, fontWeight: "700" }]}>{error}</Text> : null}
             {status === "ready" ? (
               <>
-                {tab === "overview" ? <Overview {...page} view={view} add={add} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} /> : null}
+                {tab === "overview" ? <Overview {...page} view={view} add={add} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onTyping={() => scroller.current?.scrollTo({ y: glowEnd.current - insets.top - 12 })} /> : null}
                 {tab === "transactions" ? <Transactions {...page} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
                 {tab === "plan" ? <Plan {...page} onPin={setPinTask} /> : null}
               </>
@@ -246,8 +259,16 @@ function Balance({ data, today, open, view, add }: OverviewProps) {
 }
 
 /** Type it like you'd say it. Shows what it understood before you add it. */
-function QuickAdd({ data, today, open, save }: PageProps) {
+function QuickAdd({ data, today, open, save, onTyping }: PageProps & { onTyping: () => void }) {
   const { theme, dark } = useLifeOS();
+  const input = useRef<TextInput>(null);
+  const reveal = useRef(onTyping);
+  reveal.current = onTyping;
+  // The keyboard would cover the line that says what was added, so make room for it.
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", () => input.current?.isFocused() && reveal.current());
+    return () => shown.remove();
+  }, []);
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
   const [added, setAdded] = useState<{ tx: Transaction; summary: string } | null>(null);
@@ -270,6 +291,7 @@ function QuickAdd({ data, today, open, save }: PageProps) {
     <View style={{ gap: 9 }}>
       <View style={[styles.quickBar, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <TextInput
+          ref={input}
           accessibilityLabel="Quick add a transaction"
           value={text}
           onChangeText={(next) => { setText(next); setNote(""); setAdded(null); }}
@@ -300,7 +322,7 @@ function QuickAdd({ data, today, open, save }: PageProps) {
   );
 }
 
-function Overview({ data, today, open, save, view, add, goPlan, goActivity }: OverviewProps & { goPlan: () => void; goActivity: () => void }) {
+function Overview({ data, today, open, save, view, add, goPlan, goActivity, onTyping }: OverviewProps & { goPlan: () => void; goActivity: () => void; onTyping: () => void }) {
   const { theme } = useLifeOS();
   const [why, setWhy] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
@@ -360,7 +382,7 @@ function Overview({ data, today, open, save, view, add, goPlan, goActivity }: Ov
     <>
       {setup ? null : (
         <>
-          <QuickAdd data={data} today={today} open={open} save={save} />
+          <QuickAdd data={data} today={today} open={open} save={save} onTyping={onTyping} />
           <View style={{ flexDirection: "row", gap: 10 }}>
             {quick("Spent", "arrow-up-right", "expense")}
             {quick("Moved", "repeat", "transfer", true)}
@@ -492,19 +514,24 @@ function LockPanel({ data, onPin }: { data: FinanceData; onPin: (task: PinTask) 
     void biometricFor().then((saved) => setOn(Boolean(hash) && saved === hash));
   }, [hash]);
   const toggle = async (next: boolean) => {
+    if (!hash) return onPin("set");
     if (next && !(await biometricCheck())) return;
-    await setBiometricFor(next && hash ? hash : null);
+    await setBiometricFor(next ? hash : null);
     setOn(next);
   };
   return (
     <Panel title="PIN lock" action={hash ? "Change" : "Set a PIN"} onAction={() => onPin(hash ? "change" : "set")}>
       <Note>{hash ? "On, here and on the website. Finance locks when you're away from it for a minute." : "Keep out anyone who picks up your phone or laptop. One PIN works on both."}</Note>
-      {hash && name ? (
+      {name ? (
         <View style={[styles.row, styles.toggle, { borderTopColor: theme.border }]}>
-          <Text style={[styles.rowTitle, { color: theme.text }]}>Open with {name}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.rowTitle, { color: theme.text }]}>Open with {name}</Text>
+            {hash ? null : <Text style={{ color: theme.muted, fontSize: 13, marginTop: 2 }}>Set a PIN first. It&apos;s your backup.</Text>}
+          </View>
           <Switch accessibilityLabel={`Open with ${name}`} value={on} onValueChange={(next) => void toggle(next)} trackColor={{ true: warm }} />
         </View>
       ) : null}
+      {biometricsNeedBuild() ? <Note>Face ID needs the newest version of the app from TestFlight.</Note> : null}
       {hash ? <Row title="Turn off the PIN" onPress={() => onPin("remove")} /> : null}
     </Panel>
   );

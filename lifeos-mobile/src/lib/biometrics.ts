@@ -11,6 +11,9 @@ function api(): Api | null {
   return require("expo-local-authentication") as Api;
 }
 
+/** True on an install that is too old for Face ID. A new build fixes it, an update can't. */
+export const biometricsNeedBuild = () => !requireOptionalNativeModule("ExpoLocalAuthentication");
+
 /** "Face ID" or "Touch ID", or null when this device can't do it. */
 export async function biometricName(): Promise<string | null> {
   try {
