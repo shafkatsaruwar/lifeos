@@ -15,7 +15,7 @@ import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
   accountForm, addMonths, billForm, categoryForm, clearPending, formatMoney, HEALTH_TEXT, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, monthOf, monthStart, newId, nextPayday,
-  overview, packBubbles, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
+  overview, packBubbles, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
   transactionView, treasuryCategories, waitingSlices,
   type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type StatementRow, type Transaction, type Values,
 } from "@/lib/finance";
@@ -410,7 +410,7 @@ function QuickAdd({ data, today, open, save }: PageProps) {
             <button type="button" className="fin-link" onClick={() => open(transactionForm(data, today, current))}>Edit</button>{" "}
             <button type="button" className="fin-link" onClick={() => { save(dropRecord("transactions", added.tx.id)); setAdded(null); }}>Undo</button>
           </>
-        ) : "Try “+500 paycheck”, “43 groceries yesterday on Visa” or “moved 50 to savings”."}
+        ) : `Try “+500 paycheck”, “43 groceries yesterday” or “${quickExample(data)}”.`}
       </p>
     </form>
   );

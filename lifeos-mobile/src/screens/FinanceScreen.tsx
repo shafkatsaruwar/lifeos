@@ -30,6 +30,7 @@ import {
   paydayForm,
   REPEAT_LABELS,
   putRecord,
+  quickExample,
   reserveForm,
   shownBalance,
   spentIn,
@@ -315,7 +316,7 @@ function QuickAdd({ data, today, open, save, onTyping }: PageProps & { onTyping:
       </View>
       <View style={styles.quickNote}>
         <Text accessibilityLiveRegion="polite" style={{ flexShrink: 1, color: note ? theme.danger : theme.muted, fontSize: 14, lineHeight: 19 }}>
-          {note || ready?.summary || (added && current ? `Added. ${added.summary}` : "Or “+500 paycheck”, “moved 50 to savings”")}
+          {note || ready?.summary || (added && current ? `Added. ${added.summary}` : `Or “+500 paycheck”, “${quickExample(data)}”`)}
         </Text>
         {added && current ? (
           <>
