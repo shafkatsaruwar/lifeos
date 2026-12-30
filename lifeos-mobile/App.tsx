@@ -11,6 +11,7 @@ import {
   firebaseConfigured,
   loadWorkspace,
   saveNotebookPage,
+  protectHubs,
   saveSettings,
   saveWorkspacePart,
   subscribeWorkspacePart,
@@ -218,6 +219,7 @@ export default function App() {
       .then(async (next) => {
         cloudLoaded.current = true;
         cloudSettings.current = next.settings;
+        await protectHubs(user.uid, next.settings).catch((error) => console.warn("[LifeOS] hub switches not copied", error));
         next = {
           ...next,
           settings: mergeSettingsWithEnvironmentDefaults({}, next.settings),

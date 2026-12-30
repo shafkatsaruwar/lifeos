@@ -11,6 +11,7 @@ import { safeEmptyCareerHub, safeNormalizeCareerHub } from "./careerSafe";
 import { emptyTimeTracking, normalizeTimeTracking } from "./timeTracking";
 import { normalizeCalendars } from "./calendars";
 import { emptyNotebookHub } from "./notebooks";
+import { missingHubs, settingsWrites, withHubs } from "../../../lib/settingsPatch";
 
 /**
  * Public Firebase web client config (same project as the LifeOS web app).
@@ -208,6 +209,8 @@ export async function loadWorkspace(userId: string): Promise<Workspace> {
     }),
   );
 
+  const hubs = (await get(ref(database, `users/${userId}/hubs`))).val();
+
   const loaded = Object.fromEntries(values) as Workspace;
   const lifeRaw = (loaded.life && typeof loaded.life === "object" ? loaded.life : {}) as Record<string, unknown>;
   const schoolRaw = (loaded.school && typeof loaded.school === "object" ? loaded.school : {}) as Record<
@@ -223,7 +226,7 @@ export async function loadWorkspace(userId: string): Promise<Workspace> {
     classes: asArray(loaded.classes),
     brain: asArray(loaded.brain),
     resources: asArray(loaded.resources),
-    settings: { ...emptyWorkspace.settings, ...loaded.settings },
+    settings: withHubs({ ...emptyWorkspace.settings, ...loaded.settings }, hubs),
     life: {
       ...emptyWorkspace.life,
       habits: asArray(lifeRaw.habits),
@@ -266,10 +269,18 @@ export async function loadWorkspace(userId: string): Promise<Workspace> {
   };
 }
 
+/** Copies hub switches to where old copies of the app can't reach them. Does nothing once they're there. */
+export async function protectHubs(userId: string, settings: Workspace["settings"]) {
+  if (!database) return;
+  const hubs = ref(database, `users/${userId}/hubs`);
+  const missing = missingHubs(settings, (await get(hubs)).val());
+  if (Object.keys(missing).length) await update(hubs, missing);
+}
+
 /** Writes only these settings, leaving the rest as the cloud has them. Null removes one. */
 export async function saveSettings(userId: string, patch: Record<string, unknown>) {
   if (!database) return;
-  await update(ref(database, `users/${userId}/settings`), patch);
+  await update(ref(database, `users/${userId}`), settingsWrites(patch));
 }
 
 export async function saveWorkspacePart<K extends keyof Workspace>(
