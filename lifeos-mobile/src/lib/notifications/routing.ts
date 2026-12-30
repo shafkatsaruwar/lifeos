@@ -37,13 +37,12 @@ export function navigateFromNotification(payload: Partial<NotifPayload> | null |
     return;
   }
 
-  if ((category === "task" || category === "deadline" || category === "important") && id) {
-    const taskId = parseTaskRouteId(id);
-    if (taskId != null) {
-      navigationRef.navigate("TasksTab" as never, {
-        screen: "TaskDetail",
-        params: { taskId },
-      } as never);
+  // An alert about several tasks opens the list.
+  const toList = category === "task" && payload.path === "tasks";
+  if ((category === "task" || category === "deadline" || category === "important") && (id || toList)) {
+    const taskId = toList ? null : parseTaskRouteId(id);
+    if (toList || taskId != null) {
+      navigationRef.navigate("TasksTab" as never, (toList ? { screen: "TasksList" } : { screen: "TaskDetail", params: { taskId } }) as never);
       return;
     }
   }

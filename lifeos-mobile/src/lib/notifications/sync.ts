@@ -1,4 +1,5 @@
 import type { Workspace } from "../../types";
+import { toDateKey } from "../helpers";
 import { resolveNotificationPrefs } from "./prefs";
 import { focusEndPlan, planWorkspaceNotifications } from "./planner";
 import {
@@ -22,10 +23,11 @@ function fingerprint(workspace: Workspace) {
   const tasks = asList<Workspace["tasks"][number]>(workspace.tasks);
   const calendar = asList<Workspace["calendar"][number]>(workspace.calendar);
   const taskPart = tasks
-    .map((t) => `${t.id}:${t.due ?? ""}:${t.startTime ?? ""}:${t.done ? 1 : 0}:${t.canceled ? 1 : 0}:${t.priority ?? ""}:${t.status ?? ""}`)
+    .map((t) => `${t.id}:${t.title}:${t.project ?? ""}:${t.followUpDate ?? ""}:${t.due ?? ""}:${t.startTime ?? ""}:${t.done ? 1 : 0}:${t.canceled ? 1 : 0}:${t.priority ?? ""}:${t.status ?? ""}`)
     .join("|");
   const calPart = calendar.map((e) => `${e.id}:${e.start}`).join("|");
-  return `${prefs.enabled}:${JSON.stringify(prefs)}::${taskPart}::${calPart}`;
+  // The day is in here so nudges are planned afresh each morning.
+  return `${toDateKey(new Date())}:${prefs.enabled}:${JSON.stringify(prefs)}::${taskPart}::${calPart}`;
 }
 
 /** Debounced full reschedule of task/event notifications from workspace. */

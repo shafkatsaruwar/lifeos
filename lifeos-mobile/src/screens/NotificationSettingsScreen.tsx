@@ -125,6 +125,7 @@ export function NotificationSettingsScreen() {
           {(
             [
               ["tasks", "Tasks", "Open personal and work tasks"],
+              ["forgotten", "Forgotten tasks", "Inbox tasks with no date. A day later, then day 3, day 7, then Saturdays."],
               ["dueDates", "Due dates", "Due today / soon / overdue"],
               ["deadlines", "Deadlines", "Assignments, exams, applications"],
               ["calendar", "Calendar / events", "Upcoming events and reminders"],

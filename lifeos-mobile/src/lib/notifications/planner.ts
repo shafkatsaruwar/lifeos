@@ -1,5 +1,6 @@
 import type { CalendarEvent, NotificationLead, SettingsState, Task, Workspace } from "../../types";
 import { taskIsOpen, toDateKey } from "../helpers";
+import { planForgottenTasks } from "./forgotten";
 import { resolveNotificationPrefs } from "./prefs";
 import { LEAD_MS, type InboxItem, type PlannedNotification } from "./types";
 
@@ -149,6 +150,8 @@ export function planWorkspaceNotifications(workspace: Workspace, now = new Date(
       }
     }
   }
+
+  if (prefs.forgotten) planned.push(...planForgottenTasks(workspace.tasks, now));
 
   if (prefs.calendar) {
     for (const event of workspace.calendar) {
