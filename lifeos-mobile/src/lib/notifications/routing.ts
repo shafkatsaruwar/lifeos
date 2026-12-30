@@ -48,6 +48,16 @@ export function navigateFromNotification(payload: Partial<NotifPayload> | null |
     }
   }
 
+  if (category === "money") {
+    navigationRef.navigate("FinanceTab" as never);
+    return;
+  }
+
+  if (category === "career") {
+    navigationRef.navigate("CareerPageTab" as never);
+    return;
+  }
+
   if (category === "event") {
     navigationRef.navigate("CalendarTab" as never, { screen: "CalendarMain" } as never);
     return;

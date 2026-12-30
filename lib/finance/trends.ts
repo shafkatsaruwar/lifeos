@@ -7,7 +7,7 @@ import type { FinanceData, Transaction } from "./types";
  * Plain, blunt facts about spending. No AI and no guessing: a line only shows when there's enough
  * history to back it up, and it carries the entries it came from.
  */
-export type Talk = { id: string; tone: "bad" | "good" | "plain"; text: string; detail?: string; txs: Transaction[] };
+export type Talk = { id: string; tone: "bad" | "good" | "plain"; text: string; detail?: string; /** The same thing with no amounts, for a notification. */ buzz: string; txs: Transaction[] };
 
 /** Not ours to judge. */
 const PRIVATE = /zaka|sada[qk]|charit|donat|masjid|mosque|church|temple|tithe|parent|family|gift|medic|doctor|pharmac|hospital|dentist|clinic|therap/i;
@@ -55,7 +55,7 @@ export function readTrends(data: FinanceData, today: string): Trends {
   const income = data.transactions.filter((tx) => tx.type === "income" && tx.date >= start && tx.date <= today && tx.status === "posted").reduce((sum, tx) => sum + tx.cents, 0);
   const spent = total(sinceFirst);
   if (income > 0 && first <= addDays(start, 3) && spent - income >= 1000) {
-    found.push({ id: "income", tone: "bad", weight: (spent - income) * 3, text: `You spent ${dollars(spent - income)} more than you made this month.`, detail: `${dollars(income)} in, ${dollars(spent)} out.`, txs: [...sinceFirst].sort((a, b) => a.cents - b.cents) });
+    found.push({ id: "income", tone: "bad", weight: (spent - income) * 3, buzz: "You're spending more than you make this month.", text: `You spent ${dollars(spent - income)} more than you made this month.`, detail: `${dollars(income)} in, ${dollars(spent)} out.`, txs: [...sinceFirst].sort((a, b) => a.cents - b.cents) });
   }
 
   for (const category of data.categories) {
@@ -64,10 +64,10 @@ export function readTrends(data: FinanceData, today: string): Trends {
     const cents = total(now);
     if (category.budget > 0 && cents > category.budget) {
       seen.add(category.id);
-      found.push({ id: `over-${category.id}`, tone: "bad", weight: (cents - category.budget) * 3, text: `${category.name} is ${dollars(cents - category.budget)} over budget${left ? `, with ${left} ${left === 1 ? "day" : "days"} to go` : ""}.`, detail: `You said ${dollars(category.budget)}. You spent ${dollars(cents)}.`, txs: now });
+      found.push({ id: `over-${category.id}`, tone: "bad", weight: (cents - category.budget) * 3, buzz: `${category.name} blew its budget.`, text: `${category.name} is ${dollars(cents - category.budget)} over budget${left ? `, with ${left} ${left === 1 ? "day" : "days"} to go` : ""}.`, detail: `You said ${dollars(category.budget)}. You spent ${dollars(cents)}.`, txs: now });
     } else if (category.budget > 0 && cents >= category.budget * 0.8 && left >= 7) {
       seen.add(category.id);
-      found.push({ id: `near-${category.id}`, tone: "bad", weight: cents, text: `${category.name} is almost gone. ${dollars(category.budget - cents)} has to last ${left} days.`, txs: now });
+      found.push({ id: `near-${category.id}`, tone: "bad", weight: cents, buzz: `${category.name} is almost out of budget.`, text: `${category.name} is almost gone. ${dollars(category.budget - cents)} has to last ${left} days.`, txs: now });
     }
     if (!hasLastMonth || seen.has(category.id)) continue;
     const before = total(between(lastStart, lastEnd, spending).filter((tx) => tx.categoryId === category.id));
@@ -78,6 +78,7 @@ export function readTrends(data: FinanceData, today: string): Trends {
       id: `trend-${category.id}`,
       tone: change > 0 ? "bad" : "good",
       weight: Math.abs(change) * (change > 0 ? 2 : 1),
+      buzz: change > 0 ? `${category.name} is way up from last month.` : `${category.name} is down from last month. Nice.`,
       text: change > 0 ? `${category.name}: ${dollars(cents)} already. That's ${dollars(change)} more than this time last month.` : `${category.name} is down ${dollars(-change)} from this time last month. Keep it there.`,
       detail: `${dollars(before)} then, ${dollars(cents)} now.`,
       txs: now,
@@ -94,23 +95,23 @@ export function readTrends(data: FinanceData, today: string): Trends {
   for (const [place, txs] of places) {
     const cents = total(txs);
     if (txs.length < 4 || cents < 1500) continue;
-    found.push({ id: `place-${place}`, tone: "bad", weight: cents * 1.5, text: `${title(place)} got you ${times(txs.length)} in 30 days. ${dollars(cents)}.`, detail: first <= addDays(today, -29) ? `Keep that up and it's about ${dollars(Math.round((cents * 365) / 30 / 1000) * 1000)} a year.` : undefined, txs });
+    found.push({ id: `place-${place}`, tone: "bad", weight: cents * 1.5, buzz: `${title(place)} got you ${times(txs.length)} in 30 days.`, text: `${title(place)} got you ${times(txs.length)} in 30 days. ${dollars(cents)}.`, detail: first <= addDays(today, -29) ? `Keep that up and it's about ${dollars(Math.round((cents * 365) / 30 / 1000) * 1000)} a year.` : undefined, txs });
   }
 
   const forgot = sinceFirst.filter((tx) => tx.description === FORGOT);
-  if (total(forgot) >= 500) found.push({ id: "forgot", tone: "bad", weight: total(forgot) * 2, text: `${dollars(total(forgot))} vanished this month, and you couldn't say where.`, txs: forgot });
+  if (total(forgot) >= 500) found.push({ id: "forgot", tone: "bad", weight: total(forgot) * 2, buzz: "Some money vanished this month. Any idea where?", text: `${dollars(total(forgot))} vanished this month, and you couldn't say where.`, txs: forgot });
 
   if (first <= addDays(today, -34)) {
     const week = between(addDays(today, -6), today, choices);
     const usual = total(between(addDays(today, -34), addDays(today, -7), choices)) / 4;
     const change = total(week) - usual;
     if (usual > 0 && Math.abs(change) >= 2000 && Math.abs(change) >= usual * 0.25) {
-      found.push({ id: "week", tone: change > 0 ? "bad" : "good", weight: Math.abs(change) * (change > 0 ? 2 : 1), text: change > 0 ? `These 7 days cost you ${dollars(total(week))}. Your normal is ${dollars(usual)}.` : `Quiet week. ${dollars(total(week))}, and your normal is ${dollars(usual)}.`, detail: "Bills not counted.", txs: week });
+      found.push({ id: "week", tone: change > 0 ? "bad" : "good", weight: Math.abs(change) * (change > 0 ? 2 : 1), buzz: change > 0 ? "This week cost you more than usual." : "Quiet week for your wallet. Nice.", text: change > 0 ? `These 7 days cost you ${dollars(total(week))}. Your normal is ${dollars(usual)}.` : `Quiet week. ${dollars(total(week))}, and your normal is ${dollars(usual)}.`, detail: "Bills not counted.", txs: week });
     }
   }
 
   const big = between(start, today, choices).filter((tx) => tx.description !== FORGOT).sort((a, b) => a.cents - b.cents)[0];
-  if (big && -big.cents >= 5000) found.push({ id: "big", tone: "plain", weight: -big.cents / 2, text: `Your biggest hit this month: ${dollars(-big.cents)}, ${big.description}.`, txs: [big] });
+  if (big && -big.cents >= 5000) found.push({ id: "big", tone: "plain", weight: -big.cents / 2, buzz: `Your biggest hit this month: ${big.description}.`, text: `Your biggest hit this month: ${dollars(-big.cents)}, ${big.description}.`, txs: [big] });
 
   const rank = { bad: 0, plain: 1, good: 1 };
   const talk = found.sort((a, b) => rank[a.tone] - rank[b.tone] || b.weight - a.weight).map(({ weight: _, ...line }) => line);

@@ -13,6 +13,7 @@ import {
   openSystemNotificationSettings,
   requestNotificationPermission,
   resolveNotificationPrefs,
+  schedulePlanned,
   scheduleWorkspaceNotificationSync,
   withNotificationPrefs,
 } from "../lib/notifications";
@@ -64,6 +65,13 @@ export function NotificationSettingsScreen() {
     await patch({ enabled: true });
   };
 
+  const [tested, setTested] = useState(false);
+  const sendTest = async () => {
+    setTested(true);
+    await schedulePlanned([{ id: "test", title: "LifeOS", body: "It works. This is what an alert looks like.", fireAt: new Date(Date.now() + 5_000), payload: { category: "event", targetId: "test" } }]);
+    setTimeout(() => setTested(false), 6_000);
+  };
+
   const toggleLead = (lead: NotificationLead) => {
     const current = prefs.leads;
     const next = current.includes(lead) ? current.filter((l) => l !== lead) : [...current, lead];
@@ -81,7 +89,7 @@ export function NotificationSettingsScreen() {
         <Eyebrow>ALERTS</Eyebrow>
         <Title>Notifications</Title>
         <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 18, marginBottom: 8 }}>
-          Only the things that matter — due dates, deadlines, events, and focus. No spam.
+          Only the things that matter: due dates, events, focus, money and jobs. No spam.
         </Text>
 
         <Card>
@@ -104,6 +112,12 @@ export function NotificationSettingsScreen() {
               <Text style={{ color: theme.accent, fontWeight: "700" }}>Open system notification settings</Text>
             </Pressable>
           ) : null}
+          {prefs.enabled && permission === "granted" ? (
+            <Pressable accessibilityRole="button" onPress={() => void sendTest()} style={[styles.sysBtn, { borderColor: theme.border }]}>
+              <Feather name="bell" size={14} color={theme.accent} />
+              <Text style={{ color: theme.accent, fontWeight: "700" }}>{tested ? "Sent. Give it 5 seconds." : "Send me a test"}</Text>
+            </Pressable>
+          ) : null}
         </Card>
 
         <Card>
@@ -116,6 +130,9 @@ export function NotificationSettingsScreen() {
               ["calendar", "Calendar / events", "Upcoming events and reminders"],
               ["focus", "Focus sessions", "Session end and wrap-up"],
               ["important", "Important reminders", "High-priority items"],
+              ["careers", "Careers", "Job reminders, on the morning you picked"],
+              ["money", "Money", "Bills, payday, and real talk on Sundays"],
+              ["moneyDetails", "Show money details", "Puts names and amounts in the alert. Anyone who sees your lock screen can read them."],
             ] as const
           ).map(([key, label, hint], index, arr) => (
             <View key={key}>
@@ -127,7 +144,8 @@ export function NotificationSettingsScreen() {
                 </View>
                 <Switch
                   value={prefs[key]}
-                  disabled={!prefs.enabled}
+                  accessibilityLabel={label}
+                  disabled={!prefs.enabled || (key === "moneyDetails" && !prefs.money)}
                   onValueChange={(v) => void patch({ [key]: v })}
                   trackColor={{ true: theme.accent }}
                 />

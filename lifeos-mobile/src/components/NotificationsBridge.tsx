@@ -1,13 +1,26 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { AppState } from "react-native";
 import {
+  CAREER_PREFIX,
+  MONEY_PREFIX,
   Notifications,
   navigateFromNotification,
+  planCareerAlerts,
+  planMoneyAlerts,
+  replaceNotifications,
+  resolveNotificationPrefs,
   scheduleWorkspaceNotificationSync,
   type NotifPayload,
+  type PlannedNotification,
 } from "../lib/notifications";
 import { ensureNotificationHandler } from "../lib/notifications/schedule";
 import { useLifeOS } from "../lib/LifeOSContext";
+import { readField } from "../lib/careerField";
+import { CAREER_PAGE_ENABLED } from "../lib/careerPage";
+import { toDateKey } from "../lib/helpers";
+import { useMinute } from "../lib/house";
+import { useCareer } from "../lib/useCareer";
+import { useFinance } from "../lib/useFinance";
 
 /**
  * Keeps local schedules in sync with workspace data and routes notification taps.
@@ -50,5 +63,40 @@ export function NotificationsBridge() {
     };
   }, []);
 
+  const prefs = resolveNotificationPrefs(workspace.settings);
+  return (
+    <>
+      {prefs.enabled && prefs.money && workspace.settings.enableTreasuryOS !== false ? <MoneyAlerts details={prefs.moneyDetails} /> : null}
+      {prefs.enabled && prefs.careers && CAREER_PAGE_ENABLED ? <CareerAlerts /> : null}
+    </>
+  );
+}
+
+/** Keeps one kind of alert matching the data. Turning it off or signing out takes them all back. */
+function useAlerts(prefix: string, planned: PlannedNotification[] | null) {
+  const key = planned && JSON.stringify(planned);
+  const latest = useRef(planned);
+  latest.current = planned;
+  useEffect(() => {
+    if (key === null) return;
+    void replaceNotifications(prefix, latest.current ?? []);
+  }, [prefix, key]);
+  useEffect(() => () => void replaceNotifications(prefix, []), [prefix]);
+}
+
+function MoneyAlerts({ details }: { details: boolean }) {
+  const { user } = useLifeOS();
+  const { data, status } = useFinance(user.uid);
+  const today = toDateKey(useMinute());
+  const planned = useMemo(() => (status === "ready" ? planMoneyAlerts(data, today, details) : null), [data, status, today, details]);
+  useAlerts(MONEY_PREFIX, planned);
+  return null;
+}
+
+function CareerAlerts() {
+  const { user, workspace } = useLifeOS();
+  const { hub } = useCareer(user.uid, workspace.career);
+  const today = toDateKey(useMinute());
+  useAlerts(CAREER_PREFIX, useMemo(() => planCareerAlerts(readField(hub, today).seeds, today), [hub, today]));
   return null;
 }

@@ -4,7 +4,7 @@ import { DEFAULT_LEADS } from "./types";
 export function resolveNotificationPrefs(settings: SettingsState): Required<
   Pick<
     NotificationPrefs,
-    "enabled" | "tasks" | "dueDates" | "deadlines" | "calendar" | "focus" | "important"
+    "enabled" | "tasks" | "dueDates" | "deadlines" | "calendar" | "focus" | "important" | "money" | "moneyDetails" | "careers"
   >
 > & { leads: NotificationLead[]; permissionAskedAt?: string } {
   const n = settings.notifications ?? {};
@@ -16,6 +16,9 @@ export function resolveNotificationPrefs(settings: SettingsState): Required<
     calendar: n.calendar !== false,
     focus: n.focus !== false,
     important: n.important !== false,
+    money: n.money !== false,
+    moneyDetails: n.moneyDetails === true,
+    careers: n.careers !== false,
     leads: n.leads?.length ? n.leads : DEFAULT_LEADS,
     permissionAskedAt: n.permissionAskedAt,
   };

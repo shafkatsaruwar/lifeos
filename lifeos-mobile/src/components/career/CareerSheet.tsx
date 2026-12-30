@@ -100,7 +100,7 @@ export function SeedSheet({ seed, today, remindFirst, error, onChange, onClose }
         {([["Tomorrow", 1], ["In 3 days", 3], ["In a week", 7]] as const).map(([name, days]) => <Pill key={name} quiet disabled={busy} label={name} onPress={() => void run(remind(seed.id, addDays(today, days)))} />)}
         {seed.due ? <Pill quiet disabled={busy} label="Clear it" onPress={() => void run(remind(seed.id, null))} /> : null}
       </View>
-      <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 18 }}>It shows up here on that day. No phone alert.</Text>
+      <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 18 }}>It shows up here on that day. Your phone buzzes at 9 that morning if notifications are on.</Text>
     </View>
   );
   return (

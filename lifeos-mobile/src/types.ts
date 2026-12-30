@@ -300,6 +300,12 @@ export type NotificationPrefs = {
   calendar?: boolean;
   focus?: boolean;
   important?: boolean;
+  /** Bills, payday and the Sunday money line. */
+  money?: boolean;
+  /** Put names and amounts in money alerts. Off unless asked for. */
+  moneyDetails?: boolean;
+  /** Reminders set on job applications. */
+  careers?: boolean;
   /** Which offsets to schedule (capped per item to avoid spam). */
   leads?: NotificationLead[];
   /** ISO — set when we’ve asked for OS permission once. */
