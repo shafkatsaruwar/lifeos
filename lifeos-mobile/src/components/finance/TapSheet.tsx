@@ -154,13 +154,7 @@ export function TapSheet({ data, today, start, save, onNewDebt, onFixBalance, on
                 {small(days.find((item) => item.day === tap.day)?.label ?? "Today", "Switches between today and yesterday", nextDay)}
               </View>
 
-              <View style={styles.pad}>
-                {KEYS.map((key) => (
-                  <Pressable key={key} accessibilityRole="button" accessibilityLabel={key === "back" ? "Delete" : key === "." ? "Point" : key} onPress={() => change((now) => ({ ...now, amount: pressKey(now.amount, key) }))} onLongPress={key === "back" ? () => set({ amount: "" }) : undefined} style={({ pressed }) => [styles.key, { height: keyHeight }, pressed && { backgroundColor: GLOW.glass }]}>
-                    {key === "back" ? <Feather name="delete" size={25} color={GLOW.text} /> : <Text style={styles.keyText}>{key}</Text>}
-                  </Pressable>
-                ))}
-              </View>
+              <KeyPad height={keyHeight} onKey={(key) => change((now) => ({ ...now, amount: pressKey(now.amount, key) }))} onClear={() => set({ amount: "" })} />
 
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: !view.make }} disabled={!view.make} onPress={finish} style={({ pressed }) => [styles.go, !view.make && styles.glass, { opacity: pressed ? 0.8 : 1 }]}>
                 <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.goText, !view.make && { color: GLOW.text }]}>{warning ? LOG_ANYWAY : view.button}</Text>
@@ -173,7 +167,19 @@ export function TapSheet({ data, today, start, save, onNewDebt, onFixBalance, on
   );
 }
 
-const styles = StyleSheet.create({
+export function KeyPad({ height, onKey, onClear }: { height: number; onKey: (key: string) => void; onClear: () => void }) {
+  return (
+    <View style={styles.pad}>
+      {KEYS.map((key) => (
+        <Pressable key={key} accessibilityRole="button" accessibilityLabel={key === "back" ? "Delete" : key === "." ? "Point" : key} onPress={() => onKey(key)} onLongPress={key === "back" ? onClear : undefined} style={({ pressed }) => [styles.key, { height }, pressed && { backgroundColor: GLOW.glass }]}>
+          {key === "back" ? <Feather name="delete" size={25} color={GLOW.text} /> : <Text style={styles.keyText}>{key}</Text>}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export const styles = StyleSheet.create({
   page: { flex: 1, width: "100%", maxWidth: 460, alignSelf: "center", paddingHorizontal: 20, gap: 12 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
   middle: { flex: 1, minHeight: 96, justifyContent: "center", alignItems: "center" },

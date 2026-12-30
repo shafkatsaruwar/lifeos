@@ -245,7 +245,7 @@ export function payBillForm(data: FinanceData, today: string, bill: Bill, due: s
     submitLabel: "Mark paid",
     initial: { how: "new", amount: moneyInput(bill.cents), accountId: bill.accountId ?? firstSpendable(data) ?? "", date: today },
     fields: [
-      { key: "how", label: "Did LifeOS already count it?", type: "choice", options: [{ value: "new", label: "No, add the payment" }, { value: "recorded", label: "Yes, it's already in" }], hint: "Pick yes if it's in your transactions, or the balance you typed in was after you paid." },
+      { key: "how", label: "Did LifeOS already count it?", type: "choice", options: [{ value: "new", label: "No, add the payment" }, { value: "recorded", label: "Yes, it's already in" }], hint: "Pick yes if it's in your transactions, or the balance you typed in was after you paid.", show: () => !bill.plan },
       { key: "amount", label: "Amount paid", type: "money", show: adding },
       { key: "accountId", label: "Paid from", type: "choice", options: accountOptions(data, [bill.accountId], (account) => account.id !== bill.toAccountId && account.kind !== "debt"), show: adding },
       { key: "date", label: "Date paid", type: "date", show: adding },

@@ -5,6 +5,7 @@ import { Animated, Keyboard, Pressable, ScrollView, StyleSheet, Switch, Text, Te
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/FinanceLock";
 import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
+import { PlanSheet } from "../components/finance/PlanSheet";
 import { TapSheet, type TapStart } from "../components/finance/TapSheet";
 import { StatementImport } from "../components/finance/StatementImport";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
@@ -14,6 +15,7 @@ import { ActionButton, IconButton } from "../components/UI";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { biometricCheck, biometricFor, biometricName, biometricsNeedBuild, setBiometricFor } from "../lib/biometrics";
 import {
+  type Account,
   accountForm,
   addMonths,
   billForm,
@@ -32,7 +34,11 @@ import {
   notEnough,
   oneLine,
   overBudget,
+  owedOn,
   parseQuick,
+  planFor,
+  planLine,
+  planProgress,
   payBillForm,
   paydayForm,
   REPEAT_LABELS,
@@ -44,6 +50,7 @@ import {
   shownBalance,
   spentIn,
   starterCategories,
+  stopPlan,
   transactionForm,
   transactionView,
   spendingSlices,
@@ -69,9 +76,10 @@ import { useStrip } from "../lib/useStrip";
 const CORNER = 32;
 const SHEET_SWAP_MS = 450;
 type Tab = "overview" | "transactions" | "plan";
-type PageProps = { data: FinanceData; today: string; open: (form: Form) => void; tap: (start: TapStart) => void; save: (patch: FinancePatch) => void };
+type PageProps = { plan: (account: Account) => void; data: FinanceData; today: string; open: (form: Form) => void; tap: (start: TapStart) => void; save: (patch: FinancePatch) => void };
 
 const dayLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+const dayLabelYear = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 const monthLabel = (month: string) => new Date(`${month}-15T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 
 /** Settings opens this at the lock. `lockAt` changes on every visit so it works more than once. */
@@ -85,6 +93,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
   const [tab, setTab] = useState<Tab>("overview");
   const [form, setForm] = useState<Form | null>(null);
   const [tapping, setTapping] = useState<TapStart | null>(null);
+  const [planning, setPlanning] = useState<Account | null>(null);
   const [importing, setImporting] = useState(false);
   const [pinTask, setPinTask] = useState<PinTask | null>(null);
   const lock = data.settings.lock;
@@ -110,7 +119,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
     setTapping(null);
     setTimeout(() => setForm(next), SHEET_SWAP_MS);
   };
-  const page = { data, today, open: setForm, tap: setTapping, save };
+  const page = { data, today, open: setForm, tap: setTapping, plan: setPlanning, save };
 
   if (status === "ready" && lock && !unlocked) {
     return (
@@ -184,6 +193,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
         </FinanceSheet>
       ) : null}
       {tapping ? <TapSheet data={data} today={today} start={tapping} save={save} onNewDebt={() => swapTo(debtForm(data, today))} onFixBalance={(account) => swapTo(accountForm(data, today, account))} onClose={() => setTapping(null)} /> : null}
+      {planning ? <PlanSheet data={data} today={today} account={planning} save={save} onClose={() => setPlanning(null)} /> : null}
       {form ? <FinanceForm form={form} onSave={save} onClose={() => setForm(null)} /> : null}
       {importing ? <StatementImport data={data} onSave={save} onClose={() => setImporting(false)} /> : null}
     </View>
@@ -283,7 +293,7 @@ function Balance({ data, today, open, tap, view }: OverviewProps) {
 }
 
 /** Type it like you'd say it. Shows what it understood before you add it. */
-function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> & { onTyping: () => void }) {
+function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap" | "plan"> & { onTyping: () => void }) {
   const { theme } = useLifeOS();
   const input = useRef<TextInput>(null);
   const reveal = useRef(onTyping);
@@ -416,7 +426,7 @@ function RealTalk({ data, today, open, onImport }: Pick<PageProps, "data" | "tod
   );
 }
 
-function Overview({ data, today, open, tap, save, view, goPlan, goActivity, onImport, onTyping }: OverviewProps & { onImport: () => void; goPlan: () => void; goActivity: () => void; onTyping: () => void }) {
+function Overview({ data, today, open, tap, plan, save, view, goPlan, goActivity, onImport, onTyping }: OverviewProps & { onImport: () => void; goPlan: () => void; goActivity: () => void; onTyping: () => void }) {
   const { theme } = useLifeOS();
   const [why, setWhy] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
@@ -427,10 +437,12 @@ function Overview({ data, today, open, tap, save, view, goPlan, goActivity, onIm
   const list = Boolean(data.settings.spendingList);
   const slices = spendingSlices(data, monthOf(today), list ? Infinity : undefined);
   const recent = data.transactions.filter((tx) => tx.date <= today).slice(0, 5);
+  const unplanned = accounts.filter((account) => owedOn(data, account, today) && !planFor(data, account.id));
   const steps = [
     { done: safe.hasPayday, label: "Say when payday is", go: () => open(paydayForm(today)) },
-    { done: data.bills.length > 0, label: "Add your rent or a bill", go: () => open(billForm(data, today)) },
+    { done: data.bills.some((bill) => !bill.plan), label: "Add your rent or a bill", go: () => open(billForm(data, today)) },
     { done: data.categories.length > 0, label: "Pick your spending categories", go: () => { save(starterCategories()); goPlan(); } },
+    { done: !unplanned.length, label: unplanned.length === 1 ? `Plan how to pay off ${unplanned[0].name}` : "Plan how to pay off what you owe", go: () => (unplanned.length === 1 ? plan(unplanned[0]) : goPlan()) },
   ].filter((step) => !step.done);
   const facts = [
     ["Money in this month", view.income],
@@ -642,16 +654,40 @@ function LockPanel({ data, onPin }: { data: FinanceData; onPin: (task: PinTask) 
   );
 }
 
-function Plan({ data, today, open, save, onPin }: PageProps & { onPin: (task: PinTask) => void }) {
+function Plan({ data, today, open, plan, save, onPin }: PageProps & { onPin: (task: PinTask) => void }) {
   const month = monthOf(today);
   const categories = data.categories.filter((category) => !category.archived);
-  const bills = data.bills.filter((bill) => !bill.archived);
+  const bills = data.bills.filter((bill) => !bill.archived && !bill.plan);
+  const debts = data.accounts.filter((account) => !account.archived && (owedOn(data, account, today) || planFor(data, account.id)));
   const loose = spentIn(data, month, null);
   const payday = nextPayday(data, today);
   return (
     <>
       <Panel title="Payday" action={payday ? "Change" : "Set"} onAction={() => open(paydayForm(today, data.settings.payday))}>
         <Note>{payday && data.settings.payday ? `Next one is ${dayLabel(payday)}. ${REPEAT_LABELS[data.settings.payday.repeat]}.` : "Not set. Safe to spend plans for the next 30 days until it is."}</Note>
+      </Panel>
+      <Panel title="Paying it off" action="Add" onAction={() => open(debtForm(data, today))}>
+        {debts.map((account) => {
+          const bill = planFor(data, account.id);
+          if (!bill) return <Row key={account.id} title={account.name} detail="No plan yet" amount={formatMoney(owedOn(data, account, today))} amountNote="owed" onPress={() => plan(account)} action="Plan it" actionLabel={`Plan how to pay off ${account.name}`} onAction={() => plan(account)} />;
+          const going = planProgress(data, bill, today);
+          return (
+            <Row
+              key={account.id}
+              title={account.name}
+              progress={going.share}
+              detail={planLine(going, dayLabelYear)}
+              late={going.late > 0}
+              amount={formatMoney(going.owed)}
+              amountNote="left"
+              onPress={going.done ? undefined : () => plan(account)}
+              action={going.done ? "Clear" : undefined}
+              actionLabel={`Clear the ${account.name} plan`}
+              onAction={() => save(stopPlan(bill))}
+            />
+          );
+        })}
+        {debts.length ? null : <Note>Owe somebody? Add it, pick a number, and see the day it&apos;s gone.</Note>}
       </Panel>
       <Panel title={`${monthLabel(month)} budget`} action="Add" onAction={() => open(categoryForm())}>
         {categories.length ? (

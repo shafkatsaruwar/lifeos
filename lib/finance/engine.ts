@@ -55,12 +55,35 @@ export function isPaid(data: FinanceData, bill: Bill, date: string): boolean {
   return paid === "recorded" || Boolean(paid && data.transactions.some((tx) => tx.id === paid));
 }
 
+/**
+ * What's left of a payoff plan's payments. Anything paid toward the debt covers them in order, however it
+ * was logged, and so does typing in a lower balance. The last one is only what's left.
+ */
+function planDue(data: FinanceData, bill: Bill, before: string, today: string): BillDue[] {
+  const plan = bill.plan!;
+  const account = data.accounts.find((item) => item.id === bill.toAccountId && !item.archived);
+  if (!account) return [];
+  const sent = data.transactions.filter((tx) => tx.type === "transfer" && tx.toAccountId === account.id && (tx.date > plan.day || (tx.date === plan.day && tx.source === "manual" && tx.postedAt > plan.at)) && (tx.status === "pending" || tx.date <= today));
+  const waiting = sum(sent.filter((tx) => tx.status === "pending"), (tx) => tx.cents);
+  let left = Math.max(0, -balanceOf(data, account, today) - waiting);
+  let covered = Math.max(sum(sent, (tx) => tx.cents), plan.owed - left);
+  const due: BillDue[] = [];
+  for (const date of occurrences(bill.due, bill.repeat, before)) {
+    const cents = Math.min(left, Math.max(0, bill.cents - covered));
+    covered = Math.max(0, covered - bill.cents);
+    if (cents > 0) due.push({ bill: { ...bill, cents }, date, overdue: date < today });
+    left -= cents;
+    if (left <= 0) break;
+  }
+  return due;
+}
+
 /** Unpaid bills due before a day, overdue ones included, soonest first. */
 export function billsDue(data: FinanceData, before: string, today: string): BillDue[] {
   return data.bills
     .filter((bill) => !bill.archived)
     .flatMap((bill) =>
-      occurrences(bill.due, bill.repeat, before)
+      bill.plan ? planDue(data, bill, before, today) : occurrences(bill.due, bill.repeat, before)
         .filter((date) => !isPaid(data, bill, date))
         .map((date) => ({ bill, date, overdue: date < today })),
     )

@@ -16,6 +16,8 @@ export type Account = {
   balanceAt: string;
   /** Credit cards: old debt being paid down over time. Only charges above it are set aside. */
   carried?: number;
+  /** Yearly interest on money owed, as a percent. Only used to estimate. */
+  rate?: number;
   /** Counts toward emergency savings. */
   emergency?: boolean;
   archived?: boolean;
@@ -57,6 +59,8 @@ export type Bill = {
   categoryId?: string;
   /** Due day → transaction id, or "recorded" when the payment was already in the list. */
   paid?: Record<string, string>;
+  /** A payoff plan: what was owed when it was set, the most ever owed on it, and when. It stops by itself at zero. */
+  plan?: { owed: number; total: number; at: string; day: string };
   archived?: boolean;
 };
 
