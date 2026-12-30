@@ -5,6 +5,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, V
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/FinanceLock";
 import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
+import { TapSheet, type TapStart } from "../components/finance/TapSheet";
 import { StatementImport } from "../components/finance/StatementImport";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { BigMoney, CardStack, GlassButton, GlassTabs, GLOW, GlowSky, IconDot, SpendingPanel, warmAccent } from "../components/finance/FinanceLook";
@@ -17,6 +18,7 @@ import {
   billForm,
   categoryForm,
   clearPending,
+  debtForm,
   dropRecord,
   formatMoney,
   HEALTH_TEXT,
@@ -54,8 +56,9 @@ import { useLayout } from "../lib/layout";
 import { useFinance } from "../lib/useFinance";
 
 const CORNER = 32;
+const SHEET_SWAP_MS = 450;
 type Tab = "overview" | "transactions" | "plan";
-type PageProps = { data: FinanceData; today: string; open: (form: Form) => void; save: (patch: FinancePatch) => void };
+type PageProps = { data: FinanceData; today: string; open: (form: Form) => void; tap: (start: TapStart) => void; save: (patch: FinancePatch) => void };
 
 const dayLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const monthLabel = (month: string) => new Date(`${month}-15T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
@@ -69,6 +72,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
   const tabBarPad = useFloatingTabBarContentPadding(28);
   const [tab, setTab] = useState<Tab>("overview");
   const [form, setForm] = useState<Form | null>(null);
+  const [tapping, setTapping] = useState<TapStart | null>(null);
   const [importing, setImporting] = useState(false);
   const [pinTask, setPinTask] = useState<PinTask | null>(null);
   const lock = data.settings.lock;
@@ -88,8 +92,13 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
     return () => clearTimeout(timer);
   }, [lockAt]);
   const view = useMemo(() => overview(data, today), [data, today]);
-  const add = (type?: Transaction["type"]) => setForm(hasAccounts ? transactionForm(data, today, undefined, type) : accountForm(data, today));
-  const page = { data, today, open: setForm, save };
+  const add = () => setForm(hasAccounts ? transactionForm(data, today) : accountForm(data, today));
+  // iOS drops a sheet that opens while another is still closing.
+  const newDebt = () => {
+    setTapping(null);
+    setTimeout(() => setForm(debtForm(data, today)), SHEET_SWAP_MS);
+  };
+  const page = { data, today, open: setForm, tap: setTapping, save };
 
   if (status === "ready" && lock && !unlocked) {
     return (
@@ -110,7 +119,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
             <View style={styles.topRow}>
               <GlassTabs value={tab} onChange={setTab} options={[{ key: "overview", label: "Overview" }, { key: "transactions", label: "Activity" }, { key: "plan", label: "Plan" }]} />
               {lock ? <GlassButton icon="lock" label="Lock Finance" onPress={lockNow} /> : null}
-              <GlassButton icon="plus" label={hasAccounts ? "Add transaction" : "Add an account"} onPress={() => add()} />
+              <GlassButton icon="plus" label={hasAccounts ? "Add transaction" : "Add an account"} onPress={add} />
             </View>
           ) : null}
           {status === "loading" ? <Text style={[styles.body, { color: GLOW.soft }]}>Opening your finances…</Text> : null}
@@ -132,7 +141,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
         >
           {balance ? (
             <View onLayout={(event) => setBalanceHeight(event.nativeEvent.layout.height)} style={styles.balance}>
-              <View style={column}><Balance {...page} view={view} add={add} /></View>
+              <View style={column}><Balance {...page} view={view} /></View>
             </View>
           ) : null}
           <View style={[styles.sheet, { backgroundColor: theme.bg, paddingBottom: tabBarPad }]}>
@@ -140,7 +149,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
               {error ? <Text accessibilityRole="alert" style={[styles.body, { color: theme.danger, fontWeight: "700" }]}>{error}</Text> : null}
               {status === "ready" ? (
                 <>
-                  {tab === "overview" ? <Overview {...page} view={view} add={add} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onTyping={() => scroller.current?.scrollTo({ y: balanceHeight })} /> : null}
+                  {tab === "overview" ? <Overview {...page} view={view} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onTyping={() => scroller.current?.scrollTo({ y: balanceHeight })} /> : null}
                   {tab === "transactions" ? <Transactions {...page} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
                   {tab === "plan" ? <Plan {...page} onPin={setPinTask} /> : null}
                 </>
@@ -162,6 +171,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
           />
         </FinanceSheet>
       ) : null}
+      {tapping ? <TapSheet data={data} today={today} start={tapping} save={save} onNewDebt={newDebt} onClose={() => setTapping(null)} /> : null}
       {form ? <FinanceForm form={form} onSave={save} onClose={() => setForm(null)} /> : null}
       {importing ? <StatementImport data={data} onSave={save} onClose={() => setImporting(false)} /> : null}
     </View>
@@ -227,10 +237,10 @@ function Note({ children }: { children: ReactNode }) {
   return <Text style={[styles.body, styles.note, { color: theme.muted }]}>{children}</Text>;
 }
 
-type OverviewProps = PageProps & { view: ReturnType<typeof overview>; add: (type?: Transaction["type"]) => void };
+type OverviewProps = PageProps & { view: ReturnType<typeof overview> };
 
 /** The number, on the glow. */
-function Balance({ data, today, open, view, add }: OverviewProps) {
+function Balance({ data, today, open, tap, view }: OverviewProps) {
   const { safe, health } = view;
   const accounts = data.accounts.filter((account) => !account.archived);
   if (health === "setup") {
@@ -238,7 +248,7 @@ function Balance({ data, today, open, view, add }: OverviewProps) {
       <View style={{ gap: 16, paddingVertical: 14 }}>
         <Text style={styles.invite}>Let&apos;s find out what&apos;s safe to spend.</Text>
         <Text style={[styles.body, { color: GLOW.soft }]}>{HEALTH_TEXT.setup.text} You type in the balance, so there&apos;s no bank login to share.</Text>
-        <Pressable accessibilityRole="button" onPress={() => (accounts.length ? open(accountForm(data, today)) : add())} style={styles.start}>
+        <Pressable accessibilityRole="button" onPress={() => open(accountForm(data, today))} style={styles.start}>
           <Text style={{ color: "#3A1420", fontSize: 16, fontWeight: "800" }}>Add an account</Text>
         </Pressable>
       </View>
@@ -255,13 +265,13 @@ function Balance({ data, today, open, view, add }: OverviewProps) {
           </Text>
         </View>
       </View>
-      <CardStack data={data} accounts={accounts} today={today} onEdit={(account) => open(accountForm(data, today, account))} />
+      <CardStack data={data} accounts={accounts} today={today} onEdit={(account) => open(accountForm(data, today, account))} onPay={(account) => tap({ kind: "paid", toId: account.id })} />
     </>
   );
 }
 
 /** Type it like you'd say it. Shows what it understood before you add it. */
-function QuickAdd({ data, today, open, save, onTyping }: PageProps & { onTyping: () => void }) {
+function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> & { onTyping: () => void }) {
   const { theme, dark } = useLifeOS();
   const input = useRef<TextInput>(null);
   const reveal = useRef(onTyping);
@@ -324,7 +334,7 @@ function QuickAdd({ data, today, open, save, onTyping }: PageProps & { onTyping:
   );
 }
 
-function Overview({ data, today, open, save, view, add, goPlan, goActivity, onTyping }: OverviewProps & { goPlan: () => void; goActivity: () => void; onTyping: () => void }) {
+function Overview({ data, today, open, tap, save, view, goPlan, goActivity, onTyping }: OverviewProps & { goPlan: () => void; goActivity: () => void; onTyping: () => void }) {
   const { theme } = useLifeOS();
   const [why, setWhy] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
@@ -368,16 +378,15 @@ function Overview({ data, today, open, save, view, add, goPlan, goActivity, onTy
       />
     );
   };
-  const quick = (label: string, icon: "arrow-up-right" | "repeat" | "arrow-down-left", type: Transaction["type"], short?: boolean) => (
+  const quick = (label: string, icon: "arrow-up-right" | "corner-up-left" | "arrow-down-left", kind: TapStart["kind"]) => (
     <Pressable
       key={label}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={() => add(type)}
-      style={({ pressed }) => [styles.quick, short ? { width: 54, paddingHorizontal: 0 } : { flex: 1 }, { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
+      onPress={() => tap({ kind })}
+      style={({ pressed }) => [styles.quick, { flex: 1, gap: 6, paddingHorizontal: 6, backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
     >
-      <Feather name={icon} size={18} color={theme.text} />
-      {short ? null : <Text style={{ color: theme.text, fontSize: 15, fontWeight: "800" }}>{label}</Text>}
+      <Feather name={icon} size={17} color={theme.text} />
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color: theme.text, fontSize: 14, fontWeight: "800" }}>{label}</Text>
     </Pressable>
   );
 
@@ -387,9 +396,9 @@ function Overview({ data, today, open, save, view, add, goPlan, goActivity, onTy
         <>
           <QuickAdd data={data} today={today} open={open} save={save} onTyping={onTyping} />
           <View style={{ flexDirection: "row", gap: 10 }}>
-            {quick("Spent", "arrow-up-right", "expense")}
-            {quick("Moved", "repeat", "transfer", true)}
-            {quick("Got paid", "arrow-down-left", "income")}
+            {quick("Spent", "arrow-up-right", "spent")}
+            {quick("Paid back", "corner-up-left", "paid")}
+            {quick("Got paid", "arrow-down-left", "got")}
           </View>
           <View style={[styles.panel, styles.whyPanel, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: why }} onPress={() => setWhy(!why)} style={[styles.between, { minHeight: 56 }]}>
