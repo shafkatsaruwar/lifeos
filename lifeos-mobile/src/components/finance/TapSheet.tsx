@@ -2,7 +2,7 @@ import Feather from "@expo/vector-icons/Feather";
 import { useState } from "react";
 import { Animated, ImageBackground, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { dropRecord, formatMoney, notEnough, pressKey, putRecord, readTap, TAP_KINDS, tapDays, typedMoney, type Account, type FinanceData, type FinancePatch, type Short, type Tap } from "../../lib/finance";
+import { dropRecord, formatMoney, LOG_ANYWAY, notEnough, overBudget, pressKey, putRecord, readTap, TAP_KINDS, tapDays, typedMoney, type Account, type FinanceData, type FinancePatch, type Short, type Tap, type Warning } from "../../lib/finance";
 import { useLifeOS } from "../../lib/LifeOSContext";
 import { useJiggle } from "../../lib/useJiggle";
 import { FEATHER, GLOW, GLOW_ART, GlassButton, GlassTabs } from "./FinanceLook";
@@ -22,9 +22,11 @@ export function TapSheet({ data, today, start, save, onNewDebt, onFixBalance, on
   const [tap, setTap] = useState<Tap>({ amount: "", day: today, ...start });
   const [done, setDone] = useState<{ id: string; title: string; after: string } | null>(null);
   const [short, setShort] = useState<Short | null>(null);
+  const [warning, setWarning] = useState<Warning | null>(null);
   const shake = useJiggle();
   const change = (next: (now: Tap) => Tap) => {
     setShort(null);
+    setWarning(null);
     setTap(next);
   };
   const set = (more: Partial<Tap>) => change((now) => ({ ...now, ...more }));
@@ -40,6 +42,13 @@ export function TapSheet({ data, today, start, save, onNewDebt, onFixBalance, on
       void shake.jiggle();
       return;
     }
+    const warn = warning ? null : overBudget(data, tx, today);
+    if (warn) {
+      setWarning(warn);
+      void shake.jiggle();
+      return;
+    }
+    setWarning(null);
     save(putRecord("transactions", tx));
     setDone({ id: tx.id, title: view.button, after: view.after });
   };
@@ -84,13 +93,21 @@ export function TapSheet({ data, today, start, save, onNewDebt, onFixBalance, on
               </View>
 
               <Animated.View style={[styles.middle, shake.style]}>
-                <Text accessibilityLabel={`Amount, ${typedMoney(tap.amount)}`} numberOfLines={1} adjustsFontSizeToFit style={[styles.amount, room < 620 && (short ? { fontSize: 26, lineHeight: 30 } : { fontSize: 50, lineHeight: 56 }), { color: tap.amount ? GLOW.cream : GLOW.soft }]}>{typedMoney(tap.amount)}</Text>
+                <Text accessibilityLabel={`Amount, ${typedMoney(tap.amount)}`} numberOfLines={1} adjustsFontSizeToFit style={[styles.amount, room < 620 && (short || warning ? { fontSize: 26, lineHeight: 30 } : { fontSize: 50, lineHeight: 56 }), { color: tap.amount ? GLOW.cream : GLOW.soft }]}>{typedMoney(tap.amount)}</Text>
                 {short ? (
                   <View accessibilityRole="alert" style={{ alignItems: "center", gap: 2 }}>
                     <Text style={[styles.drat, room < 620 && { fontSize: 18, lineHeight: 22 }]}>{short.title}</Text>
                     <Text style={[styles.after, room < 620 && { fontSize: 14, lineHeight: 18 }]}>{short.detail}</Text>
                     <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onFixBalance(short.account)} style={({ pressed }) => ({ paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}>
                       <Text style={[styles.smallText, { textDecorationLine: "underline" }]}>Balance off? Fix it</Text>
+                    </Pressable>
+                  </View>
+                ) : warning ? (
+                  <View accessibilityRole="alert" style={{ alignItems: "center", gap: 2 }}>
+                    <Text style={[styles.drat, { textAlign: "center" }, room < 620 && { fontSize: 18, lineHeight: 22 }]}>{warning.title}</Text>
+                    <Text style={[styles.after, room < 620 && { fontSize: 14, lineHeight: 18 }]}>{warning.detail}</Text>
+                    <Pressable accessibilityRole="button" hitSlop={8} onPress={onClose} style={({ pressed }) => ({ paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}>
+                      <Text style={[styles.smallText, { textDecorationLine: "underline" }]}>Never mind</Text>
                     </Pressable>
                   </View>
                 ) : view.owes && !tap.amount ? (
@@ -143,7 +160,7 @@ export function TapSheet({ data, today, start, save, onNewDebt, onFixBalance, on
               </View>
 
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: !view.make }} disabled={!view.make} onPress={finish} style={({ pressed }) => [styles.go, !view.make && styles.glass, { opacity: pressed ? 0.8 : 1 }]}>
-                <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.goText, !view.make && { color: GLOW.text }]}>{view.button}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.goText, !view.make && { color: GLOW.text }]}>{warning ? LOG_ANYWAY : view.button}</Text>
               </Pressable>
             </>
           )}

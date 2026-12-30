@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Alert, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLifeOS } from "../../lib/LifeOSContext";
-import { hintOf, type Field, type FinancePatch, type Form, type Values } from "../../lib/finance";
+import { LOG_ANYWAY, oneLine, hintOf, type Field, type FinancePatch, type Form, type Values } from "../../lib/finance";
 import { toDateKey } from "../../lib/helpers";
 import { useJiggle } from "../../lib/useJiggle";
 import { ActionButton, IconButton } from "../UI";
@@ -83,9 +83,11 @@ export function FinanceForm({ form, onSave, onClose }: { form: Form; onSave: (pa
   const { theme } = useLifeOS();
   const [values, setValues] = useState<Values>(form.initial);
   const [error, setError] = useState("");
+  const [warned, setWarned] = useState(false);
   const shake = useJiggle();
   const set = (key: string, value: string | boolean) => {
     setError("");
+    setWarned(false);
     setValues((current) => ({ ...current, [key]: value }));
   };
   const submit = () => {
@@ -93,6 +95,12 @@ export function FinanceForm({ form, onSave, onClose }: { form: Form; onSave: (pa
     if ("error" in result) {
       setError(result.error);
       if (result.short) void shake.jiggle();
+      return;
+    }
+    if (result.warning && !warned) {
+      setError(oneLine(result.warning));
+      setWarned(true);
+      void shake.jiggle();
       return;
     }
     onSave(result.patch);
@@ -143,7 +151,7 @@ export function FinanceForm({ form, onSave, onClose }: { form: Form; onSave: (pa
               }
             />
           ) : null}
-          <View style={{ flex: 1 }}><ActionButton label={form.submitLabel} onPress={submit} /></View>
+          <View style={{ flex: 1 }}><ActionButton label={warned ? LOG_ANYWAY : form.submitLabel} onPress={submit} /></View>
         </>
       }
     >

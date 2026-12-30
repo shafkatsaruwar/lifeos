@@ -1,5 +1,5 @@
-import { addDays } from "./days";
-import { isOwedKind } from "./engine";
+import { addDays, monthOf } from "./days";
+import { isOwedKind, spentIn } from "./engine";
 import { categoryIcon, type FinanceIcon } from "./look";
 import { formatMoney, parseMoney } from "./money";
 import { newId, shownBalance } from "./records";
@@ -55,7 +55,8 @@ export function readTap(data: FinanceData, tap: Tap, today: string) {
       : !cents
         ? "Enter an amount"
         : { spent: `Spent ${money}${category ? ` on ${category.name}` : ""}`, paid: `Paid ${to?.name} ${money}`, moved: `Moved ${money} to ${to?.name}`, got: `Got ${money}` }[kind];
-  const after = !owes || !cents ? "" : cents === owes ? "That pays it all off" : cents < owes ? `Leaves ${formatMoney(owes - cents)}` : `${formatMoney(cents - owes)} more than you owe`;
+  const left = category?.budget && cents && monthOf(day) === monthOf(today) ? category.budget - spentIn(data, monthOf(day), category.id) - cents : null;
+  const after = left !== null ? `${left < 0 ? `${formatMoney(-left)} over` : `Leaves ${formatMoney(left)} of`} your ${category!.name} budget` : !owes || !cents ? "" : cents === owes ? "That pays it all off" : cents < owes ? `Leaves ${formatMoney(owes - cents)}` : `${formatMoney(cents - owes)} more than you owe`;
 
   const base = { date: day, accountId: from?.id, status: "posted" as const, source: "manual" as const };
   const draft: Omit<Transaction, "id" | "postedAt"> | null =

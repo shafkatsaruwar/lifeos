@@ -12,3 +12,4 @@ export * from "./tap";
 export * from "./trends";
 export * from "./float";
 export * from "./enough";
+export * from "./warn";

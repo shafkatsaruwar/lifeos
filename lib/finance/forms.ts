@@ -4,6 +4,7 @@ import { notEnough } from "./enough";
 import { USUAL_CATEGORIES } from "./look";
 import { formatMoney, moneyInput, parseMoney } from "./money";
 import { dropRecord, markBillRecorded, newId, payBill, putRecord, removeAccount, setBalance } from "./records";
+import { overBudget, type Warning } from "./warn";
 import type { Account, AccountKind, Bill, Category, FinanceData, FinancePatch, FinanceSettings, Repeat, Reserve, Transaction } from "./types";
 
 /**
@@ -26,7 +27,7 @@ export type Form = {
   fields: Field[];
   initial: Values;
   submitLabel: string;
-  submit: (values: Values) => { patch: FinancePatch } | { error: string; /** Not enough money, so it gets the shake. */ short?: true };
+  submit: (values: Values) => { patch: FinancePatch; /** Say this first, and save only if they press again. */ warning?: Warning } | { error: string; /** Not enough money, so it gets the shake. */ short?: true };
   remove?: { label: string; confirm: string; patch: FinancePatch };
 };
 
@@ -121,7 +122,7 @@ export function transactionForm(data: FinanceData, today: string, tx?: Transacti
         postedAt: tx && !cleared ? tx.postedAt : stamp(),
         source: tx && !cleared ? tx.source : "manual",
       };
-      return tooShort(data, record, today) ?? { patch: putRecord("transactions", record) };
+      return tooShort(data, record, today) ?? { patch: putRecord("transactions", record), warning: overBudget(data, record, today) ?? undefined };
     },
     remove: tx && { label: "Delete", confirm: `Delete “${tx.description}”? This can't be undone.`, patch: dropRecord("transactions", tx.id) },
   };

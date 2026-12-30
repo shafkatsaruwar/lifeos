@@ -14,10 +14,10 @@ import { useFinance } from "./useFinance";
 import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
-  accountForm, addMonths, billForm, BubbleField, categoryForm, clearPending, debtForm, formatMoney, notEnough, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
+  accountForm, addMonths, billForm, BubbleField, categoryForm, clearPending, debtForm, formatMoney, LOG_ANYWAY, notEnough, oneLine, overBudget, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
   overview, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, quietReason, readTap, readTrends, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
   TAP_KINDS, transactionView, treasuryCategories, waitingSlices,
-  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type Short, type Slice, type StatementRow, type Tap, type Transaction, type Values,
+  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type Short, type Slice, type Warning, type StatementRow, type Tap, type Transaction, type Values,
 } from "@/lib/finance";
 
 type Tab = "overview" | "transactions" | "plan";
@@ -72,8 +72,10 @@ function jiggle(node: Element | null) {
 function FormDialog({ form, onSave, onClose }: { form: Form; onSave: (patch: FinancePatch) => void; onClose: () => void }) {
   const [values, setValues] = useState<Values>(form.initial);
   const [error, setError] = useState("");
+  const [warned, setWarned] = useState(false);
   const set = (key: string, value: string | boolean) => {
     setError("");
+    setWarned(false);
     setValues((current) => ({ ...current, [key]: value }));
   };
   return (
@@ -87,6 +89,12 @@ function FormDialog({ form, onSave, onClose }: { form: Form; onSave: (patch: Fin
           if ("error" in result) {
             setError(result.error);
             if (result.short) jiggle(event.currentTarget.closest("[role=dialog]"));
+            return;
+          }
+          if (result.warning && !warned) {
+            setError(oneLine(result.warning));
+            setWarned(true);
+            jiggle(event.currentTarget.closest("[role=dialog]"));
             return;
           }
           onSave(result.patch);
@@ -160,7 +168,7 @@ function FormDialog({ form, onSave, onClose }: { form: Form; onSave: (patch: Fin
               {form.remove.label}
             </button>
           ) : null}
-          <button type="submit" className="fin-solid">{form.submitLabel}</button>
+          <button type="submit" className="fin-solid">{warned ? LOG_ANYWAY : form.submitLabel}</button>
         </footer>
       </form>
     </Dialog>
@@ -413,6 +421,7 @@ function QuickAdd({ data, today, open, save }: PageProps) {
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
   const [short, setShort] = useState<Short | null>(null);
+  const [warning, setWarning] = useState<Warning | null>(null);
   const [added, setAdded] = useState<{ tx: Transaction; summary: string } | null>(null);
   const result = parseQuick(data, text, today);
   const ready = result && "tx" in result ? result : null;
@@ -430,6 +439,13 @@ function QuickAdd({ data, today, open, save }: PageProps) {
           jiggle(event.currentTarget.querySelector("div"));
           return;
         }
+        const warn = warning ? null : overBudget(data, result.tx, today);
+        if (warn) {
+          setWarning(warn);
+          jiggle(event.currentTarget.querySelector("div"));
+          return;
+        }
+        setWarning(null);
         save(putRecord("transactions", result.tx));
         setAdded(result);
         setText("");
@@ -437,7 +453,7 @@ function QuickAdd({ data, today, open, save }: PageProps) {
     >
       <label htmlFor="fin-quick">Quick add</label>
       <div>
-        <input id="fin-quick" autoComplete="off" placeholder="12.50 coffee" value={text} onChange={(event) => { setText(event.target.value); setNote(""); setShort(null); setAdded(null); }} />
+        <input id="fin-quick" autoComplete="off" placeholder="12.50 coffee" value={text} onChange={(event) => { setText(event.target.value); setNote(""); setShort(null); setWarning(null); setAdded(null); }} />
         <button type="submit" className="fin-solid" disabled={!text.trim()}>Add</button>
       </div>
       <p role="status">
@@ -445,6 +461,12 @@ function QuickAdd({ data, today, open, save }: PageProps) {
           <>
             <span className="late">{short.title}. {short.detail}</span>{" "}
             <button type="button" className="fin-link" onClick={() => { setShort(null); open(accountForm(data, today, short.account)); }}>Fix balance</button>
+          </>
+        ) : warning ? (
+          <>
+            <span className="late">{oneLine(warning)}</span>{" "}
+            <button type="submit" className="fin-link">{LOG_ANYWAY}</button>{" "}
+            <button type="button" className="fin-link" onClick={() => { setWarning(null); setText(""); }}>Never mind</button>
           </>
         ) : note ? <span className="late">{note}</span> : ready ? ready.summary : added && current ? (
           <>
@@ -481,8 +503,10 @@ function TapDialog({ data, today, start, save, onNewDebt, onFixBalance, onClose 
   const [tap, setTap] = useState<Tap>({ amount: "", day: today, ...start });
   const [done, setDone] = useState<{ id: string; title: string; after: string } | null>(null);
   const [short, setShort] = useState<Short | null>(null);
+  const [warning, setWarning] = useState<Warning | null>(null);
   const set = (more: Partial<Tap>) => {
     setShort(null);
+    setWarning(null);
     setTap((now) => ({ ...now, ...more }));
   };
   const view = readTap(data, tap, today);
@@ -516,6 +540,13 @@ function TapDialog({ data, today, start, save, onNewDebt, onFixBalance, onClose 
             jiggle(event.currentTarget.querySelector(".fin-tap-amount"));
             return;
           }
+          const warn = warning ? null : overBudget(data, tx, today);
+          if (warn) {
+            setWarning(warn);
+            jiggle(event.currentTarget.querySelector(".fin-tap-amount"));
+            return;
+          }
+          setWarning(null);
           save(putRecord("transactions", tx));
           setDone({ id: tx.id, title: view.button, after: view.after });
         }}
@@ -531,6 +562,11 @@ function TapDialog({ data, today, start, save, onNewDebt, onFixBalance, onClose 
           <p role="alert" className="fin-drat">
             <strong>{short.title}</strong>
             {short.detail} <button type="button" className="fin-link" onClick={() => onFixBalance(short.account)}>Balance off? Fix it</button>
+          </p>
+        ) : warning ? (
+          <p role="alert" className="fin-drat">
+            <strong>{warning.title}</strong>
+            {warning.detail} <button type="button" className="fin-link" onClick={onClose}>Never mind</button>
           </p>
         ) : <p>{view.owes && !tap.amount ? <button type="button" className="fin-link" onClick={() => set({ amount: moneyInput(view.owes) })}>Pay all {formatMoney(view.owes, true)}</button> : view.after}</p>}
         {tap.kind === "got" ? null : (
@@ -550,7 +586,7 @@ function TapDialog({ data, today, start, save, onNewDebt, onFixBalance, onClose 
           ) : null}
           <input type="date" aria-label="Day" value={tap.day} max={today} onChange={(event) => event.target.value && set({ day: event.target.value })} />
         </div>
-        <button type="submit" className="fin-solid" disabled={!view.make}>{view.button}</button>
+        <button type="submit" className="fin-solid" disabled={!view.make}>{warning ? LOG_ANYWAY : view.button}</button>
       </form>
     </Dialog>
   );

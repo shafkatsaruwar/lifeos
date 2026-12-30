@@ -11,6 +11,7 @@ export type Talk = { id: string; tone: "bad" | "good" | "plain"; text: string; d
 
 /** Not ours to judge. */
 const PRIVATE = /zaka|sada[qk]|charit|donat|masjid|mosque|church|temple|tithe|parent|family|gift|medic|doctor|pharmac|hospital|dentist|clinic|therap/i;
+export const isPrivateName = (name: string) => PRIVATE.test(name) || ["health", "family"].includes(categoryIcon(name));
 const FORGOT = "Forgot this one";
 /** Bank clutter in front of the real name. */
 const CLUTTER = /\b(sq|tst|pos|debit|credit|card|checkcard|purchase|payment|recurring|visa|the)\b/g;
@@ -35,10 +36,9 @@ export function readTrends(data: FinanceData, today: string): Trends {
   const first = spending.reduce((day, tx) => (tx.date < day ? tx.date : day), today);
   const categories = new Map(data.categories.map((category) => [category.id, category]));
   const nameOf = (tx: Transaction) => categories.get(tx.categoryId ?? "")?.name ?? "";
-  const isPrivate = (name: string) => PRIVATE.test(name) || ["health", "family"].includes(categoryIcon(name));
   const between = (from: string, to: string, list: Transaction[]) => list.filter((tx) => tx.date >= from && tx.date <= to);
   /** Daily choices: no bills, nothing private. */
-  const choices = spending.filter((tx) => !bills.has(tx.id) && !isPrivate(nameOf(tx)) && !isPrivate(tx.description));
+  const choices = spending.filter((tx) => !bills.has(tx.id) && !isPrivateName(nameOf(tx)) && !isPrivateName(tx.description));
 
   const month = monthOf(today);
   const start = monthStart(month);
@@ -59,7 +59,7 @@ export function readTrends(data: FinanceData, today: string): Trends {
   }
 
   for (const category of data.categories) {
-    if (category.archived || isPrivate(category.name)) continue;
+    if (category.archived || isPrivateName(category.name)) continue;
     const now = sinceFirst.filter((tx) => tx.categoryId === category.id);
     const cents = total(now);
     if (category.budget > 0 && cents > category.budget) {

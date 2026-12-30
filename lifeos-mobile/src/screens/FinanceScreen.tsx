@@ -28,7 +28,10 @@ import {
   monthStart,
   nextPayday,
   overview,
+  LOG_ANYWAY,
   notEnough,
+  oneLine,
+  overBudget,
   parseQuick,
   payBillForm,
   paydayForm,
@@ -54,6 +57,7 @@ import {
   type PinTask,
   type Short,
   type Transaction,
+  type Warning,
 } from "../lib/finance";
 import { toDateKey } from "../lib/helpers";
 import { useMinute } from "../lib/house";
@@ -290,6 +294,7 @@ function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> 
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
   const [short, setShort] = useState<Short | null>(null);
+  const [warning, setWarning] = useState<Warning | null>(null);
   const shake = useJiggle();
   const [added, setAdded] = useState<{ tx: Transaction; summary: string } | null>(null);
   const result = parseQuick(data, text, today);
@@ -304,6 +309,13 @@ function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> 
       void shake.jiggle();
       return;
     }
+    const warn = warning ? null : overBudget(data, result.tx, today);
+    if (warn) {
+      setWarning(warn);
+      void shake.jiggle();
+      return;
+    }
+    setWarning(null);
     save(putRecord("transactions", result.tx));
     setAdded(result);
     setText("");
@@ -320,7 +332,7 @@ function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> 
           ref={input}
           accessibilityLabel="Quick add a transaction"
           value={text}
-          onChangeText={(next) => { setText(next); setNote(""); setShort(null); setAdded(null); }}
+          onChangeText={(next) => { setText(next); setNote(""); setShort(null); setWarning(null); setAdded(null); }}
           onSubmitEditing={submit}
           submitBehavior="submit"
           returnKeyType="done"
@@ -334,10 +346,11 @@ function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> 
         </Pressable>
       </Animated.View>
       <View style={styles.quickNote}>
-        <Text accessibilityLiveRegion="polite" style={{ flexShrink: 1, color: note || short ? theme.danger : theme.muted, fontSize: 14, lineHeight: 19 }}>
-          {short ? `${short.title}. ${short.detail}` : note || ready?.summary || (added && current ? `Added. ${added.summary}` : `Or “+500 paycheck”, “${quickExample(data)}”`)}
+        <Text accessibilityLiveRegion="polite" style={{ flexShrink: 1, color: note || short || warning ? theme.danger : theme.muted, fontSize: 14, lineHeight: 19 }}>
+          {short ? `${short.title}. ${short.detail}` : warning ? oneLine(warning) : note || ready?.summary || (added && current ? `Added. ${added.summary}` : `Or “+500 paycheck”, “${quickExample(data)}”`)}
         </Text>
         {short ? link("Fix balance", () => { setShort(null); open(accountForm(data, today, short.account)); }) : null}
+        {warning ? <>{link(LOG_ANYWAY, submit)}{link("Never mind", () => { setWarning(null); setText(""); })}</> : null}
         {added && current ? (
           <>
             {link("Edit", () => open(transactionForm(data, today, current)))}
