@@ -1,23 +1,23 @@
 "use client";
 
 import "./Finance.css";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, Bus, Check, ChevronDown, ChevronLeft, ChevronRight, Coffee, CornerUpLeft, Gift, GraduationCap, HeartPulse, Home, Lock, Pencil, Plus, Repeat, ShoppingBag, ShoppingCart, Smartphone,
   Smile, Tag, Upload, X, type LucideIcon,
 } from "lucide-react";
 import { get, ref } from "firebase/database";
-import { AnimatePresence, motion, MotionConfig, useMotionValue, useTransform, type HTMLMotionProps } from "framer-motion";
+import { AnimatePresence, motion, MotionConfig, useMotionValue, useReducedMotion, useTransform, type HTMLMotionProps } from "framer-motion";
 import { LockedFinance, PinEntry, useFinanceLock } from "./FinanceLock";
 import { TreasuryOSDashboard } from "./TreasuryOSDashboard";
 import { useFinance } from "./useFinance";
 import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
-  accountForm, addMonths, billForm, categoryForm, clearPending, debtForm, formatMoney, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
-  overview, packBubbles, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, quietReason, readTap, readTrends, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
+  accountForm, addMonths, billForm, BubbleField, categoryForm, clearPending, debtForm, formatMoney, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
+  overview, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, quietReason, readTap, readTrends, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
   TAP_KINDS, transactionView, treasuryCategories, waitingSlices,
-  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type StatementRow, type Tap, type Transaction, type Values,
+  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type Slice, type StatementRow, type Tap, type Transaction, type Values,
 } from "@/lib/finance";
 
 type Tab = "overview" | "transactions" | "plan";
@@ -621,6 +621,117 @@ function Balance({ data, view, today, open, tap }: OverviewProps & { tap: (start
 }
 
 /** Bigger means more of this month's spending. A bubble fills up as its budget gets used. */
+/** Spending as bubbles that drift and bump. Throw one, or click it to grow it. */
+function FloatingBubbles({ slices, spent, width }: { slices: Slice[]; spent: boolean; width: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const field = useRef<BubbleField | null>(null);
+  field.current ??= new BubbleField();
+  const [grown, setGrown] = useState<string | null>(null);
+  const still = Boolean(useReducedMotion()) || Boolean(document.querySelector(".reduce-motion"));
+  const key = slices.map((slice) => `${slice.id}:${slice.share.toFixed(3)}`).join("|");
+  const bubbles = useMemo(() => {
+    field.current!.set(slices.map(({ id, share }) => ({ id, share })), width, still);
+    return field.current!;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, width, still]);
+  const draw = useCallback(() => {
+    box.current?.querySelectorAll<HTMLElement>("[data-bubble]").forEach((node, index) => {
+      const body = field.current!.bodies[index];
+      if (body) node.style.transform = `translate(${body.x - body.base}px, ${body.y - body.base}px) scale(${body.r / body.base})`;
+    });
+  }, []);
+  useLayoutEffect(draw);
+  useEffect(() => {
+    if (still || !box.current) return;
+    let frame = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      field.current!.step(last ? (now - last) / 1000 : 0);
+      last = now;
+      draw();
+      frame = requestAnimationFrame(tick);
+    };
+    // Only while it's on screen.
+    const watch = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      last = 0;
+      if (entry.isIntersecting) frame = requestAnimationFrame(tick);
+    });
+    watch.observe(box.current);
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [still, draw]);
+
+  const grab = useRef<{ id: string; dx: number; dy: number; moved: boolean; at: number; x: number; y: number; vx: number; vy: number } | null>(null);
+  const spot = (event: React.PointerEvent) => {
+    const edge = box.current!.getBoundingClientRect();
+    return { x: event.clientX - edge.left, y: event.clientY - edge.top };
+  };
+  const drop = () => {
+    const held = grab.current;
+    if (held?.moved) field.current!.release(...(performance.now() - held.at < 80 ? [held.vx, held.vy] as const : [0, 0] as const));
+  };
+  return (
+    <div
+      ref={box}
+      className="fin-float"
+      style={{ height: bubbles.height }}
+      onPointerDown={(event) => {
+        const { x, y } = spot(event);
+        const body = still ? undefined : field.current!.at(x, y);
+        grab.current = body ? { id: body.id, dx: body.x - x, dy: body.y - y, moved: false, at: performance.now(), x, y, vx: 0, vy: 0 } : null;
+      }}
+      onPointerMove={(event) => {
+        const held = grab.current;
+        if (!held) return;
+        const { x, y } = spot(event);
+        if (!held.moved) {
+          if (Math.hypot(x - held.x, y - held.y) < 5) return;
+          held.moved = true;
+          field.current!.hold(held.id);
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }
+        const now = performance.now();
+        const seconds = Math.max(0.004, (now - held.at) / 1000);
+        Object.assign(held, { vx: held.vx * 0.5 + ((x - held.x) / seconds) * 0.5, vy: held.vy * 0.5 + ((y - held.y) / seconds) * 0.5, at: now, x, y });
+        field.current!.drag(x + held.dx, y + held.dy);
+      }}
+      onPointerUp={drop}
+      onPointerCancel={drop}
+    >
+      {slices.map((slice, index) => {
+        const Icon = ICONS[slice.icon];
+        const size = (bubbles.bodies[index]?.base ?? 40) * 2;
+        const on = grown === slice.id;
+        return (
+          <button
+            key={slice.id}
+            type="button"
+            data-bubble
+            aria-pressed={on}
+            className={size < 96 ? "small" : undefined}
+            style={{ width: size, height: size }}
+            title={`${slice.name}: ${formatMoney(slice.cents)}`}
+            onClick={() => {
+              if (grab.current?.moved) return;
+              field.current!.tap(slice.id);
+              setGrown(field.current!.grown);
+              if (still) field.current!.settle();
+            }}
+          >
+            {slice.used ? <i style={{ height: `${slice.used * 100}%` }} /> : null}
+            <Icon size={size < 96 ? 15 : 20} aria-hidden />
+            <span>{slice.name}</span>
+            {spent ? <b>{on ? formatMoney(slice.cents, true) : `${Math.max(1, Math.round(slice.share * 100))}%`}</b> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function Spending({ data, month, save }: { data: FinanceData; month: string; save: PageProps["save"] }) {
   const list = Boolean(data.settings.spendingList);
   const box = useRef<HTMLDivElement>(null);
@@ -634,7 +745,6 @@ function Spending({ data, month, save }: { data: FinanceData; month: string; sav
   const max = list ? Infinity : undefined;
   const spent = spendingSlices(data, month, max);
   const slices = spent.length ? spent : waitingSlices(data, max);
-  const { bubbles, height } = packBubbles(slices.map((slice) => slice.share), width || 300);
   return (
     <section className="fin-glow fin-bubbles">
       <h2>Where it went in {monthLabel(month).split(" ")[0]}</h2>
@@ -661,23 +771,10 @@ function Spending({ data, month, save }: { data: FinanceData; month: string; sav
             );
           })}
         </ul>
-      ) : <div ref={box} style={{ height: width ? height : 0 }}>
-        {width ? slices.map((slice, index) => {
-          const Icon = ICONS[slice.icon];
-          const { x, y, size } = bubbles[index];
-          return (
-            <div key={slice.id} className={size < 96 ? "small" : undefined} style={{ left: x, top: y, width: size, height: size }} title={`${slice.name}: ${formatMoney(slice.cents)}`}>
-              {slice.used ? <i style={{ height: `${slice.used * 100}%` }} /> : null}
-              <Icon size={size < 96 ? 15 : 20} aria-hidden />
-              <span>{slice.name}</span>
-              {spent.length ? <b>{Math.max(1, Math.round(slice.share * 100))}%</b> : null}
-            </div>
-          );
-        }) : null}
-      </div>}
+      ) : <div ref={box}>{width ? <FloatingBubbles slices={slices} spent={spent.length > 0} width={width} /> : null}</div>}
       {spent.length ? null : <p>Nothing spent yet. {list ? "Add some spending to fill this in." : "These grow as you add spending."}</p>}
       {data.categories.length ? null : <button type="button" className="fin-cream" onClick={() => save(starterCategories())}>Add the usual categories</button>}
-      {!list && slices.some((slice) => slice.used !== undefined) ? <p>A bubble fills up as you use its budget.</p> : null}
+      {!list && slices.some((slice) => slice.used !== undefined) ? <p>Click one, or throw it. A bubble fills up as you use its budget.</p> : null}
     </section>
   );
 }

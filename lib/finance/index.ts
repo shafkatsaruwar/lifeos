@@ -10,3 +10,4 @@ export * from "./look";
 export * from "./quick";
 export * from "./tap";
 export * from "./trends";
+export * from "./float";
