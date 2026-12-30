@@ -14,10 +14,11 @@ import { useFinance } from "./useFinance";
 import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
+  isRate, monthsOut, owedOn, parseMoney, PLAN_MONTHS, PLAN_REPEATS, planFor, planLine, planProgress, planWords, readPlan, savePlan, startPlan, stopPlan,
   accountForm, addMonths, billForm, BubbleField, categoryForm, clearPending, debtForm, formatMoney, LOG_ANYWAY, notEnough, oneLine, overBudget, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
   overview, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, quietReason, readTap, readTrends, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
   TAP_KINDS, transactionView, treasuryCategories, waitingSlices,
-  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type Short, type Slice, type Warning, type StatementRow, type Tap, type Transaction, type Values,
+  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type PlanDraft, type ReviewRow, type Short, type Slice, type Warning, type StatementRow, type Tap, type Transaction, type Values,
 } from "@/lib/finance";
 
 type Tab = "overview" | "transactions" | "plan";
@@ -303,6 +304,7 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
   const [tab, setTab] = useState<Tab>("overview");
   const [form, setForm] = useState<Form | null>(null);
   const [tapping, setTapping] = useState<TapStart | null>(null);
+  const [planning, setPlanning] = useState<Account | null>(null);
   const [importing, setImporting] = useState(false);
   const [pinTask, setPinTask] = useState<PinTask | null>(null);
   const lock = data.settings.lock;
@@ -366,9 +368,9 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
       {!uid ? <p className="fin-note">Nothing on this page is being saved. Sign in with your account to keep it.</p> : null}
       {status === "ready" ? (
         <>
-          {tab === "overview" ? <Overview data={data} view={view} today={today} open={setForm} save={save} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onImport={() => setImporting(true)} /> : null}
+          {tab === "overview" ? <Overview data={data} view={view} today={today} open={setForm} save={save} plan={setPlanning} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onImport={() => setImporting(true)} /> : null}
           {tab === "transactions" ? <Transactions data={data} today={today} open={setForm} save={save} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
-          {tab === "plan" ? <Plan data={data} today={today} open={setForm} save={save} treasury={treasury} onOpenTreasury={() => setShowTreasury(true)} onPin={setPinTask} /> : null}
+          {tab === "plan" ? <Plan data={data} today={today} open={setForm} save={save} plan={setPlanning} treasury={treasury} onOpenTreasury={() => setShowTreasury(true)} onPin={setPinTask} /> : null}
         </>
       ) : null}
       {tapping ? (
@@ -388,6 +390,7 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
           onClose={() => setTapping(null)}
         />
       ) : null}
+      {planning ? <PlanDialog data={data} today={today} account={planning} save={save} onClose={() => setPlanning(null)} /> : null}
       {form ? <FormDialog key={form.title} form={form} onSave={save} onClose={() => setForm(null)} /> : null}
       {pinTask ? (
         <Dialog title={pinTask === "set" ? "Lock Finance" : pinTask === "change" ? "Change your PIN" : "Turn off the PIN"} onClose={() => setPinTask(null)}>
@@ -587,6 +590,86 @@ function TapDialog({ data, today, start, save, onNewDebt, onFixBalance, onClose 
           <input type="date" aria-label="Day" value={tap.day} max={today} onChange={(event) => event.target.value && set({ day: event.target.value })} />
         </div>
         <button type="submit" className="fin-solid" disabled={!view.make}>{warning ? LOG_ANYWAY : view.button}</button>
+      </form>
+    </Dialog>
+  );
+}
+
+/** How you'll pay something off. Pick a number or a month, and it shows you the other one. */
+function PlanDialog({ data, today, account, save, onClose }: { data: FinanceData; today: string; account: Account; save: PageProps["save"]; onClose: () => void }) {
+  const [draft, setDraft] = useState<PlanDraft>(() => startPlan(data, account, today));
+  const [typed, setTyped] = useState(draft.amount ? String(draft.amount / 100) : "");
+  const [rate, setRate] = useState(draft.rate ? String(draft.rate) : "");
+  const [done, setDone] = useState<{ title: string; text: string } | null>(null);
+  const set = (more: Partial<PlanDraft>) => setDraft((now) => ({ ...now, ...more }));
+  const old = planFor(data, account.id);
+  const read = readPlan(data, account, draft, today);
+  const words = planWords(account, draft, read);
+  if (done) {
+    return (
+      <Dialog title="Done" onClose={onClose}>
+        <div className="fin-tap done">
+          <i><Check size={34} aria-hidden /></i>
+          <strong role="status">{done.title}</strong>
+          <p>{done.text}</p>
+          <footer><button type="button" className="fin-solid" autoFocus onClick={onClose}>Done</button></footer>
+        </div>
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog title={`Paying off ${account.name}`} onClose={onClose}>
+      <form
+        className="fin-tap"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!read.result) return;
+          save(savePlan(data, account, draft, today, new Date().toISOString()));
+          setDone({ title: words.doneTitle, text: words.doneText });
+        }}
+      >
+        <div className="fin-choices" role="group" aria-label="Plan by">
+          <button type="button" className="fin-choice" aria-pressed={draft.by === "amount"} onClick={() => set({ by: "amount" })}>By amount</button>
+          <button type="button" className="fin-choice" aria-pressed={draft.by === "date"} onClick={() => set({ by: "date" })}>By month</button>
+        </div>
+        {draft.by === "amount" ? (
+          <label className="fin-tap-amount">
+            <span>$</span>
+            <input
+              data-first
+              aria-label="Each payment"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0"
+              value={typed}
+              onChange={(event) => {
+                if (!/^\d{0,6}(\.\d{0,2})?$/.test(event.target.value)) return;
+                setTyped(event.target.value);
+                set({ amount: Math.max(0, parseMoney(event.target.value) ?? 0) });
+              }}
+            />
+          </label>
+        ) : (
+          <div className="fin-choices fin-months">
+            {PLAN_MONTHS.map(({ months, label }) => {
+              const month = monthsOut(today, months);
+              return <button key={months} type="button" className="fin-choice" aria-pressed={month === draft.month} onClick={() => set({ month })}>{label}</button>;
+            })}
+            <input type="month" aria-label="Done by" min={monthOf(today)} value={draft.month} onChange={(event) => /^\d{4}-\d{2}$/.test(event.target.value) && event.target.value >= monthOf(today) && set({ month: event.target.value })} />
+          </div>
+        )}
+        <p className="fin-plan-says" aria-live="polite"><strong>{words.main}</strong>{words.more}</p>
+        <div className="fin-tap-small">
+          <select aria-label="How often" value={draft.repeat} onChange={(event) => set({ repeat: event.target.value as PlanDraft["repeat"] })}>
+            {PLAN_REPEATS.map(({ repeat, label }) => <option key={repeat} value={repeat}>{label}</option>)}
+          </select>
+          <input type="date" aria-label="First payment" min={today} value={draft.first} onChange={(event) => event.target.value >= today && set({ first: event.target.value })} />
+          <label>
+            <input aria-label="Interest a year, percent" inputMode="decimal" autoComplete="off" placeholder="0" value={rate} onChange={(event) => { if (isRate(event.target.value)) { setRate(event.target.value); set({ rate: Number(event.target.value) || 0 }); } }} />% interest
+          </label>
+        </div>
+        <button type="submit" className="fin-solid" disabled={!read.result}>{old ? "Save the plan" : "Start the plan"}</button>
+        {old ? <button type="button" className="fin-link" onClick={() => { save(stopPlan(old)); onClose(); }}>Stop this plan</button> : null}
       </form>
     </Dialog>
   );
@@ -906,17 +989,19 @@ function RealTalk({ data, today, open, onImport }: Pick<PageProps, "data" | "tod
   );
 }
 
-function Overview({ data, view, today, open, save, goPlan, goActivity, onImport }: OverviewProps & { onImport: () => void; goPlan: () => void; goActivity: () => void }) {
+function Overview({ data, view, today, open, save, plan, goPlan, goActivity, onImport }: OverviewProps & { plan: (account: Account) => void; onImport: () => void; goPlan: () => void; goActivity: () => void }) {
   const { safe } = view;
   const setup = view.health === "setup";
   const month = monthOf(today);
   const accounts = data.accounts.filter((account) => !account.archived);
   const hidden = data.accounts.filter((account) => account.archived);
   const recent = data.transactions.filter((tx) => tx.date <= today).slice(0, 6);
+  const unplanned = accounts.filter((account) => owedOn(data, account, today) && !planFor(data, account.id));
   const steps = [
     { done: safe.hasPayday, label: "Say when payday is", go: () => open(paydayForm(today)) },
-    { done: data.bills.length > 0, label: "Add your rent or a bill", go: () => open(billForm(data, today)) },
+    { done: data.bills.some((bill) => !bill.plan), label: "Add your rent or a bill", go: () => open(billForm(data, today)) },
     { done: data.categories.length > 0, label: "Pick your spending categories", go: () => { save(starterCategories()); goPlan(); } },
+    { done: !unplanned.length, label: unplanned.length === 1 ? `Plan how to pay off ${unplanned[0].name}` : "Plan how to pay off what you owe", go: () => (unplanned.length === 1 ? plan(unplanned[0]) : goPlan()) },
   ].filter((step) => !step.done);
   return (
     <>
@@ -1051,10 +1136,11 @@ function Transactions({ data, today, open, save, onImport }: PageProps & { onImp
   );
 }
 
-function Plan({ data, today, open, save, treasury, onOpenTreasury, onPin }: PageProps & { treasury: unknown; onOpenTreasury: () => void; onPin: (task: PinTask) => void }) {
+function Plan({ data, today, open, save, plan, treasury, onOpenTreasury, onPin }: PageProps & { plan: (account: Account) => void; treasury: unknown; onOpenTreasury: () => void; onPin: (task: PinTask) => void }) {
   const month = monthOf(today);
   const categories = data.categories.filter((category) => !category.archived);
-  const bills = data.bills.filter((bill) => !bill.archived);
+  const bills = data.bills.filter((bill) => !bill.archived && !bill.plan);
+  const debts = data.accounts.filter((account) => !account.archived && (owedOn(data, account, today) || planFor(data, account.id)));
   const loose = spentIn(data, month, null);
   const payday = nextPayday(data, today);
   const old = treasuryCategories(treasury);
@@ -1108,6 +1194,29 @@ function Plan({ data, today, open, save, treasury, onOpenTreasury, onPin }: Page
         <div className="fin-stack">
           <Panel title="Payday" action={<button type="button" className="fin-link" onClick={() => open(paydayForm(today, data.settings.payday))}>{payday ? "Change" : "Set"}</button>}>
             <p className="fin-empty">{payday && data.settings.payday ? `Next one is ${dayLabel(payday)}. ${REPEAT_LABELS[data.settings.payday.repeat]}.` : "Not set. Safe to spend plans for the next 30 days until it is."}</p>
+          </Panel>
+          <Panel title="Paying it off" action={<AddButton label="What you owe" onClick={() => open(debtForm(data, today))} />}>
+            {debts.length ? (
+              <ul className="fin-list">
+                {debts.map((account) => {
+                  const bill = planFor(data, account.id);
+                  const going = bill && planProgress(data, bill, today);
+                  const inside = (
+                    <>
+                      <span>
+                        <strong>{account.name}</strong>
+                        {going ? <progress max={1} value={going.share} aria-label={`${account.name} paid off`} /> : null}
+                        <small>{going ? planLine(going, (day) => dayLabel(day, true)) : "No plan yet. Make one"}</small>
+                      </span>
+                      <b>{formatMoney(owedOn(data, account, today))}<small> {going ? "left" : "owed"}</small></b>
+                    </>
+                  );
+                  return bill && going?.done
+                    ? <li key={account.id}><div><strong>{account.name}</strong><small>{planLine(going, dayLabel)}</small></div><button type="button" className="fin-quiet" onClick={() => save(stopPlan(bill))} aria-label={`Clear the ${account.name} plan`}>Clear</button></li>
+                    : <li key={account.id}><button type="button" onClick={() => plan(account)}>{inside}</button></li>;
+                })}
+              </ul>
+            ) : <p className="fin-empty">Owe somebody? Add it, pick a number, and see the day it&apos;s gone.</p>}
           </Panel>
           <Panel title="Bills" action={<AddButton label="Bill" onClick={() => open(billForm(data, today))} />}>
             {bills.length ? (
