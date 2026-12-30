@@ -10,20 +10,19 @@ export const dayLabel = (day: string) => {
   const date = new Date(`${day}T12:00:00`);
   return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
 };
-export const careerGreen = (dark: boolean) => (dark ? "#7FD1B4" : "#0F5C51");
 
 export function Pill({ label, onPress, quiet, disabled }: { label: string; onPress: () => void; quiet?: boolean; disabled?: boolean }) {
   const { theme, dark } = useLifeOS();
-  const green = careerGreen(dark);
+  const color = theme.accent;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.pill, { backgroundColor: quiet ? theme.bg : green, borderColor: quiet ? theme.border : green, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}
+      style={({ pressed }) => [styles.pill, { backgroundColor: quiet ? theme.bg : color, borderColor: quiet ? theme.border : color, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}
     >
-      <Text style={{ color: quiet ? green : dark ? "#08251F" : "#FFFFFF", fontSize: 15, fontWeight: "700" }}>{label}</Text>
+      <Text style={{ color: quiet ? color : dark ? theme.bg : "#FFFFFF", fontSize: 15, fontWeight: "700" }}>{label}</Text>
     </Pressable>
   );
 }

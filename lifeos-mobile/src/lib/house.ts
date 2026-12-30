@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ROOMS, stripFor, type StripId } from "./strips";
 
 /** The Home screen is a house. Its art comes from scripts/draw-house.js, drawn in the same 390-wide space. */
 export type SkyName = "morning" | "afternoon" | "dusk" | "night";
@@ -33,7 +34,25 @@ export function skyName(now: Date): SkyName {
   return "night";
 }
 
-export const houseColors = (sky: SkyName): HouseColors => (sky === "morning" || sky === "afternoon" ? DAY : NIGHT);
+/** The ground in each color's art. Printed by scripts/tint-scenes.py. */
+const GROUNDS: Record<Exclude<StripId, "lagoon">, { day: string; night: string }> = {
+  amber: { day: "#BA8A50", night: "#241507" },
+  olive: { day: "#8A9D6D", night: "#101C12" },
+  fig: { day: "#B78490", night: "#1F141C" },
+  clay: { day: "#BB8674", night: "#231414" },
+};
+
+/** The house wears the accent color. Lagoon is how it was first painted. */
+export function houseColors(sky: SkyName, accent?: string): HouseColors {
+  const dark = sky === "dusk" || sky === "night";
+  const strip = stripFor(accent);
+  if (strip.id === "lagoon") return dark ? NIGHT : DAY;
+  const room = ROOMS[strip.id][dark ? "dark" : "light"];
+  const bar = { barBorder: room.border, barOn: room.soft, barOff: room.muted };
+  return dark
+    ? { ...NIGHT, ...bar, sub: strip.shades[6].fill, ground: GROUNDS[strip.id].night, bar: ROOMS[strip.id].dark.surface, barOnInk: strip.shades[5].fill }
+    : { ...DAY, ...bar, text: room.text, sub: strip.shades[1].fill, ground: GROUNDS[strip.id].day, barOnInk: strip.accent };
+}
 
 /** The time, refreshed every minute while the screen is up. */
 export function useMinute(): Date {

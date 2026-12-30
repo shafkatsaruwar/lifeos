@@ -19,7 +19,9 @@ import { useLifeOS } from "../lib/LifeOSContext";
 import { isHabitDone } from "../lib/habits";
 import { getGreeting, taskIsOpen, toDateKey } from "../lib/helpers";
 import { houseColors, houseLetter, houseLine, partOfDay, skyName, useMinute, type HouseColors, type LetterLink } from "../lib/house";
-import { DAY_HOUSE, GLOW, MOON, NIGHT_HOUSE, SKY_ART, STARS, SUN, type RoomKey } from "../lib/houseArt";
+import { GLOW, MOON, STARS, SUN, type RoomKey } from "../lib/houseArt";
+import { HOUSE_ART } from "../lib/sceneArt";
+import { useStrip } from "../lib/useStrip";
 import { useLayout } from "../lib/layout";
 import { collectLifeDaySignals } from "../lib/lifeDaySignals";
 import { buildInbox } from "../lib/notifications";
@@ -69,8 +71,9 @@ export function LifeDashboardScreen() {
   const shedRef = useRef<View>(null);
 
   const sky = skyName(now);
-  const colors = houseColors(sky);
-  const art = colors.dark ? NIGHT_HOUSE : DAY_HOUSE;
+  const colors = houseColors(sky, workspace.settings.accent);
+  const scene = HOUSE_ART[useStrip().id];
+  const art = colors.dark ? scene.night : scene.day;
   const today = toDateKey(now);
   const { life } = workspace;
 
@@ -260,7 +263,7 @@ export function LifeDashboardScreen() {
       {scale > 0 ? (
         <View style={StyleSheet.absoluteFill}>
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <Image source={SKY_ART[sky]} resizeMode="stretch" style={{ position: "absolute", width: size.width, height: floorY }} />
+            <Image source={scene.sky[sky]} resizeMode="stretch" style={{ position: "absolute", width: size.width, height: floorY }} />
             {sky === "night" ? <Image source={STARS} style={{ position: "absolute", width: size.width, height: (size.width * 260) / 390 }} /> : null}
             <Image source={sky === "night" ? MOON : SUN} style={sky === "night" ? at(310, 242, 40, 40) : at(292, 230, 76, 76)} />
             <Image

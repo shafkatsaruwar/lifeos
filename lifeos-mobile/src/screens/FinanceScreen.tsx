@@ -8,7 +8,7 @@ import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
 import { TapSheet, type TapStart } from "../components/finance/TapSheet";
 import { StatementImport } from "../components/finance/StatementImport";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
-import { BigMoney, CardStack, GlassButton, GlassTabs, GLOW, GlowSky, IconDot, warmAccent } from "../components/finance/FinanceLook";
+import { BigMoney, CardStack, GlassButton, GlassTabs, GLOW, GlowSky, IconDot } from "../components/finance/FinanceLook";
 import { SpendingPanel } from "../components/finance/SpendingPanel";
 import { ActionButton, IconButton } from "../components/UI";
 import { useLifeOS } from "../lib/LifeOSContext";
@@ -64,6 +64,7 @@ import { useMinute } from "../lib/house";
 import { useLayout } from "../lib/layout";
 import { useFinance } from "../lib/useFinance";
 import { useJiggle } from "../lib/useJiggle";
+import { useStrip } from "../lib/useStrip";
 
 const CORNER = 32;
 const SHEET_SWAP_MS = 450;
@@ -75,8 +76,9 @@ const monthLabel = (month: string) => new Date(`${month}-15T12:00:00`).toLocaleD
 
 /** Settings opens this at the lock. `lockAt` changes on every visit so it works more than once. */
 export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number } } }) {
-  const { theme, dark, user } = useLifeOS();
+  const { theme, user } = useLifeOS();
   const { contentMaxWidth } = useLayout();
+  const ground = useStrip().shades[0].fill;
   const { data, status, error, save } = useFinance(user.uid);
   const today = toDateKey(useMinute());
   const tabBarPad = useFloatingTabBarContentPadding(28);
@@ -112,7 +114,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
 
   if (status === "ready" && lock && !unlocked) {
     return (
-      <View style={{ flex: 1, backgroundColor: GLOW.top }}>
+      <View style={{ flex: 1, backgroundColor: ground }}>
         {here ? <StatusBar style="light" /> : null}
         <LockedFinance lock={lock} here={here} onOpen={refresh} onReset={() => save({ "settings/lock": null })} />
       </View>
@@ -168,7 +170,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
           </View>
         </ScrollView>
       </View>
-      {covered ? <View style={[StyleSheet.absoluteFill, { backgroundColor: GLOW.top }]} /> : null}
+      {covered ? <View style={[StyleSheet.absoluteFill, { backgroundColor: ground }]} /> : null}
       {pinTask ? (
         <FinanceSheet title={pinTask === "set" ? "Lock Finance" : pinTask === "change" ? "Change your PIN" : "Turn off the PIN"} onClose={() => setPinTask(null)}>
           <PinEntry
@@ -189,8 +191,8 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
 }
 
 function Panel({ title, action, onAction, children }: { title: string; action?: string; onAction?: () => void; children: ReactNode }) {
-  const { theme, dark } = useLifeOS();
-  const warm = warmAccent(dark);
+  const { theme } = useLifeOS();
+  const warm = theme.accent;
   return (
     <View style={[styles.panel, { backgroundColor: theme.surface, borderColor: theme.border }]}>
       <View style={[styles.between, styles.panelHead]}>
@@ -209,8 +211,8 @@ function Panel({ title, action, onAction, children }: { title: string; action?: 
 type RowProps = { title: string; icon?: FinanceIcon; detail?: string; amount?: string; amountNote?: string; good?: boolean; late?: boolean; progress?: number; onPress?: () => void; action?: string; actionLabel?: string; onAction?: () => void };
 
 function Row({ title, icon, detail, amount, amountNote, good, late, progress, onPress, action, actionLabel, onAction }: RowProps) {
-  const { theme, dark } = useLifeOS();
-  const warm = warmAccent(dark);
+  const { theme } = useLifeOS();
+  const warm = theme.accent;
   return (
     <View style={[styles.row, { borderTopColor: theme.border }]}>
       <Pressable accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.rowMain, { opacity: pressed ? 0.6 : 1 }]}>
@@ -259,7 +261,7 @@ function Balance({ data, today, open, tap, view }: OverviewProps) {
         <Text style={styles.invite}>Let&apos;s find out what&apos;s safe to spend.</Text>
         <Text style={[styles.body, { color: GLOW.soft }]}>{HEALTH_TEXT.setup.text} You type in the balance, so there&apos;s no bank login to share.</Text>
         <Pressable accessibilityRole="button" onPress={() => open(accountForm(data, today))} style={styles.start}>
-          <Text style={{ color: "#3A1420", fontSize: 16, fontWeight: "800" }}>Add an account</Text>
+          <Text style={{ color: GLOW.ink, fontSize: 16, fontWeight: "800" }}>Add an account</Text>
         </Pressable>
       </View>
     );
@@ -282,7 +284,7 @@ function Balance({ data, today, open, tap, view }: OverviewProps) {
 
 /** Type it like you'd say it. Shows what it understood before you add it. */
 function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> & { onTyping: () => void }) {
-  const { theme, dark } = useLifeOS();
+  const { theme } = useLifeOS();
   const input = useRef<TextInput>(null);
   const reveal = useRef(onTyping);
   reveal.current = onTyping;
@@ -322,7 +324,7 @@ function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> 
   };
   const link = (label: string, onPress: () => void) => (
     <Pressable accessibilityRole="button" hitSlop={10} onPress={onPress}>
-      <Text style={{ color: warmAccent(dark), fontSize: 14, fontWeight: "800" }}>{label}</Text>
+      <Text style={{ color: theme.accent, fontSize: 14, fontWeight: "800" }}>{label}</Text>
     </Pressable>
   );
   return (
@@ -364,7 +366,7 @@ function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> 
 
 /** What your spending says, straight. Tap a line for the entries behind it. */
 function RealTalk({ data, today, open, onImport }: Pick<PageProps, "data" | "today" | "open"> & { onImport: () => void }) {
-  const { theme, dark } = useLifeOS();
+  const { theme } = useLifeOS();
   const [all, setAll] = useState(false);
   const [shown, setShown] = useState<string | null>(null);
   const { talk, months } = useMemo(() => readTrends(data, today), [data, today]);
@@ -380,7 +382,7 @@ function RealTalk({ data, today, open, onImport }: Pick<PageProps, "data" | "tod
             return (
               <View key={item.month} accessible accessibilityLabel={`${name}, ${formatMoney(item.cents)} spent${now ? " so far" : ""}`} style={styles.month}>
                 <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: now ? theme.text : theme.muted, fontSize: 12, fontWeight: "700" }}>{formatMoney(Math.round(item.cents / 100) * 100, true)}</Text>
-                <View style={{ width: "100%", height: Math.max(4, (item.cents / most) * 72), borderRadius: 8, backgroundColor: now ? warmAccent(dark) : theme.border }} />
+                <View style={{ width: "100%", height: Math.max(4, (item.cents / most) * 72), borderRadius: 8, backgroundColor: now ? theme.accent : theme.border }} />
                 <Text style={{ color: now ? theme.text : theme.muted, fontSize: 13, fontWeight: now ? "800" : "600" }}>{name}</Text>
               </View>
             );
@@ -607,8 +609,8 @@ function Transactions({ data, today, open, save, onImport }: PageProps & { onImp
 
 /** One PIN for every device. Face ID is a choice for this phone only. */
 function LockPanel({ data, onPin }: { data: FinanceData; onPin: (task: PinTask) => void }) {
-  const { theme, dark } = useLifeOS();
-  const warm = warmAccent(dark);
+  const { theme } = useLifeOS();
+  const warm = theme.accent;
   const hash = data.settings.lock?.hash;
   const [name, setName] = useState<string | null>(null);
   const [on, setOn] = useState(false);

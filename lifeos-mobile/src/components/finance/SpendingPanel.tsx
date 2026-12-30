@@ -1,16 +1,19 @@
 import { useState } from "react";
 import { ImageBackground, Pressable, StyleSheet, Text, View } from "react-native";
+import { GLOW_ART } from "../../lib/sceneArt";
+import { useStrip } from "../../lib/useStrip";
 import { formatMoney, type Slice } from "../../lib/finance";
-import { BigMoney, GLOW, GLOW_ART, IconDot } from "./FinanceLook";
+import { BigMoney, GLOW, IconDot } from "./FinanceLook";
 import { FloatingBubbles } from "./FloatingBubbles";
 
 type SpendingProps = { slices: Slice[]; total: number; month: string; list: boolean; onList: (list: boolean) => void; onCategories?: () => void };
 
 /** This month's spending. In bubbles, bigger means more, and one fills up as its budget gets used. Or the same thing as a list. */
 export function SpendingPanel({ slices, total, month, list, onList, onCategories }: SpendingProps) {
+  const { id } = useStrip();
   const [width, setWidth] = useState(0);
   return (
-    <ImageBackground source={GLOW_ART} resizeMode="cover" style={styles.bubblePanel} imageStyle={{ borderRadius: 28 }}>
+    <ImageBackground source={GLOW_ART[id]} resizeMode="cover" style={styles.bubblePanel} imageStyle={{ borderRadius: 28 }}>
       <Text accessibilityRole="header" style={{ color: GLOW.soft, fontSize: 15, fontWeight: "700" }}>Where it went in {month}</Text>
       <View style={styles.spendTop}>
         <BigMoney cents={total} size={38} />
@@ -25,7 +28,7 @@ export function SpendingPanel({ slices, total, month, list, onList, onCategories
               onPress={() => option !== list && onList(option)}
               style={[styles.view, option === list && { backgroundColor: GLOW.cream }]}
             >
-              <Text style={{ color: option === list ? "#3A1420" : GLOW.text, fontSize: 13, fontWeight: "700" }}>{option ? "List" : "Bubbles"}</Text>
+              <Text style={{ color: option === list ? GLOW.ink : GLOW.text, fontSize: 13, fontWeight: "700" }}>{option ? "List" : "Bubbles"}</Text>
             </Pressable>
           ))}
         </View>
@@ -57,7 +60,7 @@ export function SpendingPanel({ slices, total, month, list, onList, onCategories
       {total ? null : <Text style={{ color: GLOW.soft, fontSize: 14, lineHeight: 20, marginTop: 14 }}>Nothing spent yet. {list ? "Add some spending to fill this in." : "These grow as you add spending."}</Text>}
       {onCategories ? (
         <Pressable accessibilityRole="button" onPress={onCategories} style={({ pressed }) => [styles.pick, { opacity: pressed ? 0.7 : 1 }]}>
-          <Text style={{ color: "#3A1420", fontSize: 15, fontWeight: "800" }}>Add the usual categories</Text>
+          <Text style={{ color: GLOW.ink, fontSize: 15, fontWeight: "800" }}>Add the usual categories</Text>
         </Pressable>
       ) : null}
       {!list && slices.some((slice) => slice.used !== undefined) ? <Text style={{ color: GLOW.soft, fontSize: 13, marginTop: 14 }}>Tap one, or throw it. A bubble fills up as you use its budget.</Text> : null}

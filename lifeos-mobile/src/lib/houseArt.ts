@@ -2,7 +2,7 @@ import type { ImageSourcePropType } from "react-native";
 
 export type RoomKey = "trips" | "notes" | "gallery" | "projects" | "recipes" | "habits" | "day";
 type Lights = { on: ImageSourcePropType; off: ImageSourcePropType };
-type House = { shell: ImageSourcePropType; land: ImageSourcePropType; shed: ImageSourcePropType; rooms: Record<RoomKey, Lights> };
+export type House = { shell: ImageSourcePropType; land: ImageSourcePropType; shed: ImageSourcePropType; rooms: Record<RoomKey, Lights> };
 
 // Metro needs every require spelled out. Regenerate with scripts/draw-house.js.
 export const SKY_ART = {

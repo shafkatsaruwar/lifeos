@@ -1,8 +1,9 @@
 import { memo, useMemo } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
+import { FIELD_ART } from "../../lib/sceneArt";
+import { useStrip } from "../../lib/useStrip";
 import { fieldDots, type Group, type Seed } from "../../lib/careerField";
 
-const ART = { light: require("../../../assets/field.jpg"), dark: require("../../../assets/field-night.jpg") };
 const PLANT = { sprout: require("../../../assets/field-sprout.png"), plant: require("../../../assets/field-plant.png"), bloom: require("../../../assets/field-bloom.png") };
 const SEED: Partial<Record<Group, string>> = { fresh: "#F6CF6B", quiet: "rgba(222,242,232,0.5)" };
 export const SEED_FAINT = "rgba(255,255,255,0.17)";
@@ -32,6 +33,7 @@ type Props = { seeds: Seed[]; plants: Seed[]; title: string; line: string; width
 
 /** Every application is really in here: one seed each, newest at the front. */
 export function FieldScene({ seeds, plants, title, line, width, top, dark }: Props) {
+  const { id, shades } = useStrip();
   const height = sceneHeight(top);
   const horizon = (height * 216) / 470;
   const standing = plants.slice(0, SPOTS.length);
@@ -51,8 +53,8 @@ export function FieldScene({ seeds, plants, title, line, width, top, dark }: Pro
   }, [seeds, plants, dots.length]);
   return (
     <View accessible accessibilityRole="header" accessibilityLabel={`${title}. ${line}`} style={{ position: "absolute", top: 0, left: 0, right: 0, height, overflow: "hidden" }}>
-      <Image source={dark ? ART.dark : ART.light} resizeMode="stretch" style={{ position: "absolute", width: "100%", height }} />
-      <View style={[styles.sun, { left: width * 0.77 - 24, top: horizon - 58, backgroundColor: dark ? "#D9EFE6" : "#FFF9E6" }]} />
+      <Image source={FIELD_ART[id][dark ? "dark" : "light"]} resizeMode="stretch" style={{ position: "absolute", width: "100%", height }} />
+      <View style={[styles.sun, { left: width * 0.77 - 24, top: horizon - 58, backgroundColor: dark ? shades[7].fill : "#FFF9E6" }]} />
       <Seeds colors={colors} dots={dots} />
       {standing.map((seed, index) => {
         const { x, y, depth } = spots[index];
@@ -60,8 +62,8 @@ export function FieldScene({ seeds, plants, title, line, width, top, dark }: Pro
         return <Image key={seed.id} source={artFor(seed)} style={{ position: "absolute", width: size, height: size, left: x - size / 2, top: y - (size * 112) / 120 }} />;
       })}
       <View style={{ position: "absolute", top: top + 12, left: 24, right: 24 }}>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.title, { color: dark ? "#F2FBF6" : "#0B2B2A" }]}>{title}</Text>
-        <Text style={[styles.line, { color: dark ? "#B9DAD0" : "#24504A" }]}>{line}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.title, { color: dark ? shades[7].fill : shades[0].fill }]}>{title}</Text>
+        <Text style={[styles.line, { color: dark ? shades[6].fill : shades[1].fill }]}>{line}</Text>
       </View>
     </View>
   );
