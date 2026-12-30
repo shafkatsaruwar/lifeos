@@ -23,7 +23,9 @@ import {
   resolveCaptureAction,
 } from "../lib/captureCommands";
 import { createNotebook, createPage, primaryPageForNotebook } from "../lib/notebooks";
-import { CAL_PERSONAL_ID, findCalendar, isEventVisible } from "../lib/calendars";
+import { expandEventsInRange } from "../lib/recurrence";
+import { breakLine, readWorkSpot, saveWorkSpot, shiftWindow } from "../lib/workSpot";
+import { CAL_PERSONAL_ID, CAL_WORK_ID, findCalendar, isEventVisible } from "../lib/calendars";
 import { agendaLines, findMovable, finishTask, movableLabel, moveItem, whenText, type Movable } from "../lib/quickActions";
 import { findByName, findNotebooks, parseQuickCommand, type When } from "../lib/quickCommand";
 import { executeKeptCommand } from "../lib/kept/shared";
@@ -387,6 +389,7 @@ export function NowScreen() {
         "What’s on Wednesday?",
         "Done with laundry",
         "Move lunch to Thursday at 1pm",
+        "Levi’s, lunch 5:30-6, break 7-7:20",
         "My passport is in the top drawer",
         "Where’s my passport?",
         "Open notebook chem 204",
@@ -440,6 +443,18 @@ export function NowScreen() {
       }
       finishCaptureCommand();
       pickOne(matches, movableLabel, (item) => moveNamed(item, command.to));
+      return true;
+    }
+    if (command.type === "workSpot") {
+      const day = toDateKey(new Date());
+      const slip = readWorkSpot(command.text, shiftWindow(expandEventsInRange(workspace.calendar, day, day), day));
+      const saved = saveWorkSpot(workspace.calendar, day, slip, { color: findCalendar(workspace.calendars, CAL_WORK_ID)?.color ?? "#3B82F6", id: String(Date.now()) });
+      void updateCalendar(saved.calendar);
+      finishCaptureCommand();
+      Alert.alert(slip.spot || "On your calendar", slip.breaks.map(breakLine).join("\n"), [
+        { text: "Undo", onPress: () => void updateCalendar(saved.undo(calendarRef.current)) },
+        { text: "OK", style: "cancel" },
+      ]);
       return true;
     }
     if (command.type === "keep" || command.type === "locate") {

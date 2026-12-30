@@ -2,7 +2,10 @@
 
 import { useRef, useState, type SetStateAction } from "react";
 import { agendaLines, findMovable, movableLabel, moveItem, taskIsOpen, whenText, type EventLike, type Movable, type TaskLike } from "@/lib/commands/actions";
+import { expandEventsInRange } from "@/lib/recurrence";
 import { findByName, parseQuickCommand, type When } from "@/lib/commands/parse";
+import { breakLine, readWorkSpot, saveWorkSpot, shiftWindow } from "@/lib/commands/workSpot";
+import { toDateKey } from "@/lib/dateKey";
 import { emptyKeptHub, executeKeptCommand, normalizeKeptHub, type KeptCommand, type KeptItem } from "@/lib/kept";
 
 export type CommandReply = {
@@ -17,6 +20,7 @@ export const COMMAND_EXAMPLES = [
   "What's on Wednesday?",
   "Done with laundry",
   "Move lunch to Thursday at 1pm",
+  "Levi's, lunch 5:30-6, break 7-7:20",
   "My passport is in the top drawer",
   "Where's my passport?",
   "Open note chem 204",
@@ -182,6 +186,18 @@ export function useQuickCommands<E extends EventLike, T extends TaskLike>(option
           title: "Added to your calendar",
           lines: [command.title, whenText(command.start.slice(0, 10), command.start.slice(11))],
           actions: [undo(() => setEvents((items) => items.filter((item) => item.id !== id)))],
+        });
+        return "ran";
+      }
+      case "workSpot": {
+        const day = toDateKey(new Date());
+        const slip = readWorkSpot(command.text, shiftWindow(expandEventsInRange(agendaEvents, day, day), day));
+        const saved = saveWorkSpot(events, day, slip, { color: "#3B82F6", id: String(Date.now()) });
+        setEvents(saved.calendar);
+        setReply({
+          title: slip.spot || "On your calendar",
+          lines: slip.breaks.map(breakLine),
+          actions: [undo(() => setEvents((items) => saved.undo(items)))],
         });
         return "ran";
       }

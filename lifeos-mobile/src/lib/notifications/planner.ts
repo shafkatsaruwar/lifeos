@@ -1,6 +1,6 @@
 import type { CalendarEvent, Job, NotificationLead, SettingsState, Task, Workspace } from "../../types";
 import { taskIsOpen, toDateKey } from "../helpers";
-import { CAL_WORK_ID, eventCalendarId } from "../calendars";
+import { isShift } from "../workSpot";
 import { expandEventsInRange } from "../recurrence";
 import { planForgottenTasks } from "./forgotten";
 import { resolveNotificationPrefs } from "./prefs";
@@ -130,18 +130,13 @@ function isAllDay(event: CalendarEvent) {
   return start.getHours() === 0 && start.getMinutes() === 0;
 }
 
-/** A shift, or anything on the Work calendar. Time set aside for a task isn't. */
-function isWork(event: CalendarEvent) {
-  return !event.linkedTaskId && (eventCalendarId(event) === CAL_WORK_ID || SHIFT.test(event.title));
-}
-
 /** "Macy's", "Macy’s" and "macys" are the same place. */
 const plain = (text = "") => ` ${text.toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
 /** Which job a shift is for: named in it, or the only one you have. Null when it isn't work. */
 function jobFor(event: CalendarEvent, jobs: Job[]): { job?: Job } | null {
   if (event.linkedTaskId) return null;
-  const work = isWork(event);
+  const work = isShift(event);
   const named = jobs.find((job) => plain(event.title).startsWith(plain(job.name)) || (work && plain(`${event.title} ${event.location ?? ""}`).includes(plain(job.name))));
   if (named) return { job: named };
   return work ? { job: jobs.length === 1 ? jobs[0] : undefined } : null;
@@ -165,6 +160,14 @@ function planEventNotifications(
   if (allDay) {
     if (leads.includes("1d")) add("1d", LEAD_MS["1d"], "Tomorrow", event.title);
     add("exact", 0, "Today", event.title);
+    return out;
+  }
+  if (event.shiftBreak) {
+    const end = new Date(event.end ?? event.start);
+    const length = end.getTime() - start.getTime();
+    add("exact", 0, `${event.title} time`, `You're off until ${formatTime(end)}.`);
+    // Five minutes to walk back.
+    if (length > LEAD_MS["5m"]) add("back", LEAD_MS["5m"] - length, `${event.title} ends in 5 minutes`, `Be back${event.location ? ` at ${event.location}` : ""} by ${formatTime(end)}.`);
     return out;
   }
   const work = jobFor(event, jobs);
