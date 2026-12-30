@@ -1,4 +1,4 @@
-import type { CalendarEvent, NotificationLead, SettingsState, Task, Workspace } from "../../types";
+import type { CalendarEvent, Job, NotificationLead, SettingsState, Task, Workspace } from "../../types";
 import { taskIsOpen, toDateKey } from "../helpers";
 import { CAL_WORK_ID, eventCalendarId } from "../calendars";
 import { expandEventsInRange } from "../recurrence";
@@ -11,6 +11,9 @@ const MOST = 40;
 const HORIZON_DAYS = 21;
 /** "Work", "Work shift", "Closing shift". Not "Work on essay". */
 const SHIFT = /^work$|^work (?:at|@|-|–)|\bshift\b/i;
+
+/** Aim to walk in this early. */
+const EARLY_MINUTES = 10;
 
 const ACADEMIC_DEADLINE = new Set(["Assignment", "Project", "Exam", "Quiz", "Lab"]);
 
@@ -132,9 +135,22 @@ function isWork(event: CalendarEvent) {
   return !event.linkedTaskId && (eventCalendarId(event) === CAL_WORK_ID || SHIFT.test(event.title));
 }
 
+/** "Macy's", "Macy’s" and "macys" are the same place. */
+const plain = (text = "") => ` ${text.toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+
+/** Which job a shift is for: named in it, or the only one you have. Null when it isn't work. */
+function jobFor(event: CalendarEvent, jobs: Job[]): { job?: Job } | null {
+  if (event.linkedTaskId) return null;
+  const work = isWork(event);
+  const named = jobs.find((job) => plain(event.title).startsWith(plain(job.name)) || (work && plain(`${event.title} ${event.location ?? ""}`).includes(plain(job.name))));
+  if (named) return { job: named };
+  return work ? { job: jobs.length === 1 ? jobs[0] : undefined } : null;
+}
+
 function planEventNotifications(
   event: CalendarEvent,
   leads: NotificationLead[],
+  jobs: Job[],
   now: Date,
 ): PlannedNotification[] {
   const allDay = isAllDay(event);
@@ -151,9 +167,14 @@ function planEventNotifications(
     add("exact", 0, "Today", event.title);
     return out;
   }
-  const work = isWork(event);
+  const work = jobFor(event, jobs);
   if (work) {
-    const name = SHIFT.test(event.title) ? "Work" : event.title;
+    const { job } = work;
+    const name = SHIFT.test(event.title) || (job && plain(event.title).startsWith(plain(job.name))) ? "Work" : event.title;
+    // A video call needs no trip.
+    if (job && job.minutes > 0 && (event.location || !event.url)) {
+      add("leave", (job.minutes + EARLY_MINUTES) * 60_000, "Leave now for work", `It takes ${job.minutes} minutes${jobs.length > 1 ? ` to get to ${job.name}` : ""} and you start at ${formatTime(start)}. Go now and you'll be ${EARLY_MINUTES} minutes early.`);
+    }
     add("work", LEAD_MS["15m"], `${name} in 15 minutes`, `Hey! ${name} starts at ${formatTime(start)}. Make sure you're on time and prepared.`);
   }
   for (const lead of pickLeads(leads, true)) {
@@ -186,7 +207,7 @@ export function planWorkspaceNotifications(workspace: Workspace, now = new Date(
     const last = new Date(now);
     last.setDate(last.getDate() + HORIZON_DAYS + 1);
     for (const event of expandEventsInRange(workspace.calendar, toDateKey(now), toDateKey(last))) {
-      for (const item of planEventNotifications(event, prefs.leads, now)) {
+      for (const item of planEventNotifications(event, prefs.leads, prefs.jobs, now)) {
         if (item.fireAt.getTime() <= horizon) planned.push(item);
       }
     }

@@ -19,6 +19,7 @@ import { TimesheetPanel } from "../components/TimesheetPanel";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { SwipeDeleteRow } from "../components/SwipeDeleteRow";
 import { useLifeOS } from "../lib/LifeOSContext";
+import { openSettings } from "../lib/openSettings";
 import { formatDueDate, toDateKey } from "../lib/helpers";
 import {
   allOpenWorkAreaTasks,
@@ -746,7 +747,7 @@ export function WorkDashboardScreen() {
             </Text>
           </View>
           <Pressable
-            onPress={() => navigation.navigate("NowTab", { screen: "Settings" })}
+            onPress={() => openSettings(navigation)}
             style={[styles.iconBtn, { backgroundColor: theme.soft }]}
           >
             <Feather name="settings" size={18} color={theme.accent} />

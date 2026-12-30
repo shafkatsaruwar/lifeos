@@ -47,3 +47,31 @@ it("a busy calendar keeps the soonest alerts and leaves room for the rest", () =
 it("the inbox shows this week's repeat", () => {
   expect(buildInbox(space([event("Class", "2026-09-02T14:00", { repeat: "weekly" }), event("Holiday", "2026-12-30")]), now).map((item) => [item.subtitle, item.whenLabel])).toEqual([["Holiday", "All day"], ["Class", "2:00 PM"], ["Class", "Wed, Jan 6"]]);
 });
+
+describe("leaving for work", () => {
+  const macys = { name: "Macy's", minutes: 35 };
+  const it2 = { name: "Tufts IT", minutes: 50 };
+  const leave = (more: Partial<CalendarEvent>, title: string, jobs = [macys]) => plan([event(title, "2026-12-30T10:15", more)], { jobs }).find((item) => item.id.endsWith(":leave"));
+  it("says when to go, with 10 minutes to spare", () => {
+    const go = leave({}, "Work shift")!;
+    expect([go.fireAt.getHours(), go.fireAt.getMinutes()]).toEqual([9, 30]);
+    expect(`${go.title}. ${go.body}`).toBe("Leave now for work. It takes 35 minutes and you start at 10:15 AM. Go now and you'll be 10 minutes early.");
+  });
+  it("a shift only named after the job counts as work", () => {
+    for (const title of ["Macys", "Macy’s closing"]) expect(plan([event(title, "2026-12-30T10:15")], { jobs: [macys] }).map((item) => item.title)).toEqual(expect.arrayContaining(["Leave now for work", "Work in 15 minutes"]));
+    expect(leave({ location: "Macy's" }, "Buy a gift")).toBeUndefined();
+    expect(leave({}, "Return shoes at Macy's")).toBeUndefined();
+  });
+  it("keeps two jobs apart, and doesn't guess", () => {
+    const both = [macys, it2];
+    expect(leave({ location: "Macy's Downtown" }, "Work shift", both)?.body).toContain("35 minutes to get to Macy's and");
+    expect(leave({}, "Work at Tufts IT", both)?.body).toContain("50 minutes to get to Tufts IT and");
+    expect(leave({}, "Work shift", both)).toBeUndefined();
+    expect(plan([event("Work shift", "2026-12-30T10:15")], { jobs: both }).some((item) => item.title === "Work in 15 minutes")).toBe(true);
+  });
+  it("new job, old one removed: the same shifts follow the new one", () => expect(leave({}, "Work shift", [it2])?.body).toContain("It takes 50 minutes and"));
+  it("no trip from home or for a video call", () => {
+    expect(leave({}, "Work", [{ name: "Remote", minutes: 0 }])).toBeUndefined();
+    expect(leave({ url: "https://zoom.us/j/1" }, "Work")).toBeUndefined();
+  });
+});

@@ -1,7 +1,7 @@
 import Feather from "@expo/vector-icons/Feather";
 import { useNavigation } from "@react-navigation/native";
 import { useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { Card, Eyebrow, Page, Title } from "../components/UI";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { useLifeOS } from "../lib/LifeOSContext";
@@ -17,7 +17,7 @@ import {
   scheduleWorkspaceNotificationSync,
   withNotificationPrefs,
 } from "../lib/notifications";
-import type { NotificationLead, NotificationPrefs } from "../types";
+import type { Job, NotificationLead, NotificationPrefs } from "../types";
 
 const LEAD_OPTIONS: NotificationLead[] = ["exact", "5m", "15m", "30m", "1h", "1d"];
 
@@ -81,7 +81,7 @@ export function NotificationSettingsScreen() {
 
   return (
     <Page>
-      <ScrollView contentContainerStyle={[styles.screen, { paddingBottom: tabBarPad }]}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.screen, { paddingBottom: tabBarPad }]}>
         <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.back}>
           <Feather name="chevron-left" size={22} color={theme.accent} />
           <Text style={{ color: theme.accent, fontWeight: "700" }}>Settings</Text>
@@ -156,6 +156,8 @@ export function NotificationSettingsScreen() {
           ))}
         </Card>
 
+        <Jobs jobs={prefs.jobs} disabled={!prefs.enabled || !prefs.calendar} onChange={(jobs) => void patch({ jobs })} />
+
         <Card>
           <Text style={[styles.cardLabel, { color: theme.text }]}>Remind me</Text>
           <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8 }}>
@@ -188,7 +190,54 @@ export function NotificationSettingsScreen() {
   );
 }
 
+const STEP = 5;
+const LONGEST = 180;
+
+/** Your jobs and how long each takes to get to. Start a new one, add it. Leave one, remove it. */
+function Jobs({ jobs, disabled, onChange }: { jobs: Job[]; disabled: boolean; onChange: (jobs: Job[]) => void }) {
+  const { theme } = useLifeOS();
+  const [name, setName] = useState("");
+  const typed = name.trim();
+  const has = jobs.some((job) => job.name.toLowerCase() === typed.toLowerCase());
+  const add = () => {
+    if (!typed || has) return;
+    onChange([...jobs, { name: typed, minutes: 30 }]);
+    setName("");
+  };
+  const move = (job: Job, by: number) => onChange(jobs.map((item) => (item === job ? { ...job, minutes: Math.min(LONGEST, Math.max(0, job.minutes + by)) } : item)));
+  const button = (icon: "minus" | "plus" | "x", label: string, onPress: () => void, off = false) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || off }} disabled={disabled || off} onPress={onPress} style={({ pressed }) => [styles.round, { borderColor: icon === "x" ? "transparent" : theme.border, opacity: off ? 0.35 : pressed ? 0.6 : 1 }]}>
+      <Feather name={icon} size={16} color={icon === "x" ? theme.muted : theme.accent} />
+    </Pressable>
+  );
+  return (
+    <Card>
+      <Text style={[styles.cardLabel, { color: theme.text, marginBottom: 2 }]}>Where you work</Text>
+      <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8 }}>LifeOS tells you when to leave, so you get there 10 minutes early.</Text>
+      <View style={{ opacity: disabled ? 0.5 : 1 }}>
+        {jobs.map((job) => (
+          <View key={job.name} style={[styles.row, { gap: 6 }]}>
+            <View style={styles.grow}>
+              <Text numberOfLines={1} style={[styles.label, { color: theme.text }]}>{job.name}</Text>
+              <Text style={{ color: theme.muted, fontSize: 12 }}>{job.minutes ? `${job.minutes} min to get there` : "From home"}</Text>
+            </View>
+            {button("minus", `${job.name}, ${STEP} minutes less`, () => move(job, -STEP), !job.minutes)}
+            {button("plus", `${job.name}, ${STEP} minutes more`, () => move(job, STEP), job.minutes >= LONGEST)}
+            {button("x", `Remove ${job.name}`, () => onChange(jobs.filter((item) => item !== job)))}
+          </View>
+        ))}
+        <View style={[styles.addJob, { borderColor: theme.border, backgroundColor: theme.bg }]}>
+          <TextInput accessibilityLabel="Add a job" editable={!disabled} value={name} onChangeText={setName} onSubmitEditing={add} returnKeyType="done" autoCorrect={false} maxLength={40} placeholder={jobs.length ? "Add another job" : "Macy's"} placeholderTextColor={theme.muted} style={{ flex: 1, minHeight: 46, color: theme.text, fontSize: 16 }} />
+          {button("plus", "Add it", add, !typed || has)}
+        </View>
+      </View>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
+  round: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  addJob: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 26, paddingLeft: 16, paddingRight: 3, paddingVertical: 3, marginTop: 8 },
   screen: { padding: 16, paddingBottom: 40, gap: 14 },
   back: { flexDirection: "row", alignItems: "center", gap: 2, marginLeft: -4 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },

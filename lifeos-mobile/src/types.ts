@@ -291,6 +291,9 @@ export type NotebookPageView = "seamless" | "single";
 /** Local notification lead times (before the due/start moment). */
 export type NotificationLead = "exact" | "5m" | "15m" | "30m" | "1h" | "1d";
 
+/** Somewhere you work, and how long it takes to get there. 0 is from home. */
+export type Job = { name: string; minutes: number };
+
 export type NotificationPrefs = {
   /** Master switch after the user opts in. */
   enabled?: boolean;
@@ -308,6 +311,8 @@ export type NotificationPrefs = {
   careers?: boolean;
   /** Nudges for inbox tasks with no date. */
   forgotten?: boolean;
+  /** Where you work now. Gives each shift its own "leave now" alert. */
+  jobs?: Job[];
   /** Which offsets to schedule (capped per item to avoid spam). */
   leads?: NotificationLead[];
   /** ISO — set when we’ve asked for OS permission once. */

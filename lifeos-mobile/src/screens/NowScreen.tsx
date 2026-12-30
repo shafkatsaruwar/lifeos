@@ -553,7 +553,7 @@ export function NowScreen() {
             <Title>{greeting}</Title>
           </View>
           <IconButton icon="search" label="Search LifeOS" onPress={() => setSearchOpen(true)} />
-          <IconButton icon="settings" label="Settings" onPress={() => navigation.navigate("Settings")} />
+          {IS_IPHONE ? null : <IconButton icon="settings" label="Settings" onPress={() => navigation.navigate("Settings")} />}
         </View>
         <Text style={[styles.lede, { color: theme.muted }]}>
           One thing in front of you. The rest of the house is a glance away.

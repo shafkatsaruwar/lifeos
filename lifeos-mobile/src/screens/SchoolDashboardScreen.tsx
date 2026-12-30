@@ -16,6 +16,7 @@ import { FocusModal } from "../components/FocusModal";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { Eyebrow, IconButton, Page, SegmentedControl, Subtitle, Title } from "../components/UI";
 import { useLifeOS } from "../lib/LifeOSContext";
+import { openSettings } from "../lib/openSettings";
 import { SPACE_COLORS, type Theme } from "../lib/theme";
 import { formatDueDate, taskIsOpen, toDateKey, uid } from "../lib/helpers";
 import { parseSyllabusText, pickSyllabusFile, type SyllabusItem } from "../lib/syllabusImport";
@@ -1217,7 +1218,7 @@ export function SchoolDashboardScreen() {
         </View>
 
         <View style={styles.menuCard}>
-          <Pressable style={styles.menuRow} onPress={() => navigation.navigate("NowTab", { screen: "Settings" })}>
+          <Pressable style={styles.menuRow} onPress={() => openSettings(navigation)}>
             <View style={styles.menuIcon}><Feather name="sun" size={16} color={theme.accent} /></View>
             <Text style={styles.menuLabel}>Appearance</Text>
             <Text style={styles.menuMeta}>{appearanceLabel}</Text>

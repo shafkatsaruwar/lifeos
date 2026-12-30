@@ -25,7 +25,7 @@ function fingerprint(workspace: Workspace) {
   const taskPart = tasks
     .map((t) => `${t.id}:${t.title}:${t.project ?? ""}:${t.followUpDate ?? ""}:${t.due ?? ""}:${t.startTime ?? ""}:${t.done ? 1 : 0}:${t.canceled ? 1 : 0}:${t.priority ?? ""}:${t.status ?? ""}`)
     .join("|");
-  const calPart = calendar.map((e) => [e.id, e.title, e.start, e.calendarId, e.linkedTaskId, e.repeat, e.repeatUntil, e.repeatExceptions, e.weekdaysOnly].join(":")).join("|");
+  const calPart = calendar.map((e) => [e.id, e.title, e.start, e.calendarId, e.location, e.url, e.linkedTaskId, e.repeat, e.repeatUntil, e.repeatExceptions, e.weekdaysOnly].join(":")).join("|");
   // The day is in here so nudges are planned afresh each morning.
   return `${toDateKey(new Date())}:${prefs.enabled}:${JSON.stringify(prefs)}::${taskPart}::${calPart}`;
 }
