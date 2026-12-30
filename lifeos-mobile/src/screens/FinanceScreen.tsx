@@ -33,6 +33,8 @@ import {
   REPEAT_LABELS,
   putRecord,
   quickExample,
+  quietReason,
+  readTrends,
   reserveForm,
   shownBalance,
   spentIn,
@@ -149,7 +151,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
               {error ? <Text accessibilityRole="alert" style={[styles.body, { color: theme.danger, fontWeight: "700" }]}>{error}</Text> : null}
               {status === "ready" ? (
                 <>
-                  {tab === "overview" ? <Overview {...page} view={view} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onTyping={() => scroller.current?.scrollTo({ y: balanceHeight })} /> : null}
+                  {tab === "overview" ? <Overview {...page} view={view} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onImport={() => setImporting(true)} onTyping={() => scroller.current?.scrollTo({ y: balanceHeight })} /> : null}
                   {tab === "transactions" ? <Transactions {...page} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
                   {tab === "plan" ? <Plan {...page} onPin={setPinTask} /> : null}
                 </>
@@ -334,7 +336,59 @@ function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> 
   );
 }
 
-function Overview({ data, today, open, tap, save, view, goPlan, goActivity, onTyping }: OverviewProps & { goPlan: () => void; goActivity: () => void; onTyping: () => void }) {
+/** What your spending says, straight. Tap a line for the entries behind it. */
+function RealTalk({ data, today, open, onImport }: Pick<PageProps, "data" | "today" | "open"> & { onImport: () => void }) {
+  const { theme, dark } = useLifeOS();
+  const [all, setAll] = useState(false);
+  const [shown, setShown] = useState<string | null>(null);
+  const { talk, months } = useMemo(() => readTrends(data, today), [data, today]);
+  const most = Math.max(1, ...months.map((item) => item.cents));
+  const color = { bad: theme.danger, good: theme.success, plain: theme.muted };
+  return (
+    <Panel title="Real talk" action={talk.length > 3 ? (all ? "Less" : `All ${talk.length}`) : undefined} onAction={() => setAll(!all)}>
+      {months.length > 1 ? (
+        <View style={styles.months}>
+          {months.map((item, index) => {
+            const now = index === months.length - 1;
+            const name = monthLabel(item.month).slice(0, 3);
+            return (
+              <View key={item.month} accessible accessibilityLabel={`${name}, ${formatMoney(item.cents)} spent${now ? " so far" : ""}`} style={styles.month}>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: now ? theme.text : theme.muted, fontSize: 12, fontWeight: "700" }}>{formatMoney(Math.round(item.cents / 100) * 100, true)}</Text>
+                <View style={{ width: "100%", height: Math.max(4, (item.cents / most) * 72), borderRadius: 8, backgroundColor: now ? warmAccent(dark) : theme.border }} />
+                <Text style={{ color: now ? theme.text : theme.muted, fontSize: 13, fontWeight: now ? "800" : "600" }}>{name}</Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+      {(all ? talk : talk.slice(0, 3)).map((line) => {
+        const on = shown === line.id;
+        return (
+          <View key={line.id} style={{ borderTopWidth: 1, borderTopColor: theme.border }}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setShown(on ? null : line.id)} style={({ pressed }) => [styles.talk, { opacity: pressed ? 0.6 : 1 }]}>
+              <View style={[styles.talkDot, { backgroundColor: color[line.tone] }]} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ color: theme.text, fontSize: 16, lineHeight: 22, fontWeight: "700" }}>{line.text}</Text>
+                {line.detail ? <Text style={{ color: theme.muted, fontSize: 14, lineHeight: 20 }}>{line.detail}</Text> : null}
+              </View>
+              <Feather name={on ? "chevron-up" : "chevron-down"} size={18} color={theme.muted} style={{ marginTop: 2 }} />
+            </Pressable>
+            {on ? line.txs.slice(0, 8).map((tx) => <Row key={tx.id} {...transactionView(data, tx)} icon={transactionIcon(data, tx)} detail={dayLabel(tx.date)} onPress={() => open(transactionForm(data, today, tx))} />) : null}
+            {on && line.txs.length > 8 ? <Note>And {line.txs.length - 8} more in Activity.</Note> : null}
+          </View>
+        );
+      })}
+      {talk.length ? null : (
+        <View style={{ paddingHorizontal: 18, paddingBottom: 18, gap: 14 }}>
+          <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 22 }}>{quietReason(data, today)}</Text>
+          <ActionButton label="Import a statement" icon="upload" quiet onPress={onImport} />
+        </View>
+      )}
+    </Panel>
+  );
+}
+
+function Overview({ data, today, open, tap, save, view, goPlan, goActivity, onImport, onTyping }: OverviewProps & { onImport: () => void; goPlan: () => void; goActivity: () => void; onTyping: () => void }) {
   const { theme } = useLifeOS();
   const [why, setWhy] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
@@ -440,6 +494,8 @@ function Overview({ data, today, open, tap, save, view, goPlan, goActivity, onTy
           )}
         </Panel>
       ) : null}
+
+      {setup ? null : <RealTalk data={data} today={today} open={open} onImport={onImport} />}
 
       {setup ? null : (
         <SpendingPanel
@@ -646,6 +702,10 @@ const styles = StyleSheet.create({
   quickBar: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 28, paddingLeft: 20, paddingRight: 7 },
   quickGo: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
   quickNote: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 14, rowGap: 4, paddingHorizontal: 20 },
+  months: { flexDirection: "row", alignItems: "flex-end", gap: 10, paddingHorizontal: 18, paddingBottom: 18 },
+  month: { flex: 1, maxWidth: 72, alignItems: "center", gap: 6 },
+  talk: { flexDirection: "row", alignItems: "flex-start", gap: 12, minHeight: 56, paddingHorizontal: 18, paddingVertical: 14 },
+  talkDot: { width: 10, height: 10, borderRadius: 5, marginTop: 6 },
   whyPanel: { paddingHorizontal: 18 },
   mathRow: { alignItems: "flex-start", paddingVertical: 10 },
   facts: { flexDirection: "row", flexWrap: "wrap", rowGap: 16 },

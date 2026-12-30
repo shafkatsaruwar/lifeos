@@ -15,7 +15,7 @@ import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
   accountForm, addMonths, billForm, categoryForm, clearPending, debtForm, formatMoney, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
-  overview, packBubbles, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, readTap, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
+  overview, packBubbles, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, quietReason, readTap, readTrends, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
   TAP_KINDS, transactionView, treasuryCategories, waitingSlices,
   type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type StatementRow, type Tap, type Transaction, type Values,
 } from "@/lib/finance";
@@ -348,7 +348,7 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
       {!uid ? <p className="fin-note">Nothing on this page is being saved. Sign in with your account to keep it.</p> : null}
       {status === "ready" ? (
         <>
-          {tab === "overview" ? <Overview data={data} view={view} today={today} open={setForm} save={save} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} /> : null}
+          {tab === "overview" ? <Overview data={data} view={view} today={today} open={setForm} save={save} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onImport={() => setImporting(true)} /> : null}
           {tab === "transactions" ? <Transactions data={data} today={today} open={setForm} save={save} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
           {tab === "plan" ? <Plan data={data} today={today} open={setForm} save={save} treasury={treasury} onOpenTreasury={() => setShowTreasury(true)} onPin={setPinTask} /> : null}
         </>
@@ -682,7 +682,57 @@ function Spending({ data, month, save }: { data: FinanceData; month: string; sav
   );
 }
 
-function Overview({ data, view, today, open, save, goPlan, goActivity }: OverviewProps & { goPlan: () => void; goActivity: () => void }) {
+function TxRow({ data, tx, today, onOpen }: { data: FinanceData; tx: Transaction; today: string; onOpen: () => void }) {
+  const row = transactionView(data, tx);
+  return (
+    <li>
+      <button type="button" onClick={onOpen}>
+        <Dot icon={transactionIcon(data, tx)} good={row.good} />
+        <span><strong>{row.title}</strong><small>{tx.date === today ? "Today" : dayLabel(tx.date)}{tx.status === "pending" ? " · Pending" : ""}</small></span>
+        <b className={row.good ? "good" : undefined}>{row.amount}</b>
+      </button>
+    </li>
+  );
+}
+
+/** What your spending says, straight. Open a line for the entries behind it. */
+function RealTalk({ data, today, open, onImport }: Pick<PageProps, "data" | "today" | "open"> & { onImport: () => void }) {
+  const [all, setAll] = useState(false);
+  const { talk, months } = useMemo(() => readTrends(data, today), [data, today]);
+  const most = Math.max(1, ...months.map((item) => item.cents));
+  return (
+    <Panel title="Real talk" action={talk.length > 3 ? <button type="button" className="fin-link" onClick={() => setAll(!all)}>{all ? "Less" : `All ${talk.length}`}</button> : null}>
+      {months.length > 1 ? (
+        <ol className="fin-months">
+          {months.map((item, index) => (
+            <li key={item.month} className={index === months.length - 1 ? "now" : undefined}>
+              <span>{formatMoney(Math.round(item.cents / 100) * 100, true)}</span>
+              <i style={{ height: Math.max(4, (item.cents / most) * 80) }} />
+              <b>{monthLabel(item.month).slice(0, 3)}</b>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {(all ? talk : talk.slice(0, 3)).map((line) => (
+        <details key={line.id} className={`fin-talk ${line.tone}`}>
+          <summary><span><b>{line.text}</b>{line.detail ? <small>{line.detail}</small> : null}</span><ChevronDown size={17} aria-hidden /></summary>
+          <ul className="fin-list">
+            {line.txs.slice(0, 8).map((tx) => <TxRow key={tx.id} data={data} tx={tx} today={today} onOpen={() => open(transactionForm(data, today, tx))} />)}
+          </ul>
+          {line.txs.length > 8 ? <p className="fin-empty">And {line.txs.length - 8} more in Activity.</p> : null}
+        </details>
+      ))}
+      {talk.length ? null : (
+        <div className="fin-quiet-talk">
+          <p>{quietReason(data, today)}</p>
+          <button type="button" className="fin-quiet" onClick={onImport}><Upload size={15} /> Import a statement</button>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function Overview({ data, view, today, open, save, goPlan, goActivity, onImport }: OverviewProps & { onImport: () => void; goPlan: () => void; goActivity: () => void }) {
   const { safe } = view;
   const setup = view.health === "setup";
   const month = monthOf(today);
@@ -742,23 +792,13 @@ function Overview({ data, view, today, open, save, goPlan, goActivity }: Overvie
               {recent.length ? (
                 <Panel title="Recent activity" action={<button type="button" className="fin-link" onClick={goActivity}>View all</button>}>
                   <ul className="fin-list">
-                    {recent.map((tx) => {
-                      const row = transactionView(data, tx);
-                      return (
-                        <li key={tx.id}>
-                          <button type="button" onClick={() => open(transactionForm(data, today, tx))}>
-                            <Dot icon={transactionIcon(data, tx)} good={row.good} />
-                            <span><strong>{row.title}</strong><small>{tx.date === today ? "Today" : dayLabel(tx.date)}{tx.status === "pending" ? " · Pending" : ""}</small></span>
-                            <b className={row.good ? "good" : undefined}>{row.amount}</b>
-                          </button>
-                        </li>
-                      );
-                    })}
+                    {recent.map((tx) => <TxRow key={tx.id} data={data} tx={tx} today={today} onOpen={() => open(transactionForm(data, today, tx))} />)}
                   </ul>
                 </Panel>
               ) : null}
             </div>
             <div className="fin-stack">
+              <RealTalk data={data} today={today} open={open} onImport={onImport} />
               <Spending data={data} month={month} save={save} />
               <Panel title="Accounts" action={<AddButton label="Account" onClick={() => open(accountForm(data, today))} />}>
                 <ul className="fin-list">
