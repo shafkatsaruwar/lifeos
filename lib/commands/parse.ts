@@ -1,4 +1,5 @@
 import { toDateKey } from "../dateKey";
+import { readWorkSpot } from "./workSpot";
 
 /**
  * Plain-English commands for the Now box, shared by the website and the phone.
@@ -9,6 +10,7 @@ import { toDateKey } from "../dateKey";
  *   "What's on Wednesday?"
  *   "Done with laundry"
  *   "Move Q4 Meeting to Thursday at 3"
+ *   "Levi's, lunch 5:30-6, break 7-7:20" (today's slip from work)
  *   "My passport is in the top drawer" / "Where's my passport?"
  */
 export type QuickCommand =
@@ -18,6 +20,8 @@ export type QuickCommand =
   | { type: "agenda"; day: string }
   | { type: "finish"; name: string }
   | { type: "move"; name: string; to: When }
+  /** Read it again with the shift's hours, which settle am or pm. */
+  | { type: "workSpot"; text: string }
   | { type: "keep"; name: string; location: string }
   | { type: "locate"; name: string }
   /** It was a command, but something is missing. Never guess it. */
@@ -39,6 +43,7 @@ const addDays = (date: Date, days: number) => new Date(date.getFullYear(), date.
 export function parseQuickCommand(raw: string, now = new Date()): QuickCommand | null {
   const text = raw.trim().replace(/\s+/g, " ").replace(/[.!?]+$/, (end) => (/[ap]\.m\.$/i.test(raw.trim()) ? end : ""));
   return (
+    parseWorkSpot(raw) ??
     parseOpenNotebook(text) ??
     parseReminder(text, now) ??
     parseAgenda(text, now) ??
@@ -47,6 +52,12 @@ export function parseQuickCommand(raw: string, now = new Date()): QuickCommand |
     parseKept(text, now) ??
     parseAddEvent(text, now)
   );
+}
+
+/** Two breaks or more. "Team lunch 12-1pm" could be anything. */
+function parseWorkSpot(raw: string): QuickCommand | null {
+  if (/^\s*(?:please )?(?:add|put|create|make|schedule|book|remind|move)\b/i.test(raw)) return null;
+  return readWorkSpot(raw).breaks.length > 1 && /\b(?:lunch|lnuch|meal|breaks?|brk)\b/i.test(raw) ? { type: "workSpot", text: raw } : null;
 }
 
 const BAD_DATE = "That date doesn’t exist. Check it and try again.";

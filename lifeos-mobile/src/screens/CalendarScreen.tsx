@@ -19,6 +19,7 @@ import {
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionButton, Card, Empty, Eyebrow, IconButton, Page, SegmentedControl, Subtitle, Title } from "../components/UI";
+import { WorkSpotSheet } from "../components/WorkSpotSheet";
 import { EventEditor } from "../components/EventEditor";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { useLifeOS } from "../lib/LifeOSContext";
@@ -93,6 +94,7 @@ export function CalendarScreen() {
 
   const subscriptions = workspace.settings.icalSubscriptions ?? [];
 
+  const [spotOpen, setSpotOpen] = useState(false);
   const [composer, setComposer] = useState<{ event?: CalendarEvent; occurrenceKey?: string; day: string } | null>(null);
   const editingId = composer?.event?.id;
   const occurrenceKey = composer?.occurrenceKey;
@@ -803,6 +805,8 @@ export function CalendarScreen() {
             </Card>
           )}
 
+          <ActionButton label={workspace.calendar.some((event) => event.shiftBreak && event.start.startsWith(selected)) ? "Change my spot and breaks" : "At work? Add spot and breaks"} icon="map-pin" quiet onPress={() => setSpotOpen(true)} />
+
           <Text style={[styles.sectionLabel, { color: theme.text }]}>Ready to place</Text>
           {readyToPlace.length ? (
             readyToPlace.map((task) => (
@@ -826,6 +830,8 @@ export function CalendarScreen() {
           )}
         </ScrollView>
       )}
+
+      {spotOpen ? <WorkSpotSheet day={selected} onClose={() => setSpotOpen(false)} /> : null}
 
       {composer ? (
         <EventEditor

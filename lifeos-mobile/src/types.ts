@@ -126,6 +126,8 @@ export type CalendarEvent = {
   repeatExceptions?: string[];
   /** When true, a multi-day range only appears Mon–Fri. */
   weekdaysOnly?: boolean;
+  /** Lunch or a break from a work slip. See lib/commands/workSpot.ts */
+  shiftBreak?: boolean;
   /**
    * Reverse link to a LifeOS task for scheduled work sessions.
    * Complements Task.calendarEventId (primary Route-to-Task link).
