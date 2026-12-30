@@ -66,6 +66,19 @@ export async function schedulePlanned(items: PlannedNotification[]) {
   }
 }
 
+let replacing: Promise<void> = Promise.resolve();
+
+/** Swaps every alert whose id starts with `prefix` for these. One at a time, so two quick changes can't leave doubles. */
+export function replaceNotifications(prefix: string, items: PlannedNotification[]) {
+  replacing = replacing
+    .then(async () => {
+      await cancelNotificationIds((await getScheduledIds()).filter((id) => id.startsWith(prefix)));
+      await schedulePlanned(items);
+    })
+    .catch((error) => console.warn("[LifeOS] alerts failed", error));
+  return replacing;
+}
+
 export async function getScheduledIds(): Promise<string[]> {
   const all = await Notifications.getAllScheduledNotificationsAsync();
   return all.map((n) => n.identifier);

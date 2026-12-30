@@ -23,6 +23,7 @@ it("counts how often the same place gets you", () => {
   const line = readTrends(data, TODAY).talk.find((item) => item.id === "place-dunkin");
   expect(line).toMatchObject({ text: "Dunkin got you 5 times in 30 days. $30.", detail: "Keep that up and it's about $370 a year." });
   expect(line?.txs).toHaveLength(5);
+  expect(line?.buzz).toBe("Dunkin got you 5 times in 30 days.");
   expect(lines(make(names.map((_, index) => spend(addDays(TODAY, -index), 20, "Market Basket", "food")))).join()).not.toMatch(/Market/);
 });
 
@@ -35,6 +36,7 @@ it("calls out budgets, missing money and spending more than you made", () => {
     "$23 vanished this month, and you couldn't say where.",
     "Your biggest hit this month: $70, Games.",
   ]);
+  expect(readTrends({ ...data, transactions: [...data.transactions, paid] }, TODAY).talk.map((line) => line.buzz).join()).not.toMatch(/\$|\d/);
   expect(lines(make([spend("2026-12-01", 45, "Games", "fun")], { categories: [cat("fun", "Fun", false, 5000)] }))).toEqual(["Fun is almost gone. $5 has to last 11 days."]);
 });
 

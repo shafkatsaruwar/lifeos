@@ -7,12 +7,14 @@ export type NotifCategory =
   | "focus"
   | "important"
   | "focusEnforcer"
-  | "executive";
+  | "executive"
+  | "money"
+  | "career";
 
 /** Payload embedded in scheduled notifications for tap routing. */
 export type NotifPayload = {
   category: NotifCategory;
-  /** task id, event id, "focus", Focus Enforcer session id, or Executive run/routine id */
+  /** task id, event id, "focus", Focus Enforcer session id, Executive run/routine id, bill day, or application id */
   targetId: string;
   path?: string;
 };
