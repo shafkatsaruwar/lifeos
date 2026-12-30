@@ -306,6 +306,8 @@ export type NotificationPrefs = {
   moneyDetails?: boolean;
   /** Reminders set on job applications. */
   careers?: boolean;
+  /** Nudges for inbox tasks with no date. */
+  forgotten?: boolean;
   /** Which offsets to schedule (capped per item to avoid spam). */
   leads?: NotificationLead[];
   /** ISO — set when we’ve asked for OS permission once. */
