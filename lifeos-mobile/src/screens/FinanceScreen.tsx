@@ -1,7 +1,7 @@
 import Feather from "@expo/vector-icons/Feather";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Keyboard, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Animated, Keyboard, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/FinanceLock";
 import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
@@ -28,6 +28,7 @@ import {
   monthStart,
   nextPayday,
   overview,
+  notEnough,
   parseQuick,
   payBillForm,
   paydayForm,
@@ -51,12 +52,14 @@ import {
   type FinancePatch,
   type Form,
   type PinTask,
+  type Short,
   type Transaction,
 } from "../lib/finance";
 import { toDateKey } from "../lib/helpers";
 import { useMinute } from "../lib/house";
 import { useLayout } from "../lib/layout";
 import { useFinance } from "../lib/useFinance";
+import { useJiggle } from "../lib/useJiggle";
 
 const CORNER = 32;
 const SHEET_SWAP_MS = 450;
@@ -97,9 +100,9 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
   const view = useMemo(() => overview(data, today), [data, today]);
   const add = () => setForm(hasAccounts ? transactionForm(data, today) : accountForm(data, today));
   // iOS drops a sheet that opens while another is still closing.
-  const newDebt = () => {
+  const swapTo = (next: Form) => {
     setTapping(null);
-    setTimeout(() => setForm(debtForm(data, today)), SHEET_SWAP_MS);
+    setTimeout(() => setForm(next), SHEET_SWAP_MS);
   };
   const page = { data, today, open: setForm, tap: setTapping, save };
 
@@ -174,7 +177,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
           />
         </FinanceSheet>
       ) : null}
-      {tapping ? <TapSheet data={data} today={today} start={tapping} save={save} onNewDebt={newDebt} onClose={() => setTapping(null)} /> : null}
+      {tapping ? <TapSheet data={data} today={today} start={tapping} save={save} onNewDebt={() => swapTo(debtForm(data, today))} onFixBalance={(account) => swapTo(accountForm(data, today, account))} onClose={() => setTapping(null)} /> : null}
       {form ? <FinanceForm form={form} onSave={save} onClose={() => setForm(null)} /> : null}
       {importing ? <StatementImport data={data} onSave={save} onClose={() => setImporting(false)} /> : null}
     </View>
@@ -286,6 +289,8 @@ function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> 
   }, []);
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
+  const [short, setShort] = useState<Short | null>(null);
+  const shake = useJiggle();
   const [added, setAdded] = useState<{ tx: Transaction; summary: string } | null>(null);
   const result = parseQuick(data, text, today);
   const ready = result && "tx" in result ? result : null;
@@ -293,6 +298,12 @@ function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> 
   const submit = () => {
     if (!result) return;
     if ("error" in result) return setNote(result.error);
+    const drat = notEnough(data, result.tx, today);
+    if (drat) {
+      setShort(drat);
+      void shake.jiggle();
+      return;
+    }
     save(putRecord("transactions", result.tx));
     setAdded(result);
     setText("");
@@ -304,12 +315,12 @@ function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> 
   );
   return (
     <View style={{ gap: 9 }}>
-      <View style={[styles.quickBar, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <Animated.View style={[styles.quickBar, shake.style, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <TextInput
           ref={input}
           accessibilityLabel="Quick add a transaction"
           value={text}
-          onChangeText={(next) => { setText(next); setNote(""); setAdded(null); }}
+          onChangeText={(next) => { setText(next); setNote(""); setShort(null); setAdded(null); }}
           onSubmitEditing={submit}
           submitBehavior="submit"
           returnKeyType="done"
@@ -321,11 +332,12 @@ function QuickAdd({ data, today, open, save, onTyping }: Omit<PageProps, "tap"> 
         <Pressable accessibilityRole="button" accessibilityLabel="Add it" disabled={!text.trim()} onPress={submit} style={({ pressed }) => [styles.quickGo, { backgroundColor: theme.text, opacity: !text.trim() ? 0.35 : pressed ? 0.7 : 1 }]}>
           <Feather name="arrow-up" size={19} color={theme.surface} />
         </Pressable>
-      </View>
+      </Animated.View>
       <View style={styles.quickNote}>
-        <Text accessibilityLiveRegion="polite" style={{ flexShrink: 1, color: note ? theme.danger : theme.muted, fontSize: 14, lineHeight: 19 }}>
-          {note || ready?.summary || (added && current ? `Added. ${added.summary}` : `Or “+500 paycheck”, “${quickExample(data)}”`)}
+        <Text accessibilityLiveRegion="polite" style={{ flexShrink: 1, color: note || short ? theme.danger : theme.muted, fontSize: 14, lineHeight: 19 }}>
+          {short ? `${short.title}. ${short.detail}` : note || ready?.summary || (added && current ? `Added. ${added.summary}` : `Or “+500 paycheck”, “${quickExample(data)}”`)}
         </Text>
+        {short ? link("Fix balance", () => { setShort(null); open(accountForm(data, today, short.account)); }) : null}
         {added && current ? (
           <>
             {link("Edit", () => open(transactionForm(data, today, current)))}

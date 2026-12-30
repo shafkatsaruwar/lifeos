@@ -160,6 +160,7 @@
 .fin .fin-card-pay{position:absolute;right:66px;top:16px;height:40px;padding:0 18px;border:0;border-radius:20px;background:#3A1420;color:#FFE7CC;font-weight:700}
 .fin-tap{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:6px 22px 22px;overflow:auto}
 .fin-tap>p{margin:-8px 0 0;min-height:24px;text-align:center;color:var(--muted)}
+.fin-drat strong{display:block;color:var(--late);font-size:20px}
 .fin-tap>.fin-choices:first-child{justify-content:center}
 .fin-tap .fin-choice{display:inline-flex;align-items:center;gap:6px;border-radius:21px}
 .fin-tap .fin-choice small{color:inherit;opacity:.75}

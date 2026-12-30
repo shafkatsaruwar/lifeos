@@ -14,10 +14,10 @@ import { useFinance } from "./useFinance";
 import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
-  accountForm, addMonths, billForm, BubbleField, categoryForm, clearPending, debtForm, formatMoney, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
+  accountForm, addMonths, billForm, BubbleField, categoryForm, clearPending, debtForm, formatMoney, notEnough, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
   overview, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, quietReason, readTap, readTrends, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
   TAP_KINDS, transactionView, treasuryCategories, waitingSlices,
-  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type Slice, type StatementRow, type Tap, type Transaction, type Values,
+  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type Short, type Slice, type StatementRow, type Tap, type Transaction, type Values,
 } from "@/lib/finance";
 
 type Tab = "overview" | "transactions" | "plan";
@@ -63,6 +63,12 @@ function Dialog({ title, onClose, wide, children }: { title: string; onClose: ()
   );
 }
 
+/** A quick "nope" shake. */
+function jiggle(node: Element | null) {
+  if (!node || document.querySelector(".reduce-motion") || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  node.animate([0, -12, 12, -9, 9, -5, 5, 0].map((x) => ({ transform: `translateX(${x}px)` })), 420);
+}
+
 function FormDialog({ form, onSave, onClose }: { form: Form; onSave: (patch: FinancePatch) => void; onClose: () => void }) {
   const [values, setValues] = useState<Values>(form.initial);
   const [error, setError] = useState("");
@@ -78,7 +84,11 @@ function FormDialog({ form, onSave, onClose }: { form: Form; onSave: (patch: Fin
         onSubmit={(event) => {
           event.preventDefault();
           const result = form.submit(values);
-          if ("error" in result) return setError(result.error);
+          if ("error" in result) {
+            setError(result.error);
+            if (result.short) jiggle(event.currentTarget.closest("[role=dialog]"));
+            return;
+          }
           onSave(result.patch);
           onClose();
         }}
@@ -363,6 +373,10 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
             setTapping(null);
             setForm(debtForm(data, today));
           }}
+          onFixBalance={(account) => {
+            setTapping(null);
+            setForm(accountForm(data, today, account));
+          }}
           onClose={() => setTapping(null)}
         />
       ) : null}
@@ -398,6 +412,7 @@ function BillRow({ due, today, onPay }: { due: BillDue; today: string; onPay: ()
 function QuickAdd({ data, today, open, save }: PageProps) {
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
+  const [short, setShort] = useState<Short | null>(null);
   const [added, setAdded] = useState<{ tx: Transaction; summary: string } | null>(null);
   const result = parseQuick(data, text, today);
   const ready = result && "tx" in result ? result : null;
@@ -409,6 +424,12 @@ function QuickAdd({ data, today, open, save }: PageProps) {
         event.preventDefault();
         if (!result) return;
         if ("error" in result) return setNote(result.error);
+        const drat = notEnough(data, result.tx, today);
+        if (drat) {
+          setShort(drat);
+          jiggle(event.currentTarget.querySelector("div"));
+          return;
+        }
         save(putRecord("transactions", result.tx));
         setAdded(result);
         setText("");
@@ -416,11 +437,16 @@ function QuickAdd({ data, today, open, save }: PageProps) {
     >
       <label htmlFor="fin-quick">Quick add</label>
       <div>
-        <input id="fin-quick" autoComplete="off" placeholder="12.50 coffee" value={text} onChange={(event) => { setText(event.target.value); setNote(""); setAdded(null); }} />
+        <input id="fin-quick" autoComplete="off" placeholder="12.50 coffee" value={text} onChange={(event) => { setText(event.target.value); setNote(""); setShort(null); setAdded(null); }} />
         <button type="submit" className="fin-solid" disabled={!text.trim()}>Add</button>
       </div>
       <p role="status">
-        {note ? <span className="late">{note}</span> : ready ? ready.summary : added && current ? (
+        {short ? (
+          <>
+            <span className="late">{short.title}. {short.detail}</span>{" "}
+            <button type="button" className="fin-link" onClick={() => { setShort(null); open(accountForm(data, today, short.account)); }}>Fix balance</button>
+          </>
+        ) : note ? <span className="late">{note}</span> : ready ? ready.summary : added && current ? (
           <>
             Added. {added.summary}{" "}
             <button type="button" className="fin-link" onClick={() => open(transactionForm(data, today, current))}>Edit</button>{" "}
@@ -451,10 +477,14 @@ type OverviewProps = PageProps & { view: ReturnType<typeof overview> };
 const CARD_COLORS = ["#F8CFA8", "#D58F68", "#B4644A"];
 
 /** Log money by tapping. Number, who, done. */
-function TapDialog({ data, today, start, save, onNewDebt, onClose }: { data: FinanceData; today: string; start: TapStart; save: PageProps["save"]; onNewDebt: () => void; onClose: () => void }) {
+function TapDialog({ data, today, start, save, onNewDebt, onFixBalance, onClose }: { data: FinanceData; today: string; start: TapStart; save: PageProps["save"]; onNewDebt: () => void; onFixBalance: (account: Account) => void; onClose: () => void }) {
   const [tap, setTap] = useState<Tap>({ amount: "", day: today, ...start });
   const [done, setDone] = useState<{ id: string; title: string; after: string } | null>(null);
-  const set = (more: Partial<Tap>) => setTap((now) => ({ ...now, ...more }));
+  const [short, setShort] = useState<Short | null>(null);
+  const set = (more: Partial<Tap>) => {
+    setShort(null);
+    setTap((now) => ({ ...now, ...more }));
+  };
   const view = readTap(data, tap, today);
   if (done) {
     return (
@@ -480,6 +510,12 @@ function TapDialog({ data, today, start, save, onNewDebt, onClose }: { data: Fin
           event.preventDefault();
           const tx = view.make?.();
           if (!tx) return;
+          const drat = notEnough(data, tx, today);
+          if (drat) {
+            setShort(drat);
+            jiggle(event.currentTarget.querySelector(".fin-tap-amount"));
+            return;
+          }
           save(putRecord("transactions", tx));
           setDone({ id: tx.id, title: view.button, after: view.after });
         }}
@@ -491,7 +527,12 @@ function TapDialog({ data, today, start, save, onNewDebt, onClose }: { data: Fin
           <span>$</span>
           <input data-first aria-label="Amount" inputMode="decimal" autoComplete="off" placeholder="0" value={tap.amount} onChange={(event) => /^\d{0,6}(\.\d{0,2})?$/.test(event.target.value) && set({ amount: event.target.value })} />
         </label>
-        <p>{view.owes && !tap.amount ? <button type="button" className="fin-link" onClick={() => set({ amount: moneyInput(view.owes) })}>Pay all {formatMoney(view.owes, true)}</button> : view.after}</p>
+        {short ? (
+          <p role="alert" className="fin-drat">
+            <strong>{short.title}</strong>
+            {short.detail} <button type="button" className="fin-link" onClick={() => onFixBalance(short.account)}>Balance off? Fix it</button>
+          </p>
+        ) : <p>{view.owes && !tap.amount ? <button type="button" className="fin-link" onClick={() => set({ amount: moneyInput(view.owes) })}>Pay all {formatMoney(view.owes, true)}</button> : view.after}</p>}
         {tap.kind === "got" ? null : (
           <div className="fin-choices" role="group" aria-label={tap.kind === "spent" ? "Category" : "Who or where"}>
             {view.choices.map((choice) => {

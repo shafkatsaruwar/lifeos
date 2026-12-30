@@ -1,5 +1,6 @@
 import { isDay } from "./days";
 import { balanceOf, carriedDebt, isOwedKind } from "./engine";
+import { notEnough } from "./enough";
 import { USUAL_CATEGORIES } from "./look";
 import { formatMoney, moneyInput, parseMoney } from "./money";
 import { dropRecord, markBillRecorded, newId, payBill, putRecord, removeAccount, setBalance } from "./records";
@@ -25,7 +26,7 @@ export type Form = {
   fields: Field[];
   initial: Values;
   submitLabel: string;
-  submit: (values: Values) => { patch: FinancePatch } | { error: string };
+  submit: (values: Values) => { patch: FinancePatch } | { error: string; /** Not enough money, so it gets the shake. */ short?: true };
   remove?: { label: string; confirm: string; patch: FinancePatch };
 };
 
@@ -43,6 +44,11 @@ export const REPEAT_LABELS: Record<Repeat, string> = { once: "Just once", weekly
 const text = (values: Values, key: string) => String(values[key] ?? "").trim().slice(0, 140);
 const stamp = () => new Date().toISOString();
 const MAX = "Enter an amount, like 24.50.";
+
+const tooShort = (data: FinanceData, tx: Transaction, today: string) => {
+  const short = notEnough(data, tx, today);
+  return short && { error: `${short.title}. ${short.detail} Balance off? Update ${short.account.name} first.`, short: true as const };
+};
 
 function positive(values: Values, key: string): number | null {
   const cents = parseMoney(text(values, key));
@@ -115,7 +121,7 @@ export function transactionForm(data: FinanceData, today: string, tx?: Transacti
         postedAt: tx && !cleared ? tx.postedAt : stamp(),
         source: tx && !cleared ? tx.source : "manual",
       };
-      return { patch: putRecord("transactions", record) };
+      return tooShort(data, record, today) ?? { patch: putRecord("transactions", record) };
     },
     remove: tx && { label: "Delete", confirm: `Delete “${tx.description}”? This can't be undone.`, patch: dropRecord("transactions", tx.id) },
   };
@@ -251,7 +257,9 @@ export function payBillForm(data: FinanceData, today: string, bill: Bill, due: s
       if (!cents) return { error: MAX };
       if (!accountId) return { error: "Pick the account you paid from." };
       if (!isDay(date) || date > today) return { error: "Pick the day you paid it." };
-      return { patch: { ...payBill(bill, due, { accountId, cents, date }, stamp()), [`bills/${bill.id}/accountId`]: accountId } };
+      const patch = payBill(bill, due, { accountId, cents, date }, stamp());
+      const [tx] = Object.values(patch) as [Transaction];
+      return tooShort(data, tx, today) ?? { patch: { ...patch, [`bills/${bill.id}/accountId`]: accountId } };
     },
   };
 }

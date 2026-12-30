@@ -1,9 +1,10 @@
 import Feather from "@expo/vector-icons/Feather";
 import { useState } from "react";
-import { ImageBackground, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Animated, ImageBackground, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { dropRecord, formatMoney, pressKey, putRecord, readTap, TAP_KINDS, tapDays, typedMoney, type FinanceData, type FinancePatch, type Tap } from "../../lib/finance";
+import { dropRecord, formatMoney, notEnough, pressKey, putRecord, readTap, TAP_KINDS, tapDays, typedMoney, type Account, type FinanceData, type FinancePatch, type Short, type Tap } from "../../lib/finance";
 import { useLifeOS } from "../../lib/LifeOSContext";
+import { useJiggle } from "../../lib/useJiggle";
 import { FEATHER, GLOW, GLOW_ART, GlassButton, GlassTabs } from "./FinanceLook";
 
 export type TapStart = Pick<Tap, "kind" | "toId">;
@@ -11,7 +12,7 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"];
 const INK = "#3A1420";
 
 /** Log money by tapping. Number, who, done. */
-export function TapSheet({ data, today, start, save, onNewDebt, onClose }: { data: FinanceData; today: string; start: TapStart; save: (patch: FinancePatch) => void; onNewDebt: () => void; onClose: () => void }) {
+export function TapSheet({ data, today, start, save, onNewDebt, onFixBalance, onClose }: { data: FinanceData; today: string; start: TapStart; save: (patch: FinancePatch) => void; onNewDebt: () => void; onFixBalance: (account: Account) => void; onClose: () => void }) {
   const { workspace } = useLifeOS();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -20,13 +21,25 @@ export function TapSheet({ data, today, start, save, onNewDebt, onClose }: { dat
   const keyHeight = room < 620 ? 40 : room < 720 ? 50 : 56;
   const [tap, setTap] = useState<Tap>({ amount: "", day: today, ...start });
   const [done, setDone] = useState<{ id: string; title: string; after: string } | null>(null);
-  const set = (more: Partial<Tap>) => setTap((now) => ({ ...now, ...more }));
+  const [short, setShort] = useState<Short | null>(null);
+  const shake = useJiggle();
+  const change = (next: (now: Tap) => Tap) => {
+    setShort(null);
+    setTap(next);
+  };
+  const set = (more: Partial<Tap>) => change((now) => ({ ...now, ...more }));
   const view = readTap(data, tap, today);
   const days = tapDays(today);
 
   const finish = () => {
     const tx = view.make?.();
     if (!tx) return;
+    const drat = notEnough(data, tx, today);
+    if (drat) {
+      setShort(drat);
+      void shake.jiggle();
+      return;
+    }
     save(putRecord("transactions", tx));
     setDone({ id: tx.id, title: view.button, after: view.after });
   };
@@ -70,14 +83,22 @@ export function TapSheet({ data, today, start, save, onNewDebt, onClose }: { dat
                 <GlassButton icon="x" label="Close" onPress={onClose} />
               </View>
 
-              <View style={styles.middle}>
-                <Text accessibilityLabel={`Amount, ${typedMoney(tap.amount)}`} numberOfLines={1} adjustsFontSizeToFit style={[styles.amount, room < 620 && { fontSize: 50, lineHeight: 56 }, { color: tap.amount ? GLOW.cream : GLOW.soft }]}>{typedMoney(tap.amount)}</Text>
-                {view.owes && !tap.amount ? (
+              <Animated.View style={[styles.middle, shake.style]}>
+                <Text accessibilityLabel={`Amount, ${typedMoney(tap.amount)}`} numberOfLines={1} adjustsFontSizeToFit style={[styles.amount, room < 620 && (short ? { fontSize: 26, lineHeight: 30 } : { fontSize: 50, lineHeight: 56 }), { color: tap.amount ? GLOW.cream : GLOW.soft }]}>{typedMoney(tap.amount)}</Text>
+                {short ? (
+                  <View accessibilityRole="alert" style={{ alignItems: "center", gap: 2 }}>
+                    <Text style={[styles.drat, room < 620 && { fontSize: 18, lineHeight: 22 }]}>{short.title}</Text>
+                    <Text style={[styles.after, room < 620 && { fontSize: 14, lineHeight: 18 }]}>{short.detail}</Text>
+                    <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onFixBalance(short.account)} style={({ pressed }) => ({ paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}>
+                      <Text style={[styles.smallText, { textDecorationLine: "underline" }]}>Balance off? Fix it</Text>
+                    </Pressable>
+                  </View>
+                ) : view.owes && !tap.amount ? (
                   <Pressable accessibilityRole="button" onPress={() => set({ amount: (view.owes / 100).toFixed(2).replace(/\.00$/, "") })} style={({ pressed }) => [styles.all, { opacity: pressed ? 0.6 : 1 }]}>
                     <Text style={styles.smallText}>Pay all {formatMoney(view.owes, true)}</Text>
                   </Pressable>
                 ) : <Text style={[styles.after, { minHeight: 40 }]}>{view.after}</Text>}
-              </View>
+              </Animated.View>
 
               {tap.kind === "got" ? null : (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.stripIn}>
@@ -115,7 +136,7 @@ export function TapSheet({ data, today, start, save, onNewDebt, onClose }: { dat
 
               <View style={styles.pad}>
                 {KEYS.map((key) => (
-                  <Pressable key={key} accessibilityRole="button" accessibilityLabel={key === "back" ? "Delete" : key === "." ? "Point" : key} onPress={() => setTap((now) => ({ ...now, amount: pressKey(now.amount, key) }))} onLongPress={key === "back" ? () => set({ amount: "" }) : undefined} style={({ pressed }) => [styles.key, { height: keyHeight }, pressed && { backgroundColor: GLOW.glass }]}>
+                  <Pressable key={key} accessibilityRole="button" accessibilityLabel={key === "back" ? "Delete" : key === "." ? "Point" : key} onPress={() => change((now) => ({ ...now, amount: pressKey(now.amount, key) }))} onLongPress={key === "back" ? () => set({ amount: "" }) : undefined} style={({ pressed }) => [styles.key, { height: keyHeight }, pressed && { backgroundColor: GLOW.glass }]}>
                     {key === "back" ? <Feather name="delete" size={25} color={GLOW.text} /> : <Text style={styles.keyText}>{key}</Text>}
                   </Pressable>
                 ))}
@@ -138,6 +159,7 @@ const styles = StyleSheet.create({
   middle: { flex: 1, minHeight: 96, justifyContent: "center", alignItems: "center" },
   amount: { fontSize: 72, lineHeight: 82, fontWeight: "700", letterSpacing: -2.5, fontVariant: ["tabular-nums"] },
   after: { color: GLOW.soft, fontSize: 16, lineHeight: 22, fontWeight: "600", textAlign: "center" },
+  drat: { color: GLOW.cream, fontSize: 22, lineHeight: 28, fontWeight: "800" },
   all: { minHeight: 40, justifyContent: "center", paddingHorizontal: 18, borderRadius: 20, backgroundColor: GLOW.glass },
   strip: { flexGrow: 0, flexShrink: 0, marginHorizontal: -20 },
   stripIn: { flexGrow: 1, justifyContent: "center", gap: 8, paddingHorizontal: 20 },

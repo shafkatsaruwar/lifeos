@@ -1,21 +1,22 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useState, type ReactNode } from "react";
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Alert, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLifeOS } from "../../lib/LifeOSContext";
 import { hintOf, type Field, type FinancePatch, type Form, type Values } from "../../lib/finance";
 import { toDateKey } from "../../lib/helpers";
+import { useJiggle } from "../../lib/useJiggle";
 import { ActionButton, IconButton } from "../UI";
 
 /** Bottom sheet used by every Finance form. */
-export function FinanceSheet({ title, onClose, footer, error, children }: { title: string; onClose: () => void; footer?: ReactNode; error?: string; children: ReactNode }) {
+export function FinanceSheet({ title, onClose, footer, error, shake, children }: { title: string; onClose: () => void; footer?: ReactNode; error?: string; shake?: ReturnType<typeof useJiggle>["style"]; children: ReactNode }) {
   const { theme, workspace } = useLifeOS();
   const insets = useSafeAreaInsets();
   return (
     <Modal visible transparent animationType={workspace.settings.reduceMotion ? "fade" : "slide"} onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.layer}>
         <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.sheet, { backgroundColor: theme.surface, marginTop: insets.top + 24, paddingBottom: Math.max(insets.bottom, 14) }]}>
+        <Animated.View style={[styles.sheet, shake, { backgroundColor: theme.surface, marginTop: insets.top + 24, paddingBottom: Math.max(insets.bottom, 14) }]}>
           <View style={styles.head}>
             <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{title}</Text>
             <IconButton icon="x" label="Close" onPress={onClose} />
@@ -23,7 +24,7 @@ export function FinanceSheet({ title, onClose, footer, error, children }: { titl
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.body}>{children}</ScrollView>
           {error ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
           {footer ? <View style={styles.footer}>{footer}</View> : null}
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -82,13 +83,18 @@ export function FinanceForm({ form, onSave, onClose }: { form: Form; onSave: (pa
   const { theme } = useLifeOS();
   const [values, setValues] = useState<Values>(form.initial);
   const [error, setError] = useState("");
+  const shake = useJiggle();
   const set = (key: string, value: string | boolean) => {
     setError("");
     setValues((current) => ({ ...current, [key]: value }));
   };
   const submit = () => {
     const result = form.submit(values);
-    if ("error" in result) return setError(result.error);
+    if ("error" in result) {
+      setError(result.error);
+      if (result.short) void shake.jiggle();
+      return;
+    }
     onSave(result.patch);
     onClose();
   };
@@ -122,6 +128,7 @@ export function FinanceForm({ form, onSave, onClose }: { form: Form; onSave: (pa
       title={form.title}
       onClose={onClose}
       error={error}
+      shake={shake.style}
       footer={
         <>
           {remove ? (
