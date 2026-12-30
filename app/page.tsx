@@ -31,12 +31,13 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { syncDataToFirebase, loadCalendarFromFirebase, loadDataFromFirebase, loadTasksFromFirebase, listenToFirebaseChanges, stopListeningToFirebaseChanges, pullAllDataFromFirebase, setUserId, clearUserId, getUserId, subscribeFailedKeys } from "@/lib/dataSync";
+import { patchFirebase, syncDataToFirebase, loadCalendarFromFirebase, loadDataFromFirebase, loadTasksFromFirebase, listenToFirebaseChanges, stopListeningToFirebaseChanges, pullAllDataFromFirebase, setUserId, clearUserId, getUserId, subscribeFailedKeys } from "@/lib/dataSync";
 import { coerceFirebaseList } from "@/lib/validation";
 import { readTaskBackup, writeTaskBackup } from "@/lib/taskBackup";
 import { signInWithGoogle, signOut, onAuthStateChanged, whenClientAuthReady } from "@/lib/firebase";
 import { shouldPersistOnboardingComplete } from "@/lib/onboardingGate";
 import { mergeSettingsWithEnvironmentDefaults } from "@/lib/settingsDefaults";
+import { applySettings, changedSettings } from "@/lib/settingsPatch";
 import {
   appearancePatchForDark,
   backfillAppearanceSettings,
@@ -791,6 +792,8 @@ export default function LifeOS() {
   const [dark, setDark] = useState(false);
   const [settingsState, setSettingsState] = useState<SettingsState>(initialSettings);
   const [settingsHydrated, setSettingsHydrated] = useState(false);
+  /** Settings as the cloud has them, to save only what changed here. */
+  const cloudSettings = useRef<Record<string, unknown>>({});
   const [query, setQuery] = useState("");
   const [brainItems, setBrainItems] = useState(initialBrainItems);
   const [brainHydrated, setBrainHydrated] = useState(false);
@@ -1475,6 +1478,7 @@ export default function LifeOS() {
       try {
         const firebaseDark = await loadDataFromFirebase('dark');
         const firebaseSettings = await loadDataFromFirebase('settings');
+        cloudSettings.current = firebaseSettings && typeof firebaseSettings === "object" ? firebaseSettings : {};
         const cachedAt = typeof window !== 'undefined' && cloudUserId
           ? window.localStorage.getItem(`lifeos-onboarding-complete:${cloudUserId}`)
           : null;
@@ -1545,12 +1549,26 @@ export default function LifeOS() {
   }, [settingsState, view]);
   useEffect(() => {
     if (!cloudUserId || !settingsHydrated) return;
-    syncDataToFirebase('settings', settingsState);
+    const patch = changedSettings(cloudSettings.current, settingsState);
+    if (Object.keys(patch).length) {
+      cloudSettings.current = applySettings(cloudSettings.current, patch);
+      void patchFirebase('settings', patch);
+    }
     if (settingsState.onboardingCompletedAt && typeof window !== "undefined") {
       window.localStorage.setItem(`lifeos-onboarding-complete:${cloudUserId}`, settingsState.onboardingCompletedAt);
       window.localStorage.setItem("lifeos-onboarding-seen", "true");
     }
   }, [cloudUserId, settingsState, settingsHydrated]);
+  // Follow changes made on the phone or in another tab.
+  useEffect(() => {
+    if (!cloudUserId || !settingsHydrated) return;
+    listenToFirebaseChanges('settings', (data) => {
+      const patch = changedSettings(cloudSettings.current, data);
+      cloudSettings.current = data;
+      if (Object.keys(patch).length) setSettingsState((current) => ({ ...initialSettings, ...applySettings(current, patch) }));
+    });
+    return () => stopListeningToFirebaseChanges('settings');
+  }, [cloudUserId, settingsHydrated]);
   useEffect(() => {
     if (!cloudUserId || !settingsHydrated || settingsState.onboardingCompletedAt) return;
     if (!tasksHydrated || !projectsHydrated || !calendarHydrated) return;
@@ -2769,6 +2787,7 @@ export default function LifeOS() {
             );
             setSettingsState(patched);
             setDark(resolvedDark);
+            cloudSettings.current = patched;
             await syncDataToFirebase('settings', patched, { replace: true });
             await syncDataToFirebase('dark', resolvedDark, { replace: true });
           }

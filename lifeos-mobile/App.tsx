@@ -11,6 +11,7 @@ import {
   firebaseConfigured,
   loadWorkspace,
   saveNotebookPage,
+  saveSettings,
   saveWorkspacePart,
   subscribeWorkspacePart,
 } from "./src/lib/firebase";
@@ -19,6 +20,7 @@ import { normalizeTimeTracking } from "./src/lib/timeTracking";
 import { readOnboardingComplete, writeOnboardingComplete } from "./src/lib/onboardingCache";
 import { shouldPersistOnboardingComplete } from "./src/lib/onboardingGate";
 import { mergeSettingsWithEnvironmentDefaults } from "../lib/settingsDefaults";
+import { applySettings, changedSettings, unsavedSwitches } from "../lib/settingsPatch";
 import { resolveDarkAppearance } from "../lib/appearancePrefs";
 import { clearCachedPageInk } from "./src/lib/inkCache";
 import type { NotebookPage, Task, Workspace } from "./src/types";
@@ -135,6 +137,8 @@ export default function App() {
   // Every save replaces a whole list in the cloud. Until the real data has loaded,
   // what's on screen is blank, and saving it would erase everything.
   const cloudLoaded = useRef(false);
+  /** Settings as the cloud has them, before defaults. */
+  const cloudSettings = useRef<Workspace["settings"]>({});
   const lastBlockedAlert = useRef(0);
 
   /** Prefer newer local notebook pages so a stale fetch can't wipe ink. */
@@ -182,6 +186,7 @@ export default function App() {
     try {
       const next = await loadWorkspace(user.uid);
       cloudLoaded.current = true;
+      cloudSettings.current = next.settings;
       if (pendingWrites.current > 0 || lastWriteAt.current >= startedAt) return;
       setWorkspace((current) => (current ? mergeRemoteWorkspace(current, next) : next));
     } catch (error: any) {
@@ -196,6 +201,7 @@ export default function App() {
     try {
       const next = await loadWorkspace(user.uid);
       cloudLoaded.current = true;
+      cloudSettings.current = next.settings;
       // A local write started or finished while we were fetching — keep optimistic state.
       if (pendingWrites.current > 0 || lastWriteAt.current >= startedAt) return;
       setWorkspace((current) => (current ? mergeRemoteWorkspace(current, next) : next));
@@ -211,6 +217,7 @@ export default function App() {
     loadWorkspace(user.uid)
       .then(async (next) => {
         cloudLoaded.current = true;
+        cloudSettings.current = next.settings;
         next = {
           ...next,
           settings: mergeSettingsWithEnvironmentDefaults({}, next.settings),
@@ -232,7 +239,7 @@ export default function App() {
             pendingWrites.current += 1;
             try {
               await writeOnboardingComplete(user.uid, healedAt);
-              await saveWorkspacePart(user.uid, "settings", settings);
+              await saveSettings(user.uid, { ...unsavedSwitches(cloudSettings.current, settings), onboardingCompletedAt: healedAt, onboardingVersion: settings.onboardingVersion });
               lastWriteAt.current = Date.now();
             } finally {
               pendingWrites.current = Math.max(0, pendingWrites.current - 1);
@@ -331,6 +338,41 @@ export default function App() {
     };
   }, [user, silentSync]);
 
+  /** False, with a warning, until the real data is here. */
+  const canSave = useCallback(() => {
+    if (cloudLoaded.current) return true;
+    // Background writers can land here too, so don't stack alerts.
+    if (Date.now() - lastBlockedAlert.current > 15_000) {
+      lastBlockedAlert.current = Date.now();
+      Alert.alert("Not saved", "LifeOS hasn’t loaded your data yet, so it didn’t save over it. Check your connection and try again in a moment.");
+    }
+    void silentSync();
+    return false;
+  }, [silentSync]);
+
+  const write = useCallback(async (save: () => Promise<void>) => {
+    pendingWrites.current += 1;
+    try {
+      await save();
+      lastWriteAt.current = Date.now();
+    } catch (error: any) {
+      Alert.alert("Could not save", error.message);
+    } finally {
+      pendingWrites.current -= 1;
+    }
+  }, []);
+
+  /** Screens hand over all their settings. `shown` is what they started from, so only the difference is saved. */
+  const saveSettingsChange = async (shown: Workspace["settings"], value: Workspace["settings"]) => {
+    if (!user || !canSave()) return;
+    const change = changedSettings(shown, value);
+    if (!Object.keys(change).length) return;
+    const patch = { ...unsavedSwitches(cloudSettings.current, shown), ...change };
+    cloudSettings.current = applySettings(cloudSettings.current, patch);
+    setWorkspace((current) => (current ? { ...current, settings: applySettings(current.settings, change) } : current));
+    await write(() => saveSettings(user.uid, patch));
+  };
+
   // Optimistic-update + persist pattern: update local state immediately so
   // the UI feels instant, then write through to Firebase in the background.
   // Covers every top-level Workspace key, old and new (tasks, projects,
@@ -338,27 +380,11 @@ export default function App() {
   const savePart = useCallback(
     async <K extends keyof Workspace>(key: K, value: Workspace[K]) => {
       if (!user || !workspace) return;
-      if (!cloudLoaded.current) {
-        // Background writers can land here too, so don't stack alerts.
-        if (Date.now() - lastBlockedAlert.current > 15_000) {
-          lastBlockedAlert.current = Date.now();
-          Alert.alert("Not saved", "LifeOS hasn’t loaded your data yet, so it didn’t save over it. Check your connection and try again in a moment.");
-        }
-        void silentSync();
-        return;
-      }
+      if (!canSave()) return;
       setWorkspace((current) => (current ? { ...current, [key]: value } : current));
-      pendingWrites.current += 1;
-      try {
-        await saveWorkspacePart(user.uid, key, value);
-        lastWriteAt.current = Date.now();
-      } catch (error: any) {
-        Alert.alert("Could not save", error.message);
-      } finally {
-        pendingWrites.current -= 1;
-      }
+      await write(() => saveWorkspacePart(user.uid, key, value));
     },
-    [user, workspace, silentSync],
+    [user, workspace, canSave, write],
   );
 
   const upsertNotebookPage = useCallback(
@@ -451,7 +477,7 @@ export default function App() {
       if (value.onboardingCompletedAt) {
         void writeOnboardingComplete(user.uid, value.onboardingCompletedAt);
       }
-      return savePart("settings", value);
+      return saveSettingsChange(workspace!.settings, value);
     },
     updateClasses: (value) => savePart("classes", value),
     updateCalendar: (value) => savePart("calendar", value),

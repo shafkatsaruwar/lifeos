@@ -5,7 +5,7 @@ import {
   initializeAuth,
   type Auth,
 } from "firebase/auth";
-import { get, getDatabase, onValue, ref, remove, set, type Unsubscribe } from "firebase/database";
+import { get, getDatabase, onValue, ref, remove, set, update, type Unsubscribe } from "firebase/database";
 import type { NotebookHub, NotebookPage, Workspace } from "../types";
 import { safeEmptyCareerHub, safeNormalizeCareerHub } from "./careerSafe";
 import { emptyTimeTracking, normalizeTimeTracking } from "./timeTracking";
@@ -264,6 +264,12 @@ export async function loadWorkspace(userId: string): Promise<Workspace> {
     notebookHub: normalizeNotebookHub(loaded.notebookHub),
     notebookPages: normalizeNotebookPages(loaded.notebookPages),
   };
+}
+
+/** Writes only these settings, leaving the rest as the cloud has them. Null removes one. */
+export async function saveSettings(userId: string, patch: Record<string, unknown>) {
+  if (!database) return;
+  await update(ref(database, `users/${userId}/settings`), patch);
 }
 
 export async function saveWorkspacePart<K extends keyof Workspace>(

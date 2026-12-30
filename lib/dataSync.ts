@@ -1,4 +1,4 @@
-import { ref, set, get, onValue, Unsubscribe } from 'firebase/database';
+import { ref, set, get, onValue, update, Unsubscribe } from 'firebase/database';
 import { getClientDatabase } from './firebase';
 import { logger } from './logger';
 import { withErrorHandling, retryOperation } from './firebaseErrors';
@@ -365,6 +365,20 @@ export function stopListeningToFirebaseChanges(key: string) {
   }
 }
 
+/** Writes only these fields, leaving the rest as the cloud has it. Null removes one. */
+export async function patchFirebase(key: string, patch: Record<string, unknown>) {
+  if (!process.env.NEXT_PUBLIC_FIREBASE_DB_URL || typeof window === 'undefined') return;
+  if (!loadedKeys.has(key)) {
+    logger.warn(`Not saving ${key}: it hasn't loaded`);
+    return;
+  }
+  return withErrorHandling(async () => {
+    const database = getClientDatabase();
+    const userId = getUserId();
+    if (!database || !userId) throw new Error('Not signed in');
+    await retryOperation(() => update(ref(database, `users/${userId}/${key}`), cleanUndefined(patch)), 3, 1000);
+  }, `patchFirebase[${key}]`);
+}
 export async function syncAllData(tasks: any, projects: any, events: any, brainItems: any, settings: any, dark: boolean, classes: any[] = [], notes: any[] = [], resources: any[] = [], life: any = null, school: any = null, work: any = null, studyAbroad: any = null, career: any = null, guided: any = null) {
   await Promise.all([
     syncDataToFirebase('tasks', tasks),
