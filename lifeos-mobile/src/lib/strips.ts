@@ -26,7 +26,7 @@ export const STRIPS: Strip[] = [
   strip("lagoon", "Lagoon", "#0C758A", "#1E96AE",
     ["#0D3744", "#164B58", "#24626C", "#4E8E93", "#6DA4A3", "#99C3BD", "#C7E0D9", "#E8F3EF"], ["#EFFAF5", "#02141B", "#032934"],
     ["Midnight Tide", "Petrol", "Deep Harbor", "Verdigris", "Sea Glass", "Eucalyptus", "Sea Mist", "Oyster"]),
-  strip("amber", "Amber", "#A8660A", "#C27F17",
+  strip("amber", "Amber", "#9A5D08", "#C27F17",
     ["#744205", "#8C5207", "#A5630A", "#D98F14", "#F2AE2E", "#FFCB5C", "#FFE3A3", "#FFF4DA"], ["#FFFFFF", "#2E1A01", "#432602"],
     ["Burnt Honey", "Toasted Pecan", "Copper Kettle", "Maple Syrup", "Harvest Sun", "Butterscotch", "Candle Milk", "Vanilla Custard"]),
   strip("olive", "Olive", "#4F623B", "#8DA16A",
@@ -56,3 +56,24 @@ export function stripFor(accent?: string): Strip {
 }
 
 export const pageShades = (accent?: string): Record<string, Shade> => Object.fromEntries(PAGE_TABS.map((tab, index) => [tab, stripFor(accent).shades[index]]));
+
+/** The page behind it all, tinted to go with each color. Lagoon's is the base palette. */
+export const ROOMS: Record<Exclude<StripId, "lagoon">, { light: Room; dark: Room & { surface: string } }> = {
+  amber: {
+    light: { bg: "#FCF7EF", text: "#2E1B0A", muted: "#7E6754", border: "#EBE2D1", soft: "#FBEED5" },
+    dark: { bg: "#17110C", surface: "#251C16", text: "#F4F0E7", muted: "#B1A195", border: "#413429", soft: "#392A1E" },
+  },
+  olive: {
+    light: { bg: "#F7F9F2", text: "#1A2315", muted: "#64705F", border: "#E2E5D8", soft: "#EDF2DF" },
+    dark: { bg: "#10140E", surface: "#1A2018", text: "#EFF1E8", muted: "#9EA899", border: "#313A2C", soft: "#273122" },
+  },
+  fig: {
+    light: { bg: "#F9F5F8", text: "#2A1A23", muted: "#796570", border: "#E6DDE4", soft: "#F4E6F0" },
+    dark: { bg: "#171014", surface: "#241B20", text: "#F8EDED", muted: "#B19FA8", border: "#41313A", soft: "#392831" },
+  },
+  clay: {
+    light: { bg: "#FCF5EF", text: "#2D1A17", muted: "#7C6662", border: "#EBDED4", soft: "#FAE7D7" },
+    dark: { bg: "#18100F", surface: "#261B19", text: "#F7EEE9", muted: "#B49F9B", border: "#43322F", soft: "#3C2825" },
+  },
+};
+type Room = { bg: string; text: string; muted: string; border: string; soft: string };

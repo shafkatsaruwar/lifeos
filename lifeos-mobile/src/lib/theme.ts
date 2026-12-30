@@ -1,4 +1,4 @@
-import { stripFor } from "./strips";
+import { ROOMS, stripFor } from "./strips";
 
 /**
  * LifeOS 3.0 Phase 8 — mobile theme aligned to web Atelier personalities.
@@ -96,7 +96,7 @@ export function personalityFromDark(dark: boolean): MobilePersonality {
   return dark ? "atelier-dark" : "atelier-light";
 }
 
-/** The saved accent, as one of the five, on the light or dark palette. */
+/** The saved accent, as one of the five, with the light or dark page to go with it. */
 export function resolveTheme(dark: boolean, accent?: string): Theme {
   const base = dark ? DARK : LIGHT;
   const strip = stripFor(accent);
@@ -104,8 +104,8 @@ export function resolveTheme(dark: boolean, accent?: string): Theme {
   if (strip.id === "lagoon") return base;
   return {
     ...base,
+    ...ROOMS[strip.id][dark ? "dark" : "light"],
     accent: dark ? strip.dark : strip.accent,
-    soft: dark ? DARK.soft : `${strip.accent}18`,
   };
 }
 

@@ -30,6 +30,17 @@ it("wears one of the five, brighter on dark, and nothing neon", () => {
   expect(resolveTheme(false, "#65a30d").accent).toBe(stripFor("#4F623B").accent);
   expect(resolveTheme(true, "#764160").accent).toBe("#BC859F");
   expect(resolveTheme(true, "#0C758A")).toBe(DARK);
-  expect(pageShades("#A8660A").NowTab.paint).toBe("Burnt Honey");
+  expect(pageShades("#9A5D08").NowTab.paint).toBe("Burnt Honey");
   expect(new Set(STRIPS.flatMap((strip) => strip.shades.map((shade) => shade.paint))).size).toBe(40);
+});
+it.each(STRIPS.flatMap((strip) => [false, true].map((dark) => [strip.name, dark ? "dark" : "light", resolveTheme(dark, strip.accent)] as const)))("%s %s: everything reads on its page and cards", (_, __, theme) => {
+  for (const under of [theme.bg, theme.surface]) {
+    expect(contrast(theme.text, under)).toBeGreaterThanOrEqual(7);
+    expect(contrast(theme.muted, under)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(theme.accent, under)).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(contrast(theme.accent, theme.soft)).toBeGreaterThanOrEqual(3);
+});
+it("gives each color its own page", () => {
+  for (const dark of [false, true]) expect(new Set(STRIPS.map((strip) => resolveTheme(dark, strip.accent).bg)).size).toBe(5);
 });
