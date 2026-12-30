@@ -1,3 +1,5 @@
+import { ROOMS, stripFor } from "./strips";
+
 /**
  * LifeOS 3.0 Phase 8 — mobile theme aligned to web Atelier personalities.
  *
@@ -94,28 +96,16 @@ export function personalityFromDark(dark: boolean): MobilePersonality {
   return dark ? "atelier-dark" : "atelier-light";
 }
 
-/** Amber, deep to pale: one shade per page in the iPhone page menu. Works on light and dark. */
-export const PAGE_COLORS: Record<string, { fill: string; ink: string; paint: string }> = {
-  NowTab: { fill: "#744205", ink: "#FFFFFF", paint: "Burnt Honey" },
-  ExecutiveTab: { fill: "#8C5207", ink: "#FFFFFF", paint: "Toasted Pecan" },
-  TasksTab: { fill: "#A5630A", ink: "#FFFFFF", paint: "Copper Kettle" },
-  ListsTab: { fill: "#D98F14", ink: "#2E1A01", paint: "Maple Syrup" },
-  CalendarTab: { fill: "#F2AE2E", ink: "#432602", paint: "Harvest Sun" },
-  KeptTab: { fill: "#FFCB5C", ink: "#5A3503", paint: "Butterscotch" },
-  LibraryTab: { fill: "#FFE3A3", ink: "#5A3503", paint: "Candle Milk" },
-  SettingsTab: { fill: "#FFF4DA", ink: "#5A3503", paint: "Vanilla Custard" },
-};
-
-/** Apply the user's saved accent (shared with web) onto the base light/dark palette. */
+/** The saved accent, as one of the five, with the light or dark page to go with it. */
 export function resolveTheme(dark: boolean, accent?: string): Theme {
   const base = dark ? DARK : LIGHT;
-  const next = accent?.trim();
-  // The brand teal keeps its own light and dark shades; any other pick is used as is.
-  if (!next || next.toLowerCase() === LIGHT.accent.toLowerCase()) return base;
+  const strip = stripFor(accent);
+  // The brand teal is the base palette's own.
+  if (strip.id === "lagoon") return base;
   return {
     ...base,
-    accent: next,
-    soft: dark ? DARK.soft : `${next}18`,
+    ...ROOMS[strip.id][dark ? "dark" : "light"],
+    accent: dark ? strip.dark : strip.accent,
   };
 }
 

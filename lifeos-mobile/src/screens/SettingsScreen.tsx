@@ -1,7 +1,7 @@
 import Feather from "@expo/vector-icons/Feather";
 import { useNavigation } from "@react-navigation/native";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useColorScheme, View } from "react-native";
 import { signOut } from "firebase/auth";
 import { ActionButton, Card, Eyebrow, Page, SegmentedControl, Title } from "../components/UI";
@@ -26,7 +26,9 @@ import {
 } from "../lib/entitlement";
 import { CAREER_IOS_ENABLED } from "../lib/careerFlag";
 import { CAREER_PAGE_ENABLED } from "../lib/careerPage";
-import { LIGHT, SPACE_COLORS, DEFAULT_WORKSPACE_COLORS, workspaceColorFor } from "../lib/theme";
+import { IS_IPHONE } from "../lib/openSettings";
+import { STRIPS, stripFor } from "../lib/strips";
+import { SPACE_COLORS, DEFAULT_WORKSPACE_COLORS, workspaceColorFor } from "../lib/theme";
 import { appearancePatchForThemeMode } from "../../../lib/appearancePrefs";
 import type { CalendarDefaultView, EnergyLevel, ThemeMode } from "../types";
 
@@ -42,7 +44,7 @@ export function SettingsScreen() {
   const [promo, setPromo] = useState("");
   const systemDark = useColorScheme() === "dark";
   const themeMode = workspace.settings.themeMode ?? "system";
-  const accent = workspace.settings.accent?.trim() || LIGHT.accent;
+  const picked = stripFor(workspace.settings.accent);
   const setThemeMode = (mode: ThemeMode) => {
     const { themeMode: nextMode, personality } = appearancePatchForThemeMode(mode, systemDark);
     patchSettings({ themeMode: nextMode, personality });
@@ -76,12 +78,6 @@ export function SettingsScreen() {
     void saveFocusEnforcerPrefs(user.uid, next);
   };
 
-  const accentOptions = useMemo(() => {
-    const normalized = accent.toLowerCase();
-    const options: string[] = [LIGHT.accent, ...SPACE_COLORS];
-    if (options.some((color) => color.toLowerCase() === normalized)) return options;
-    return [accent, ...options];
-  }, [accent]);
 
   const saveName = () => updateSettings({ ...workspace.settings, preferredName: name.trim() || undefined });
   const patchSettings = (patch: Partial<typeof workspace.settings>) =>
@@ -157,27 +153,23 @@ export function SettingsScreen() {
           </Pressable>
 
           <Text style={[styles.swatchLabel, { color: theme.muted }]}>Accent color</Text>
-          <View style={styles.swatchGrid}>
-            {accentOptions.map((color) => {
-              const selected = color.toLowerCase() === accent.toLowerCase();
+          <View style={styles.strips}>
+            {STRIPS.map((strip) => {
+              const selected = strip.id === picked.id;
               return (
-                <Pressable
-                  key={color}
-                  accessibilityLabel={`Accent ${color}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => patchSettings({ accent: color })}
-                  style={[
-                    styles.swatch,
-                    { backgroundColor: color },
-                    selected && { borderColor: theme.text, borderWidth: 3 },
-                  ]}
-                />
+                <Pressable key={strip.id} accessibilityLabel={strip.name} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => patchSettings({ accent: strip.accent })} style={({ pressed }) => [styles.strip, { opacity: pressed ? 0.7 : 1 }]}>
+                  <View style={[styles.stripRing, { borderColor: selected ? theme.text : "transparent" }]}>
+                    <View style={styles.stripPaint}>
+                      {[0, 2, 3, 4, 6].map((shade) => <View key={shade} style={{ flex: 1, backgroundColor: strip.shades[shade].fill }} />)}
+                    </View>
+                  </View>
+                  <Text numberOfLines={1} style={{ color: selected ? theme.text : theme.muted, fontSize: 12, fontWeight: selected ? "800" : "600" }}>{strip.name}</Text>
+                </Pressable>
               );
             })}
           </View>
           <Text style={{ color: theme.muted, fontSize: 12, marginTop: 6 }}>
-            Default for Now, Tasks, and the rest of LifeOS.
+            {IS_IPHONE ? "Colors all of LifeOS, and paints the Now menu to match." : "Colors all of LifeOS."}
           </Text>
 
           <Text style={[styles.swatchLabel, { color: theme.muted, marginTop: 16 }]}>Workspace colors</Text>
@@ -750,6 +742,10 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   swatchLabel: { fontSize: 12, fontWeight: "700", marginTop: 14, marginBottom: 8 },
+  strips: { flexDirection: "row", gap: 6 },
+  strip: { flex: 1, minWidth: 0, alignItems: "center", gap: 6 },
+  stripRing: { alignSelf: "stretch", borderWidth: 2.5, borderRadius: 16, padding: 2.5 },
+  stripPaint: { height: 84, borderRadius: 11, overflow: "hidden" },
   swatchGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   swatch: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: "transparent" },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 14 },

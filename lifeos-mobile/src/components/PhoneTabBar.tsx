@@ -12,7 +12,8 @@ import {
   type LayoutRectangle,
 } from "react-native";
 import { useLifeOS } from "../lib/LifeOSContext";
-import { PAGE_COLORS, type Theme } from "../lib/theme";
+import { PAGE_TABS, pageShades } from "../lib/strips";
+import type { Theme } from "../lib/theme";
 import { AnchoredPopover } from "./AnchoredPopover";
 
 type Route = BottomTabBarProps["state"]["routes"][number];
@@ -29,7 +30,7 @@ const BAR_H = 64;
 /** Border plus padding on both sides, so the pill sits evenly inside the bar. */
 const BAR_INSET = 14;
 
-const isPage = (route: Route) => route.name in PAGE_COLORS;
+const isPage = (route: Route) => PAGE_TABS.includes(route.name);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
@@ -41,6 +42,8 @@ export function PhoneTabBar({ theme, routes, activeKey, descriptors, goTo }: Pro
   const { workspace } = useLifeOS();
   const { width: windowW } = useWindowDimensions();
   const reduceMotion = Boolean(workspace.settings.reduceMotion);
+
+  const shades = pageShades(workspace.settings.accent);
 
   const pages = routes.filter(isPage);
   const active = routes.find((route) => route.key === activeKey);
@@ -158,7 +161,7 @@ export function PhoneTabBar({ theme, routes, activeKey, descriptors, goTo }: Pro
         >
           <Animated.View style={[styles.lens, { transform: [{ translateX: Animated.multiply(pillX, -1) }] }]}>
             {cells.map((route) => {
-              const shade = PAGE_COLORS[route.name];
+              const shade = shades[route.name];
               const color = shade?.ink ?? theme.accent;
               return (
                 // theme.soft can be see-through, so it sits on a solid surface.
@@ -189,7 +192,7 @@ export function PhoneTabBar({ theme, routes, activeKey, descriptors, goTo }: Pro
       >
         {pages.map((route) => {
           const options = descriptors[route.key]?.options ?? {};
-          const shade = PAGE_COLORS[route.name];
+          const shade = shades[route.name];
           const selected = route.key === pageKey;
           return (
             <Pressable
