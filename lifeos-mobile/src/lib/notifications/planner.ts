@@ -170,10 +170,10 @@ function planEventNotifications(
   const work = jobFor(event, jobs);
   if (work) {
     const { job } = work;
-    const name = job?.name ?? (SHIFT.test(event.title) ? "Work" : event.title);
+    const name = SHIFT.test(event.title) || (job && plain(event.title).startsWith(plain(job.name))) ? "Work" : event.title;
     // A video call needs no trip.
     if (job && job.minutes > 0 && (event.location || !event.url)) {
-      add("leave", (job.minutes + EARLY_MINUTES) * 60_000, `Leave now for ${job.name}`, `It takes ${job.minutes} minutes and you start at ${formatTime(start)}. Go now and you'll be ${EARLY_MINUTES} minutes early.`);
+      add("leave", (job.minutes + EARLY_MINUTES) * 60_000, "Leave now for work", `It takes ${job.minutes} minutes${jobs.length > 1 ? ` to get to ${job.name}` : ""} and you start at ${formatTime(start)}. Go now and you'll be ${EARLY_MINUTES} minutes early.`);
     }
     add("work", LEAD_MS["15m"], `${name} in 15 minutes`, `Hey! ${name} starts at ${formatTime(start)}. Make sure you're on time and prepared.`);
   }
