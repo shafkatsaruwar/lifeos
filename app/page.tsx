@@ -31,13 +31,13 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { patchFirebase, syncDataToFirebase, loadCalendarFromFirebase, loadDataFromFirebase, loadTasksFromFirebase, listenToFirebaseChanges, stopListeningToFirebaseChanges, pullAllDataFromFirebase, setUserId, clearUserId, getUserId, subscribeFailedKeys } from "@/lib/dataSync";
+import { patchFirebase, syncDataToFirebase, loadCalendarFromFirebase, loadDataFromFirebase, loadTasksFromFirebase, listenToFirebaseChanges, listenToSettings, stopListeningToFirebaseChanges, pullAllDataFromFirebase, setUserId, clearUserId, getUserId, subscribeFailedKeys } from "@/lib/dataSync";
 import { coerceFirebaseList } from "@/lib/validation";
 import { readTaskBackup, writeTaskBackup } from "@/lib/taskBackup";
 import { signInWithGoogle, signOut, onAuthStateChanged, whenClientAuthReady } from "@/lib/firebase";
 import { shouldPersistOnboardingComplete } from "@/lib/onboardingGate";
 import { mergeSettingsWithEnvironmentDefaults } from "@/lib/settingsDefaults";
-import { applySettings, changedSettings } from "@/lib/settingsPatch";
+import { applySettings, changedSettings, ownChanges } from "@/lib/settingsPatch";
 import {
   appearancePatchForDark,
   backfillAppearanceSettings,
@@ -794,6 +794,8 @@ export default function LifeOS() {
   const [settingsHydrated, setSettingsHydrated] = useState(false);
   /** Settings as the cloud has them, to save only what changed here. */
   const cloudSettings = useRef<Record<string, unknown>>({});
+  /** Settings the last time they were checked for saving, to tell our changes from ones that arrived. */
+  const seenSettings = useRef<object>(initialSettings);
   const [query, setQuery] = useState("");
   const [brainItems, setBrainItems] = useState(initialBrainItems);
   const [brainHydrated, setBrainHydrated] = useState(false);
@@ -1548,8 +1550,10 @@ export default function LifeOS() {
     }
   }, [settingsState, view]);
   useEffect(() => {
+    const before = seenSettings.current;
+    seenSettings.current = settingsState;
     if (!cloudUserId || !settingsHydrated) return;
-    const patch = changedSettings(cloudSettings.current, settingsState);
+    const patch = ownChanges(cloudSettings.current, before, settingsState);
     if (Object.keys(patch).length) {
       cloudSettings.current = applySettings(cloudSettings.current, patch);
       void patchFirebase('settings', patch);
@@ -1562,12 +1566,11 @@ export default function LifeOS() {
   // Follow changes made on the phone or in another tab.
   useEffect(() => {
     if (!cloudUserId || !settingsHydrated) return;
-    listenToFirebaseChanges('settings', (data) => {
+    return listenToSettings((data) => {
       const patch = changedSettings(cloudSettings.current, data);
       cloudSettings.current = data;
       if (Object.keys(patch).length) setSettingsState((current) => ({ ...initialSettings, ...applySettings(current, patch) }));
     });
-    return () => stopListeningToFirebaseChanges('settings');
   }, [cloudUserId, settingsHydrated]);
   useEffect(() => {
     if (!cloudUserId || !settingsHydrated || settingsState.onboardingCompletedAt) return;
@@ -2789,6 +2792,7 @@ export default function LifeOS() {
             setDark(resolvedDark);
             cloudSettings.current = patched;
             await syncDataToFirebase('settings', patched, { replace: true });
+            await patchFirebase('settings', patched);
             await syncDataToFirebase('dark', resolvedDark, { replace: true });
           }
           flash("✓ LifeOS data imported and synced to cloud");

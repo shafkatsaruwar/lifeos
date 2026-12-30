@@ -4,6 +4,7 @@ import { logger } from './logger';
 import { withErrorHandling, retryOperation } from './firebaseErrors';
 import { FIREBASE_PATHS } from './constants';
 import { parseCalendarFromCloud, parseTasksFromCloud, parseProjectsFromCloud, validateSettings, type CalendarEvent } from './validation';
+import { settingsWrites, withHubs } from './settingsPatch';
 import { writeTaskBackup } from './taskBackup';
 
 const listeners: Map<string, Unsubscribe> = new Map();
@@ -206,7 +207,8 @@ async function readSection(key: string) {
       return parsed.events;
     }
     case 'settings': {
-      const validation = validateSettings(data);
+      const hubs = await retryOperation(() => get(ref(database, `users/${userId}/hubs`)), 3, 1000);
+      const validation = validateSettings(withHubs(data, hubs.val()));
       if (!validation.success) {
         throw new Error('Invalid settings payload');
       }
@@ -357,6 +359,26 @@ export function listenToFirebaseChanges(key: string, callback: (data: any) => vo
   }
 }
 
+/** Settings as they should be read, whenever they change here or on another device. */
+export function listenToSettings(callback: (settings: Record<string, unknown>) => void): () => void {
+  const database = getClientDatabase();
+  const userId = getUserId();
+  if (!process.env.NEXT_PUBLIC_FIREBASE_DB_URL || !database || !userId) return () => {};
+  const seen: { settings?: Record<string, unknown> | null; hubs?: unknown } = {};
+  // One without the other could show a hub as off for a moment, so wait for both.
+  const follow = (key: 'settings' | 'hubs') =>
+    onValue(
+      ref(database, `users/${userId}/${key}`),
+      (snapshot) => {
+        seen[key] = snapshot.val();
+        if (seen.settings && seen.hubs !== undefined) callback(withHubs(seen.settings, seen.hubs));
+      },
+      (error) => logger.warn(`Settings listener stopped: ${error.message}`),
+    );
+  const stops = [follow('settings'), follow('hubs')];
+  return () => stops.forEach((stop) => stop());
+}
+
 export function stopListeningToFirebaseChanges(key: string) {
   const unsubscribe = listeners.get(key);
   if (unsubscribe) {
@@ -376,7 +398,8 @@ export async function patchFirebase(key: string, patch: Record<string, unknown>)
     const database = getClientDatabase();
     const userId = getUserId();
     if (!database || !userId) throw new Error('Not signed in');
-    await retryOperation(() => update(ref(database, `users/${userId}/${key}`), cleanUndefined(patch)), 3, 1000);
+    const writes = key === 'settings' ? settingsWrites(patch) : Object.fromEntries(Object.entries(patch).map(([field, value]) => [`${key}/${field}`, value]));
+    await retryOperation(() => update(ref(database, `users/${userId}`), cleanUndefined(writes)), 3, 1000);
   }, `patchFirebase[${key}]`);
 }
 export async function syncAllData(tasks: any, projects: any, events: any, brainItems: any, settings: any, dark: boolean, classes: any[] = [], notes: any[] = [], resources: any[] = [], life: any = null, school: any = null, work: any = null, studyAbroad: any = null, career: any = null, guided: any = null) {

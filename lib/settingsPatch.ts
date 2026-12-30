@@ -43,3 +43,35 @@ export function unsavedSwitches(cloud: object, settings: object): SettingsRecord
   const missing = ENVIRONMENT_ENABLE_KEYS.filter((key) => typeof (cloud as SettingsRecord)[key] !== "boolean" && typeof (settings as SettingsRecord)[key] === "boolean");
   return Object.fromEntries(missing.map((key) => [key, (settings as SettingsRecord)[key]]));
 }
+
+/**
+ * Which hubs are on, and whether they're unlocked, also live on their own at users/{uid}/hubs. Copies
+ * of the app from before that (an old Mac app, a phone that hasn't updated) save all their settings at
+ * once and don't know about it, so they can't turn a hub off here.
+ */
+const HUB_KEYS: readonly string[] = [...ENVIRONMENT_ENABLE_KEYS, "entitlement"];
+
+/** A save split into its two homes, as paths under users/{uid}. */
+export function settingsWrites(patch: SettingsRecord): SettingsRecord {
+  return Object.fromEntries(Object.entries(patch).flatMap(([key, value]) => [[`settings/${key}`, value], ...(HUB_KEYS.includes(key) ? [[`hubs/${key}`, value]] : [])]));
+}
+
+/** Hub settings that aren't in hubs yet, so they get protected without anyone having to flip them. */
+export function missingHubs(settings: object, hubs: unknown): SettingsRecord {
+  const have = (hubs && typeof hubs === "object" ? hubs : {}) as SettingsRecord;
+  return Object.fromEntries(Object.entries(settings).filter(([key, value]) => HUB_KEYS.includes(key) && value !== null && value !== undefined && !(key in have)));
+}
+
+/** Settings as they should be read: what's in hubs wins. */
+export function withHubs<T extends object>(settings: T, hubs: unknown): T {
+  if (!hubs || typeof hubs !== "object") return settings;
+  const known = Object.entries(hubs).filter(([key, value]) => HUB_KEYS.includes(key) && value !== null && value !== undefined);
+  return { ...settings, ...Object.fromEntries(known) };
+}
+
+/** What this tab should save: differences from the cloud, minus any the cloud already has and nobody changed here. */
+export function ownChanges(cloud: object, before: object, after: object): SettingsRecord {
+  const changedHere = changedSettings(before, after);
+  const has = kept(cloud) as SettingsRecord | undefined;
+  return Object.fromEntries(Object.entries(changedSettings(cloud, after)).filter(([key]) => key in changedHere || !(has && key in has)));
+}
