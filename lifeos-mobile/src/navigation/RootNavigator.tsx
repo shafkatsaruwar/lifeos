@@ -4,7 +4,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { DarkTheme, DefaultTheme, NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
-import { Platform, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { OnboardingFlow } from "../components/OnboardingFlow";
 import { PaywallGate } from "../components/PaywallGate";
 import { FloatingTabBar } from "../components/FloatingTabBar";
@@ -48,6 +48,7 @@ import { getCareerDashboardScreen, isCareerHubAvailable } from "../lib/careerGat
 import { FocusEnforcerSetupScreen } from "../screens/FocusEnforcerSetupScreen";
 import { FocusEnforcerSessionScreen } from "../screens/FocusEnforcerSessionScreen";
 import { FocusEnforcerHistoryScreen } from "../screens/FocusEnforcerHistoryScreen";
+import { IS_IPHONE } from "../lib/openSettings";
 import { CareerPageScreen } from "../screens/CareerPageScreen";
 import { FinanceScreen } from "../screens/FinanceScreen";
 import { CAREER_PAGE_ENABLED } from "../lib/careerPage";
@@ -62,13 +63,11 @@ const TasksStack = createNativeStackNavigator();
 const ListsStack = createNativeStackNavigator();
 const CalendarStack = createNativeStackNavigator();
 const KeptStack = createNativeStackNavigator();
+const SettingsStack = createNativeStackNavigator();
 const LibraryStack = createNativeStackNavigator();
 const SchoolStack = createNativeStackNavigator();
 const WorkStack = createNativeStackNavigator();
 const CareerStack = createNativeStackNavigator();
-
-/** Only the iPhone bar has the page menu this tab lives in. */
-const IS_IPHONE = Platform.OS === "ios" && !Platform.isPad;
 
 /** Feather stroke icons — lighter and less boxy than filled Ionicons squares. */
 const TAB_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
@@ -85,6 +84,7 @@ const TAB_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
   CareerPageTab: "briefcase",
   FinanceTab: "credit-card",
   LibraryTab: "book-open",
+  SettingsTab: "settings",
 };
 
 function useStackScreenOptions() {
@@ -230,6 +230,20 @@ function CalendarStackNavigator() {
       <CalendarStack.Screen name="CalendarMain" component={CalendarScreen} />
       <CalendarStack.Screen name="ConnectWeb" component={ConnectWebScreen} />
     </CalendarStack.Navigator>
+  );
+}
+
+/** Settings, and what opens from it. */
+function SettingsStackNavigator() {
+  const screenOptions = useStackScreenOptions();
+  return (
+    <SettingsStack.Navigator screenOptions={screenOptions}>
+      <SettingsStack.Screen name="Settings" component={SettingsScreen} />
+      <SettingsStack.Screen name="NotificationSettings" component={NotificationSettingsScreen} />
+      <SettingsStack.Screen name="FocusEnforcerSession" component={FocusEnforcerSessionScreen} />
+      <SettingsStack.Screen name="FocusEnforcerHistory" component={FocusEnforcerHistoryScreen} />
+      <SettingsStack.Screen name="CareerPage" component={CareerPageScreen} />
+    </SettingsStack.Navigator>
   );
 }
 
@@ -457,6 +471,7 @@ export function RootNavigator() {
             component={LibraryStackNavigator}
             options={{ title: "Library", tabBarLabel: "Library" }}
           />
+          {IS_IPHONE ? <Tab.Screen name="SettingsTab" component={SettingsStackNavigator} options={{ title: "Settings", tabBarLabel: "Settings" }} /> : null}
         </Tab.Navigator>
       )}
     </NavigationContainer>

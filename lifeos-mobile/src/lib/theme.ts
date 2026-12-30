@@ -103,6 +103,7 @@ export const PAGE_COLORS: Record<string, { fill: string; ink: string; paint: str
   CalendarTab: { fill: "#F2AE2E", ink: "#432602", paint: "Harvest Sun" },
   KeptTab: { fill: "#FFCB5C", ink: "#5A3503", paint: "Butterscotch" },
   LibraryTab: { fill: "#FFE3A3", ink: "#5A3503", paint: "Candle Milk" },
+  SettingsTab: { fill: "#FFF4DA", ink: "#5A3503", paint: "Vanilla Custard" },
 };
 
 /** Apply the user's saved accent (shared with web) onto the base light/dark palette. */

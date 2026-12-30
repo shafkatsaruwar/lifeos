@@ -49,8 +49,9 @@ export function PhoneTabBar({ theme, routes, activeKey, descriptors, goTo }: Pro
   // The page tab keeps showing the last page while an environment is open.
   const [lastPage, setLastPage] = useState(activePage ?? pages[0]?.key);
   useEffect(() => {
-    if (activePage) setLastPage(activePage);
-  }, [activePage]);
+    // Settings is somewhere you pop into, so the tab goes back to the page before it.
+    if (activePage && active?.name !== "SettingsTab") setLastPage(activePage);
+  }, [activePage, active?.name]);
   const pageKey = activePage ?? lastPage;
 
   const cells = routes.filter((route) => route.key === pageKey || !isPage(route));

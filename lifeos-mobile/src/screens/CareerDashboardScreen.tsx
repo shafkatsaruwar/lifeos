@@ -16,6 +16,7 @@ import { ActionButton, Card, Empty, Eyebrow, Page, Title } from "../components/U
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { SwipeDeleteRow } from "../components/SwipeDeleteRow";
 import { useLifeOS } from "../lib/LifeOSContext";
+import { openSettings } from "../lib/openSettings";
 import {
   CAREER_STAGES,
   companyName,
@@ -408,7 +409,7 @@ function CareerDashboardBody() {
             </Text>
           </View>
           <Pressable
-            onPress={() => navigation.navigate("NowTab", { screen: "Settings" })}
+            onPress={() => openSettings(navigation)}
             style={[styles.iconBtn, { backgroundColor: theme.soft }]}
           >
             <Feather name="settings" size={18} color={theme.accent} />

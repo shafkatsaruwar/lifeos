@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Card, Empty, Eyebrow, Page, Title } from "../components/UI";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { useLifeOS } from "../lib/LifeOSContext";
+import { openSettings } from "../lib/openSettings";
 import { buildInbox, navigateFromNotification, resolveNotificationPrefs } from "../lib/notifications";
 
 export function NotificationCenterScreen() {
@@ -37,7 +38,7 @@ export function NotificationCenterScreen() {
               Turn on LifeOS notifications in Settings to get due dates, events, and focus alerts on this device.
             </Text>
             <Pressable
-              onPress={() => navigation.navigate("NowTab", { screen: "Settings" })}
+              onPress={() => openSettings(navigation)}
               style={[styles.linkBtn, { backgroundColor: theme.soft }]}
             >
               <Feather name="settings" size={16} color={theme.accent} />
