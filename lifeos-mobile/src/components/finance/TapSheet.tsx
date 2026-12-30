@@ -4,16 +4,19 @@ import { Animated, ImageBackground, Modal, Pressable, ScrollView, StyleSheet, Te
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { dropRecord, formatMoney, LOG_ANYWAY, notEnough, overBudget, pressKey, putRecord, readTap, TAP_KINDS, tapDays, typedMoney, type Account, type FinanceData, type FinancePatch, type Short, type Tap, type Warning } from "../../lib/finance";
 import { useLifeOS } from "../../lib/LifeOSContext";
+import { GLOW_ART } from "../../lib/sceneArt";
+import { useStrip } from "../../lib/useStrip";
 import { useJiggle } from "../../lib/useJiggle";
-import { FEATHER, GLOW, GLOW_ART, GlassButton, GlassTabs } from "./FinanceLook";
+import { FEATHER, GLOW, GlassButton, GlassTabs } from "./FinanceLook";
 
 export type TapStart = Pick<Tap, "kind" | "toId">;
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"];
-const INK = "#3A1420";
+const INK = GLOW.ink;
 
 /** Log money by tapping. Number, who, done. */
 export function TapSheet({ data, today, start, save, onNewDebt, onFixBalance, onClose }: { data: FinanceData; today: string; start: TapStart; save: (patch: FinancePatch) => void; onNewDebt: () => void; onFixBalance: (account: Account) => void; onClose: () => void }) {
   const { workspace } = useLifeOS();
+  const { id, shades } = useStrip();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   // The button at the bottom has to fit on the smallest phones too.
@@ -66,7 +69,7 @@ export function TapSheet({ data, today, start, save, onNewDebt, onFixBalance, on
 
   return (
     <Modal visible animationType={workspace.settings.reduceMotion ? "fade" : "slide"} onRequestClose={onClose}>
-      <ImageBackground source={GLOW_ART} resizeMode="cover" style={{ flex: 1, backgroundColor: GLOW.top }}>
+      <ImageBackground source={GLOW_ART[id]} resizeMode="cover" style={{ flex: 1, backgroundColor: shades[0].fill }}>
         <View style={[styles.page, { paddingTop: insets.top + 10, paddingBottom: Math.max(insets.bottom, 16) + 4 }]}>
           {done ? (
             <>

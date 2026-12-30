@@ -164,5 +164,5 @@ export function FloatingBubbles({ slices, total, width }: { slices: Slice[]; tot
 const styles = StyleSheet.create({
   bubble: { position: "absolute", left: 0, top: 0, overflow: "hidden", alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 7, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(255,255,255,0.1)" },
   name: { color: GLOW.text, fontSize: 12, fontWeight: "600", textAlign: "center" },
-  fill: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: "rgba(255,190,120,0.3)" },
+  fill: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: "rgba(251,240,223,0.26)" },
 });

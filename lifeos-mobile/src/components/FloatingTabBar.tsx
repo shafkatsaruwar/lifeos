@@ -44,7 +44,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
   // On the house itself, the bar stands on the same ground and matches the sky.
   const activeRoute = state.routes[state.index];
   const atHouse = activeRoute?.name === "LifeTab" && !(activeRoute.state?.index ?? 0);
-  const house = houseColors(skyName(useMinute()));
+  const house = houseColors(skyName(useMinute()), workspace.settings.accent);
   const theme = atHouse
     ? { ...appTheme, bg: house.ground, border: house.barBorder, surface: house.bar, soft: house.barOn, accent: house.barOnInk, muted: house.barOff, text: house.text }
     : appTheme;

@@ -2,6 +2,8 @@ import Feather from "@expo/vector-icons/Feather";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, ImageBackground, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { GLOW_ART } from "../../lib/sceneArt";
+import { useStrip } from "../../lib/useStrip";
 import {
   KIND_LABELS,
   shownBalance,
@@ -11,10 +13,8 @@ import {
   type FinanceIcon,
 } from "../../lib/finance";
 
-/** Finance has its own evening glow. It looks the same in light and dark mode. */
-export const GLOW = { top: "#17132F", text: "#FFFFFF", soft: "rgba(255,255,255,0.8)", cream: "#FFE7CC", creamSoft: "rgba(255,231,204,0.62)", glass: "rgba(255,255,255,0.15)" };
-export const warmAccent = (dark: boolean) => (dark ? "#F2A27A" : "#AD4720");
-export const GLOW_ART = require("../../../assets/finance-glow.jpg");
+/** What sits on Finance's glow. Ivory and espresso go with every accent color, in light and dark mode. */
+export const GLOW = { text: "#FFFFFF", soft: "rgba(255,255,255,0.8)", cream: "#FBF0DF", creamSoft: "rgba(251,240,223,0.66)", ink: "#2A1B14", glass: "rgba(255,255,255,0.15)" };
 
 export const FEATHER: Record<FinanceIcon, keyof typeof Feather.glyphMap> = {
   cart: "shopping-cart", coffee: "coffee", ride: "map-pin", phone: "smartphone", health: "heart", fun: "smile", home: "home",
@@ -31,14 +31,16 @@ export function IconDot({ icon, color, background }: { icon: FinanceIcon; color:
 
 /** The glow behind the top of Finance. It stays put while the page moves over it. */
 export function GlowSky({ height }: { height: number }) {
-  return <ImageBackground source={GLOW_ART} resizeMode="cover" style={{ position: "absolute", top: 0, left: 0, right: 0, height }} />;
+  const { id } = useStrip();
+  return <ImageBackground source={GLOW_ART[id]} resizeMode="cover" style={{ position: "absolute", top: 0, left: 0, right: 0, height }} />;
 }
 
 /** The whole screen in the glow, for when Finance is locked. */
 export function GlowBackdrop({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
+  const { id } = useStrip();
   return (
-    <ImageBackground source={GLOW_ART} resizeMode="cover" style={{ flex: 1 }}>
+    <ImageBackground source={GLOW_ART[id]} resizeMode="cover" style={{ flex: 1 }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ alignItems: "center", gap: 14, paddingHorizontal: 20, paddingTop: insets.top + 64, paddingBottom: 28 }}>{children}</ScrollView>
     </ImageBackground>
   );
@@ -59,7 +61,7 @@ export function GlassTabs<T extends string>({ value, options, onChange }: { valu
         const on = option.key === value;
         return (
           <Pressable key={option.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(option.key)} style={[styles.tab, on && { backgroundColor: GLOW.cream }]}>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: on ? "#3A1420" : GLOW.text, fontSize: 14, fontWeight: "700" }}>{option.label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: on ? GLOW.ink : GLOW.text, fontSize: 14, fontWeight: "700" }}>{option.label}</Text>
           </Pressable>
         );
       })}
@@ -77,10 +79,10 @@ export function BigMoney({ cents, size = 60 }: { cents: number; size?: number })
   );
 }
 
-const CARD_COLORS = ["#F8CFA8", "#D58F68", "#B4644A"];
-
 /** Your accounts as a deck. Fling the top card either way, or tap it, and it goes to the back. */
 export function CardStack({ data, accounts, today, onEdit, onPay }: { data: FinanceData; accounts: Account[]; today: string; onEdit: (account: Account) => void; onPay: (account: Account) => void }) {
+  const { shades } = useStrip();
+  const cards = [shades[6].fill, shades[4].fill, shades[3].fill];
   const { width: screen } = useWindowDimensions();
   const [width, setWidth] = useState(350);
   // Each turn gets a fresh drag, so the thrown card never flashes back on top.
@@ -125,7 +127,7 @@ export function CardStack({ data, accounts, today, onEdit, onPay }: { data: Fina
     const step = <T extends string | number>(value: (depth: number) => T) =>
       drag.x.interpolate({ inputRange: [-150, 0, 150], outputRange: [value(depth - 1), value(depth), value(depth - 1)] as string[] | number[], extrapolate: "clamp" });
     return {
-      backgroundColor: step((d) => CARD_COLORS[d]),
+      backgroundColor: step((d) => cards[d]),
       transform: [{ translateY: step((d) => d * -16) }, { scale: step((d) => 1 - (d * 28) / width) }],
     };
   };
@@ -134,7 +136,7 @@ export function CardStack({ data, accounts, today, onEdit, onPay }: { data: Fina
   return (
     <View style={{ marginTop: behind * 11 }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {/* Holds the last spot in the deck while the real cards step forward. */}
-      {behind ? <View style={[styles.card, styles.under, { backgroundColor: CARD_COLORS[behind], transform: [{ translateY: behind * -16 }, { scale: 1 - (behind * 28) / width }] }]} /> : null}
+      {behind ? <View style={[styles.card, styles.under, { backgroundColor: cards[behind], transform: [{ translateY: behind * -16 }, { scale: 1 - (behind * 28) / width }] }]} /> : null}
       {deck.map(({ depth, index }) => {
         const account = accounts[index];
         const shown = shownBalance(data, account, today);
@@ -150,7 +152,7 @@ export function CardStack({ data, accounts, today, onEdit, onPay }: { data: Fina
             style={[
               styles.card,
               front
-                ? { transform: [{ translateX: drag.x }, { translateY: drag.y }, { rotate: drag.x.interpolate({ inputRange: [-screen, 0, screen], outputRange: ["-18deg", "0deg", "18deg"] }) }] }
+                ? { backgroundColor: cards[0], transform: [{ translateX: drag.x }, { translateY: drag.y }, { rotate: drag.x.interpolate({ inputRange: [-screen, 0, screen], outputRange: ["-18deg", "0deg", "18deg"] }) }] }
                 : [styles.under, place(depth)],
             ]}
           >
@@ -168,7 +170,7 @@ export function CardStack({ data, accounts, today, onEdit, onPay }: { data: Fina
               <View style={styles.cardFoot}>
                 <Text style={styles.cardMoney}>
                   {dollars}
-                  <Text style={{ color: "rgba(58,20,32,0.68)" }}>{cents}</Text>
+                  <Text style={{ color: "rgba(42,27,20,0.68)" }}>{cents}</Text>
                   {shown.owed ? <Text style={styles.cardKind}>  owed</Text> : null}
                 </Text>
                 {behind ? <Text style={styles.cardKind}>{index + 1} of {accounts.length}</Text> : null}
@@ -176,11 +178,11 @@ export function CardStack({ data, accounts, today, onEdit, onPay }: { data: Fina
             </Pressable>
             {shown.owed && shown.cents > 0 ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`Pay ${account.name}`} hitSlop={6} onPress={() => onPay(account)} style={styles.cardPay}>
-                <Text style={{ color: "#FFE7CC", fontSize: 14, fontWeight: "800" }}>Pay</Text>
+                <Text style={{ color: GLOW.cream, fontSize: 14, fontWeight: "800" }}>Pay</Text>
               </Pressable>
             ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel={`Update ${account.name}`} hitSlop={6} onPress={() => onEdit(account)} style={styles.cardEdit}>
-              <Feather name="edit-2" size={16} color="#3A1420" />
+              <Feather name="edit-2" size={16} color={GLOW.ink} />
             </Pressable>
           </Animated.View>
         );
@@ -194,13 +196,13 @@ const styles = StyleSheet.create({
   glass: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: GLOW.glass },
   tabs: { flex: 1, flexDirection: "row", padding: 4, borderRadius: 24, backgroundColor: GLOW.glass },
   tab: { flex: 1, minHeight: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  card: { minHeight: 124, borderRadius: 24, backgroundColor: "#F8CFA8" },
+  card: { minHeight: 124, borderRadius: 24 },
   under: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   cardFace: { flex: 1, minHeight: 124, padding: 18, justifyContent: "space-between" },
-  cardName: { color: "#3A1420", fontSize: 16, fontWeight: "800" },
-  cardKind: { color: "rgba(58,20,32,0.78)", fontSize: 13, fontWeight: "600" },
+  cardName: { color: GLOW.ink, fontSize: 16, fontWeight: "800" },
+  cardKind: { color: "rgba(42,27,20,0.78)", fontSize: 13, fontWeight: "600" },
   cardFoot: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
-  cardMoney: { color: "#3A1420", fontSize: 28, fontWeight: "700", letterSpacing: -0.8, fontVariant: ["tabular-nums"] },
-  cardPay: { position: "absolute", top: 15, right: 58, height: 34, paddingHorizontal: 18, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "#3A1420" },
-  cardEdit: { position: "absolute", top: 12, right: 12, width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(58,20,32,0.1)" },
+  cardMoney: { color: GLOW.ink, fontSize: 28, fontWeight: "700", letterSpacing: -0.8, fontVariant: ["tabular-nums"] },
+  cardPay: { position: "absolute", top: 15, right: 58, height: 34, paddingHorizontal: 18, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: GLOW.ink },
+  cardEdit: { position: "absolute", top: 12, right: 12, width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(42,27,20,0.1)" },
 });

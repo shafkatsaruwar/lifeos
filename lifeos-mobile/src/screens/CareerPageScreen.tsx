@@ -4,7 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { careerGreen, dayLabel, ListSheet, Pill, SeedRow, SeedSheet } from "../components/career/CareerSheet";
+import { dayLabel, ListSheet, Pill, SeedRow, SeedSheet } from "../components/career/CareerSheet";
 import { FieldScene, sceneHeight } from "../components/career/FieldScene";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { useLifeOS } from "../lib/LifeOSContext";
@@ -15,7 +15,7 @@ import { useMinute } from "../lib/house";
 import { useLayout } from "../lib/layout";
 import { useCareer } from "../lib/useCareer";
 
-const DOT: Partial<Record<Group, string>> = { growing: "#2F9E72", won: "#E8A33A", fresh: "#E3B143", quiet: "#7FA39C" };
+const DOT: Partial<Record<Group, string>> = { growing: "#2F9E72", won: "#E8A33A", fresh: "#E3B143" };
 const CORNER = 32;
 /** iOS drops a sheet that opens while another is still closing. */
 const SHEET_SWAP_MS = 450;
@@ -186,8 +186,8 @@ function QuickLog({ seeds, today, change, onTyping }: { seeds: Seed[]; today: st
           placeholderTextColor={theme.muted}
           style={{ flex: 1, minWidth: 0, minHeight: 52, color: theme.text, fontSize: 16 }}
         />
-        <Pressable accessibilityRole="button" accessibilityLabel="Plant it" disabled={!text.trim() || busy} onPress={() => void submit()} style={({ pressed }) => [styles.go, { backgroundColor: careerGreen(dark), opacity: !text.trim() || busy ? 0.35 : pressed ? 0.7 : 1 }]}>
-          <Feather name="arrow-up" size={19} color={dark ? "#08251F" : "#FFFFFF"} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Plant it" disabled={!text.trim() || busy} onPress={() => void submit()} style={({ pressed }) => [styles.go, { backgroundColor: theme.accent, opacity: !text.trim() || busy ? 0.35 : pressed ? 0.7 : 1 }]}>
+          <Feather name="arrow-up" size={19} color={dark ? theme.bg : "#FFFFFF"} />
         </Pressable>
       </View>
       {note || ready || added || busy ? (
@@ -195,7 +195,7 @@ function QuickLog({ seeds, today, change, onTyping }: { seeds: Seed[]; today: st
           <Text accessibilityLiveRegion="polite" style={{ flexShrink: 1, color: note ? theme.danger : theme.muted, fontSize: 14, lineHeight: 20 }}>
             {note || (busy ? "Planting…" : added ? `Planted. ${added.line}` : `${line}${before ? `. You sent this one before${before.day ? `, ${dayLabel(before.day)}` : ""}.` : ""}`)}
           </Text>
-          {added && !busy ? <Pressable accessibilityRole="button" hitSlop={12} onPress={() => void undo()}><Text style={{ color: careerGreen(dark), fontSize: 14, fontWeight: "800" }}>Undo</Text></Pressable> : null}
+          {added && !busy ? <Pressable accessibilityRole="button" hitSlop={12} onPress={() => void undo()}><Text style={{ color: theme.accent, fontSize: 14, fontWeight: "800" }}>Undo</Text></Pressable> : null}
         </View>
       ) : null}
     </View>

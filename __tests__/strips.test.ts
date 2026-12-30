@@ -1,3 +1,4 @@
+import { houseColors } from "../lifeos-mobile/src/lib/house";
 import { PAGE_TABS, pageShades, STRIPS, stripFor } from "../lifeos-mobile/src/lib/strips";
 import { DARK, LIGHT, resolveTheme } from "../lifeos-mobile/src/lib/theme";
 
@@ -43,4 +44,16 @@ it.each(STRIPS.flatMap((strip) => [false, true].map((dark) => [strip.name, dark 
 });
 it("gives each color its own page", () => {
   for (const dark of [false, true]) expect(new Set(STRIPS.map((strip) => resolveTheme(dark, strip.accent).bg)).size).toBe(5);
+});
+it("paints the house to match, and leaves Lagoon as it was", () => {
+  expect(houseColors("afternoon", "#0C758A")).toEqual(houseColors("afternoon"));
+  for (const strip of STRIPS.filter((item) => item.id !== "lagoon")) {
+    for (const sky of ["morning", "afternoon", "dusk", "night"] as const) {
+      const house = houseColors(sky, strip.accent);
+      expect(house.ground).not.toBe(houseColors(sky).ground);
+      expect(contrast(house.text, house.ground)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(house.barOff, house.bar)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(house.barOnInk, house.barOn)).toBeGreaterThanOrEqual(4.5);
+    }
+  }
 });
