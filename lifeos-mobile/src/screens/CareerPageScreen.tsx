@@ -17,6 +17,8 @@ import { useCareer } from "../lib/useCareer";
 
 const DOT: Partial<Record<Group, string>> = { growing: "#2F9E72", won: "#E8A33A", fresh: "#E3B143", quiet: "#7FA39C" };
 const CORNER = 32;
+/** iOS drops a sheet that opens while another is still closing. */
+const SHEET_SWAP_MS = 450;
 type Open = { list: Group | "nudge" } | { id: string; remind?: boolean };
 
 export function CareerPageScreen() {
@@ -121,7 +123,7 @@ export function CareerPageScreen() {
           </View>
         </ScrollView>
       </View>
-      {list && open && "list" in open ? <ListSheet title={open.list === "nudge" ? "Worth a nudge" : GROUP_LABELS[open.list]} seeds={list} onPick={(seed) => pick(seed)} onClose={() => setOpen(null)} /> : null}
+      {list && open && "list" in open ? <ListSheet title={open.list === "nudge" ? "Worth a nudge" : GROUP_LABELS[open.list]} seeds={list} onPick={(seed) => { setOpen(null); setTimeout(() => pick(seed), SHEET_SWAP_MS); }} onClose={() => setOpen(null)} /> : null}
       {picked && open && "id" in open ? <SeedSheet seed={picked} today={today} remindFirst={open.remind} error={error} onChange={save} onClose={() => setOpen(null)} /> : null}
     </View>
   );

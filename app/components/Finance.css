@@ -154,6 +154,21 @@
 .fin-money{position:relative}
 .fin-money::before{content:"$";position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted)}
 .fin-money input{padding-left:28px!important;font-size:18px!important;font-variant-numeric:tabular-nums}
+.fin .fin-card-pay{position:absolute;right:66px;top:16px;height:40px;padding:0 18px;border:0;border-radius:20px;background:#3A1420;color:#FFE7CC;font-weight:700}
+.fin-tap{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:6px 22px 22px;overflow:auto}
+.fin-tap>p{margin:-8px 0 0;min-height:24px;text-align:center;color:var(--muted)}
+.fin-tap>.fin-choices:first-child{justify-content:center}
+.fin-tap .fin-choice{display:inline-flex;align-items:center;gap:6px;border-radius:21px}
+.fin-tap .fin-choice small{color:inherit;opacity:.75}
+.fin-tap-amount{display:flex;align-items:baseline;justify-content:center;gap:2px;font-size:60px;font-weight:700;letter-spacing:-.04em}
+.fin .fin-tap-amount input{width:auto;field-sizing:content;min-width:1ch;max-width:85%;padding:0;border:0;outline:0;background:none;font:inherit;font-size:60px!important;letter-spacing:inherit}
+.fin-tap-small{display:flex;flex-wrap:wrap;gap:8px}
+.fin .fin-tap-small>*{flex:1 1 150px;min-width:0;min-height:42px;padding:0 12px;border:1px solid var(--line);border-radius:21px;background:var(--canvas);font-size:16px}
+.fin-tap .fin-solid{min-height:50px;border-radius:25px;font-size:16px}
+.fin-tap.done{justify-items:center;text-align:center;padding-top:14px}
+.fin-tap.done i{width:72px;height:72px;border-radius:36px;display:grid;place-items:center;background:#FFE7CC;color:#3A1420}
+.fin-tap.done strong{font-size:26px;letter-spacing:-.02em}
+.fin-tap.done footer{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
 .fin-choices{display:flex;flex-wrap:wrap;gap:8px}
 .fin-choice{min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);font-weight:600!important}
 .fin .fin-choice[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--panel)}

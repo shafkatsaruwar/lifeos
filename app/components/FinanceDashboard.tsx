@@ -3,7 +3,7 @@
 import "./Finance.css";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowDownLeft, ArrowUpRight, Bus, Check, ChevronDown, ChevronLeft, ChevronRight, Coffee, Gift, GraduationCap, HeartPulse, Home, Lock, Pencil, Plus, Repeat, ShoppingBag, ShoppingCart, Smartphone,
+  ArrowDownLeft, ArrowUpRight, Bus, Check, ChevronDown, ChevronLeft, ChevronRight, Coffee, CornerUpLeft, Gift, GraduationCap, HeartPulse, Home, Lock, Pencil, Plus, Repeat, ShoppingBag, ShoppingCart, Smartphone,
   Smile, Tag, Upload, X, type LucideIcon,
 } from "lucide-react";
 import { get, ref } from "firebase/database";
@@ -14,10 +14,10 @@ import { useFinance } from "./useFinance";
 import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
-  accountForm, addMonths, billForm, categoryForm, clearPending, formatMoney, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, monthOf, monthStart, newId, nextPayday,
-  overview, packBubbles, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
-  transactionView, treasuryCategories, waitingSlices,
-  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type StatementRow, type Transaction, type Values,
+  accountForm, addMonths, billForm, categoryForm, clearPending, debtForm, formatMoney, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
+  overview, packBubbles, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, readTap, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
+  TAP_KINDS, transactionView, treasuryCategories, waitingSlices,
+  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type ReviewRow, type StatementRow, type Tap, type Transaction, type Values,
 } from "@/lib/finance";
 
 type Tab = "overview" | "transactions" | "plan";
@@ -42,7 +42,7 @@ function Dialog({ title, onClose, wide, children }: { title: string; onClose: ()
   close.current = onClose;
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    box.current?.querySelector<HTMLElement>("input,button.fin-choice")?.focus();
+    (box.current?.querySelector<HTMLElement>("[data-first]") ?? box.current?.querySelector<HTMLElement>("input,button.fin-choice"))?.focus();
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && close.current();
     window.addEventListener("keydown", onKey);
     return () => {
@@ -284,6 +284,7 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
   const today = useToday();
   const [tab, setTab] = useState<Tab>("overview");
   const [form, setForm] = useState<Form | null>(null);
+  const [tapping, setTapping] = useState<TapStart | null>(null);
   const [importing, setImporting] = useState(false);
   const [pinTask, setPinTask] = useState<PinTask | null>(null);
   const lock = data.settings.lock;
@@ -320,7 +321,7 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
   }
 
   const hasAccounts = data.accounts.some((account) => !account.archived);
-  const add = (type?: Transaction["type"]) => setForm(hasAccounts ? transactionForm(data, today, undefined, type) : accountForm(data, today));
+  const add = () => setForm(hasAccounts ? transactionForm(data, today) : accountForm(data, today));
 
   return (
     <div className="os-dashboard fin">
@@ -334,23 +335,36 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
               </div>
               <div className="fin-tools">
                 {lock ? <button type="button" className="fin-glass" onClick={lockNow} aria-label="Lock Finance"><Lock size={18} /></button> : null}
-                <button type="button" className="fin-glass" onClick={() => add()} aria-label={hasAccounts ? "Add transaction" : "Add an account"}><Plus size={20} /></button>
+                <button type="button" className="fin-glass" onClick={add} aria-label={hasAccounts ? "Add transaction" : "Add an account"}><Plus size={20} /></button>
               </div>
             </>
           ) : null}
         </header>
         {status === "loading" ? <p role="status">Opening your finances…</p> : null}
         {status === "error" ? <p role="alert">Couldn&apos;t open your finances. Nothing was changed. Check your connection and reload.</p> : null}
-        {status === "ready" && tab === "overview" ? <Balance data={data} view={view} today={today} open={setForm} save={save} add={add} /> : null}
+        {status === "ready" && tab === "overview" ? <Balance data={data} view={view} today={today} open={setForm} tap={setTapping} save={save} /> : null}
       </section>
       {error ? <p className="fin-error" role="alert">{error}</p> : null}
       {!uid ? <p className="fin-note">Nothing on this page is being saved. Sign in with your account to keep it.</p> : null}
       {status === "ready" ? (
         <>
-          {tab === "overview" ? <Overview data={data} view={view} today={today} open={setForm} save={save} add={add} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} /> : null}
+          {tab === "overview" ? <Overview data={data} view={view} today={today} open={setForm} save={save} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} /> : null}
           {tab === "transactions" ? <Transactions data={data} today={today} open={setForm} save={save} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
           {tab === "plan" ? <Plan data={data} today={today} open={setForm} save={save} treasury={treasury} onOpenTreasury={() => setShowTreasury(true)} onPin={setPinTask} /> : null}
         </>
+      ) : null}
+      {tapping ? (
+        <TapDialog
+          data={data}
+          today={today}
+          start={tapping}
+          save={save}
+          onNewDebt={() => {
+            setTapping(null);
+            setForm(debtForm(data, today));
+          }}
+          onClose={() => setTapping(null)}
+        />
       ) : null}
       {form ? <FormDialog key={form.title} form={form} onSave={save} onClose={() => setForm(null)} /> : null}
       {pinTask ? (
@@ -363,6 +377,7 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
   );
 }
 
+type TapStart = Pick<Tap, "kind" | "toId">;
 type PageProps = { data: FinanceData; today: string; open: (form: Form) => void; save: (patch: FinancePatch) => void };
 
 function BillRow({ due, today, onPay }: { due: BillDue; today: string; onPay: () => void }) {
@@ -430,10 +445,75 @@ function Big({ cents }: { cents: number }) {
   return <strong className="fin-big">{dollars}<small>{rest}</small></strong>;
 }
 
-type OverviewProps = PageProps & { view: ReturnType<typeof overview>; add: (type?: Transaction["type"]) => void };
+type OverviewProps = PageProps & { view: ReturnType<typeof overview> };
 
 /** The number and your cards, on the glow. */
 const CARD_COLORS = ["#F8CFA8", "#D58F68", "#B4644A"];
+
+/** Log money by tapping. Number, who, done. */
+function TapDialog({ data, today, start, save, onNewDebt, onClose }: { data: FinanceData; today: string; start: TapStart; save: PageProps["save"]; onNewDebt: () => void; onClose: () => void }) {
+  const [tap, setTap] = useState<Tap>({ amount: "", day: today, ...start });
+  const [done, setDone] = useState<{ id: string; title: string; after: string } | null>(null);
+  const set = (more: Partial<Tap>) => setTap((now) => ({ ...now, ...more }));
+  const view = readTap(data, tap, today);
+  if (done) {
+    return (
+      <Dialog title="Done" onClose={onClose}>
+        <div className="fin-tap done">
+          <i><Check size={34} aria-hidden /></i>
+          <strong role="status">{done.title}</strong>
+          <p>{done.after}</p>
+          <footer>
+            <button type="button" className="fin-quiet" onClick={() => { save(dropRecord("transactions", done.id)); setDone(null); }}>Undo</button>
+            <button type="button" className="fin-quiet" onClick={() => { setTap({ amount: "", day: today, kind: tap.kind }); setDone(null); }}>Add another</button>
+            <button type="button" className="fin-solid" autoFocus onClick={onClose}>Done</button>
+          </footer>
+        </div>
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog title="Log money" onClose={onClose}>
+      <form
+        className="fin-tap"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const tx = view.make?.();
+          if (!tx) return;
+          save(putRecord("transactions", tx));
+          setDone({ id: tx.id, title: view.button, after: view.after });
+        }}
+      >
+        <div className="fin-choices" role="group" aria-label="What happened?">
+          {TAP_KINDS.map(({ kind, label }) => <button key={kind} type="button" className="fin-choice" aria-pressed={tap.kind === kind} onClick={() => set({ kind, toId: undefined })}>{label}</button>)}
+        </div>
+        <label className="fin-tap-amount">
+          <span>$</span>
+          <input data-first aria-label="Amount" inputMode="decimal" autoComplete="off" placeholder="0" value={tap.amount} onChange={(event) => /^\d{0,6}(\.\d{0,2})?$/.test(event.target.value) && set({ amount: event.target.value })} />
+        </label>
+        <p>{view.owes && !tap.amount ? <button type="button" className="fin-link" onClick={() => set({ amount: moneyInput(view.owes) })}>Pay all {formatMoney(view.owes, true)}</button> : view.after}</p>
+        {tap.kind === "got" ? null : (
+          <div className="fin-choices" role="group" aria-label={tap.kind === "spent" ? "Category" : "Who or where"}>
+            {view.choices.map((choice) => {
+              const on = choice.id === (tap.kind === "spent" ? view.category?.id : view.to?.id);
+              return <button key={choice.id} type="button" className="fin-choice" aria-pressed={on} onClick={() => set(tap.kind === "spent" ? { categoryId: on ? undefined : choice.id } : { toId: choice.id })}>{choice.label}{choice.note ? <small> {choice.note}</small> : null}</button>;
+            })}
+            {tap.kind === "paid" ? <button type="button" className="fin-choice" onClick={onNewDebt}><Plus size={15} /> {view.choices.length ? "Someone else" : "Who do you owe?"}</button> : null}
+          </div>
+        )}
+        <div className="fin-tap-small">
+          {view.from ? (
+            <select aria-label={tap.kind === "got" ? "Into" : "From"} value={view.from.id} onChange={(event) => set({ accountId: event.target.value })}>
+              {view.sources.map((account) => <option key={account.id} value={account.id}>{tap.kind === "got" ? "Into" : "From"} {account.name}</option>)}
+            </select>
+          ) : null}
+          <input type="date" aria-label="Day" value={tap.day} max={today} onChange={(event) => event.target.value && set({ day: event.target.value })} />
+        </div>
+        <button type="submit" className="fin-solid" disabled={!view.make}>{view.button}</button>
+      </form>
+    </Dialog>
+  );
+}
 
 /** Leans the way it's pulled. */
 function DeckCard({ style, ...props }: HTMLMotionProps<"div">) {
@@ -443,7 +523,7 @@ function DeckCard({ style, ...props }: HTMLMotionProps<"div">) {
 }
 
 /** Your accounts as a deck. Fling the top card either way, or click it, and it goes to the back. */
-function CardStack({ data, accounts, today, onEdit }: { data: FinanceData; accounts: Account[]; today: string; onEdit: (account: Account) => void }) {
+function CardStack({ data, accounts, today, onEdit, onPay }: { data: FinanceData; accounts: Account[]; today: string; onEdit: (account: Account) => void; onPay: (account: Account) => void }) {
   const [turn, setTurn] = useState({ at: 0, side: -1 });
   const deck = useRef<HTMLDivElement>(null);
   const dragged = useRef(false);
@@ -500,6 +580,7 @@ function CardStack({ data, accounts, today, onEdit }: { data: FinanceData; accou
                   <span><b>{account.name}</b><small>{KIND_LABELS[account.kind]}</small></span>
                   <span><strong>{dollars}<small>{cents}</small>{shown.owed ? <small> owed</small> : null}</strong>{behind ? <small>{index + 1} of {accounts.length}</small> : null}</span>
                 </button>
+                {shown.owed && shown.cents > 0 ? <button type="button" className="fin-card-pay" tabIndex={front ? 0 : -1} onClick={() => dragged.current || onPay(account)} aria-label={`Pay ${account.name}`}>Pay</button> : null}
                 <button type="button" className="fin-card-edit" tabIndex={front ? 0 : -1} onClick={() => dragged.current || onEdit(account)} aria-label={`Update ${account.name}`}><Pencil size={16} /></button>
               </DeckCard>
             );
@@ -510,7 +591,7 @@ function CardStack({ data, accounts, today, onEdit }: { data: FinanceData; accou
   );
 }
 
-function Balance({ data, view, today, open, add }: OverviewProps) {
+function Balance({ data, view, today, open, tap }: OverviewProps & { tap: (start: TapStart) => void }) {
   const { safe, health } = view;
   const accounts = data.accounts.filter((account) => !account.archived);
   if (health === "setup") {
@@ -529,12 +610,12 @@ function Balance({ data, view, today, open, add }: OverviewProps) {
         <Big cents={Math.abs(safe.safe)} />
         <em>{HEALTH_TEXT[health].label} {safe.hasPayday ? `until ${dayLabel(safe.until)}` : "for 30 days"}</em>
         <div className="fin-quick">
-          <button type="button" className="fin-glass wide" onClick={() => add("expense")}><ArrowUpRight size={17} /> Spent</button>
-          <button type="button" className="fin-glass" onClick={() => add("transfer")} aria-label="Moved money"><Repeat size={17} /></button>
-          <button type="button" className="fin-glass wide" onClick={() => add("income")}><ArrowDownLeft size={17} /> Got paid</button>
+          <button type="button" className="fin-glass wide" onClick={() => tap({ kind: "spent" })}><ArrowUpRight size={17} /> Spent</button>
+          <button type="button" className="fin-glass wide" onClick={() => tap({ kind: "paid" })}><CornerUpLeft size={17} /> Paid back</button>
+          <button type="button" className="fin-glass wide" onClick={() => tap({ kind: "got" })}><ArrowDownLeft size={17} /> Got paid</button>
         </div>
       </div>
-      <CardStack data={data} accounts={accounts} today={today} onEdit={(account) => open(accountForm(data, today, account))} />
+      <CardStack data={data} accounts={accounts} today={today} onEdit={(account) => open(accountForm(data, today, account))} onPay={(account) => tap({ kind: "paid", toId: account.id })} />
     </div>
   );
 }

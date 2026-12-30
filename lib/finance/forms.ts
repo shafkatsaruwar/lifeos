@@ -156,7 +156,7 @@ export function accountForm(data: FinanceData, today: string, account?: Account)
     submit: (values) => {
       const name = text(values, "name");
       const kind = values.kind as AccountKind;
-      if (!name) return { error: "Give the account a name." };
+      if (!name) return { error: "Give it a name." };
       const typed = parseMoney(text(values, "balance") || "0");
       if (typed === null) return { error: MAX };
       const balance = typed && owes(values) ? -typed : typed;
@@ -181,6 +181,21 @@ export function accountForm(data: FinanceData, today: string, account?: Account)
       };
     },
     remove: account && !account.archived ? { label: "Remove", confirm: `Remove ${account.name}? If it has history, it's hidden and nothing is erased.`, patch: removeAccount(data, account) } : undefined,
+  };
+}
+
+/** Someone you owe, in two answers. */
+export function debtForm(data: FinanceData, today: string): Form {
+  const form = accountForm(data, today);
+  return {
+    ...form,
+    title: "Who do you owe?",
+    submitLabel: "Add them",
+    initial: { ...form.initial, kind: "debt" },
+    fields: [
+      { key: "name", label: "Name", type: "text", placeholder: "Sam" },
+      { key: "balance", label: "How much is left to pay?", type: "money" },
+    ],
   };
 }
 

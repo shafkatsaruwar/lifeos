@@ -18,9 +18,9 @@ import { useLayout } from "../../lib/layout";
 /** Finance has its own evening glow. It looks the same in light and dark mode. */
 export const GLOW = { top: "#17132F", text: "#FFFFFF", soft: "rgba(255,255,255,0.8)", cream: "#FFE7CC", creamSoft: "rgba(255,231,204,0.62)", glass: "rgba(255,255,255,0.15)" };
 export const warmAccent = (dark: boolean) => (dark ? "#F2A27A" : "#AD4720");
-const GLOW_ART = require("../../../assets/finance-glow.jpg");
+export const GLOW_ART = require("../../../assets/finance-glow.jpg");
 
-const FEATHER: Record<FinanceIcon, keyof typeof Feather.glyphMap> = {
+export const FEATHER: Record<FinanceIcon, keyof typeof Feather.glyphMap> = {
   cart: "shopping-cart", coffee: "coffee", ride: "map-pin", phone: "smartphone", health: "heart", fun: "smile", home: "home",
   family: "gift", school: "book-open", clothes: "shopping-bag", income: "arrow-down-left", move: "repeat", other: "tag",
 };
@@ -84,7 +84,7 @@ export function BigMoney({ cents, size = 60 }: { cents: number; size?: number })
 const CARD_COLORS = ["#F8CFA8", "#D58F68", "#B4644A"];
 
 /** Your accounts as a deck. Fling the top card either way, or tap it, and it goes to the back. */
-export function CardStack({ data, accounts, today, onEdit }: { data: FinanceData; accounts: Account[]; today: string; onEdit: (account: Account) => void }) {
+export function CardStack({ data, accounts, today, onEdit, onPay }: { data: FinanceData; accounts: Account[]; today: string; onEdit: (account: Account) => void; onPay: (account: Account) => void }) {
   const { width: screen } = useWindowDimensions();
   const [width, setWidth] = useState(350);
   // Each turn gets a fresh drag, so the thrown card never flashes back on top.
@@ -165,7 +165,7 @@ export function CardStack({ data, accounts, today, onEdit }: { data: FinanceData
               onPress={() => fling(-1)}
               style={styles.cardFace}
             >
-              <View style={{ paddingRight: 48 }}>
+              <View style={{ paddingRight: shown.owed && shown.cents > 0 ? 122 : 48 }}>
                 <Text numberOfLines={1} style={styles.cardName}>{account.name}</Text>
                 <Text style={styles.cardKind}>{KIND_LABELS[account.kind]}</Text>
               </View>
@@ -178,6 +178,11 @@ export function CardStack({ data, accounts, today, onEdit }: { data: FinanceData
                 {behind ? <Text style={styles.cardKind}>{index + 1} of {accounts.length}</Text> : null}
               </View>
             </Pressable>
+            {shown.owed && shown.cents > 0 ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Pay ${account.name}`} hitSlop={6} onPress={() => onPay(account)} style={styles.cardPay}>
+                <Text style={{ color: "#FFE7CC", fontSize: 14, fontWeight: "800" }}>Pay</Text>
+              </Pressable>
+            ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel={`Update ${account.name}`} hitSlop={6} onPress={() => onEdit(account)} style={styles.cardEdit}>
               <Feather name="edit-2" size={16} color="#3A1420" />
             </Pressable>
@@ -281,6 +286,7 @@ const styles = StyleSheet.create({
   cardKind: { color: "rgba(58,20,32,0.78)", fontSize: 13, fontWeight: "600" },
   cardFoot: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
   cardMoney: { color: "#3A1420", fontSize: 28, fontWeight: "700", letterSpacing: -0.8, fontVariant: ["tabular-nums"] },
+  cardPay: { position: "absolute", top: 15, right: 58, height: 34, paddingHorizontal: 18, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "#3A1420" },
   cardEdit: { position: "absolute", top: 12, right: 12, width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(58,20,32,0.1)" },
   bubblePanel: { borderRadius: 28, padding: 20, overflow: "hidden" },
   spendTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 12, rowGap: 6 },
