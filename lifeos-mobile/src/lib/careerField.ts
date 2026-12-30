@@ -10,12 +10,14 @@ import { addDays, daysBetween, takeDay } from "../../../lib/finance/days";
 import { toDateKey } from "./helpers";
 
 /** Careers is a field. Every application is a seed, and a reply makes it grow. */
-export type Group = "growing" | "won" | "fresh" | "quiet" | "no" | "saved" | "withdrawn";
+export type Group = "growing" | "won" | "fresh" | "quiet" | "no" | "saved" | "withdrawn" | "archived";
 export type Seed = {
   id: string;
   title: string;
   company: string;
   group: Group;
+  /** Where it would be if it weren't archived. */
+  was?: Group;
   stageId: CareerStageId;
   /** The day it was sent, YYYY-MM-DD. */
   day?: string;
@@ -26,13 +28,13 @@ export type Seed = {
 };
 export type Change = (hub: CareerHub) => CareerHub | { error: string };
 
-/** After this many days without a reply, it went quiet. */
+/** After this many days without a reply, it goes in the archive. */
 export const FRESH_DAYS = 30;
 
 export const GROUP_LABELS: Record<Group, string> = {
-  growing: "Growing", won: "Got the job", fresh: `Fresh, under ${FRESH_DAYS} days`, quiet: "Went quiet", no: "Said no", saved: "Saved for later", withdrawn: "You passed",
+  growing: "Growing", won: "Got the job", fresh: "Still fresh", quiet: "Went quiet", no: "Said no", saved: "Saved for later", withdrawn: "You passed", archived: "Archived",
 };
-const GROUP_ORDER: Group[] = ["growing", "won", "fresh", "quiet", "no", "saved", "withdrawn"];
+const GROUP_ORDER: Group[] = ["growing", "won", "fresh", "quiet", "no", "saved", "withdrawn", "archived"];
 
 /** Stages worded as news, for "What happened?" */
 export const NEWS: { stageId: CareerStageId; label: string }[] = [
@@ -56,13 +58,12 @@ function dayOf(value?: string): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : toDateKey(date);
 }
 
-function groupOf(app: CareerApplication, day: string | undefined, today: string): Group {
+function groupOf(app: CareerApplication, old: boolean): Group {
   if (app.stageId === "accepted") return "won";
   if (app.stageId === "withdrawn") return "withdrawn";
   if (app.stageId === "rejected" || app.outcome === "rejected") return "no";
   if (app.stageId === "saved") return "saved";
-  // No date counts as fresh, so it doesn't disappear.
-  if (app.stageId === "applied" || !app.stageId) return !day || daysBetween(day, today) <= FRESH_DAYS ? "fresh" : "quiet";
+  if (app.stageId === "applied" || !app.stageId) return old ? "quiet" : "fresh";
   return "growing";
 }
 
@@ -72,16 +73,24 @@ export function readField(hub: CareerHub, today: string, mondayFirst = false) {
   const seeds = hub.applications
     .map((app): Seed => {
       const day = dayOf(app.appliedAt);
+      // Hearing back, following up or bringing it back starts the month over. No date counts as new, so it doesn't disappear.
+      const touched = [day, dayOf(app.lastContactAt), dayOf(app.backAt)].filter((item) => item !== undefined).sort().at(-1);
+      const old = Boolean(touched && daysBetween(touched, today) > FRESH_DAYS);
+      const group = groupOf(app, old);
+      const due = dayOf(app.nextActionDueAt);
+      // A reminder keeps it out, and so does an interview or an offer.
+      const archived = old && !due && ["quiet", "no", "withdrawn"].includes(group);
       if (app.lastContactAt) contacted.set(app.id, app.lastContactAt);
       return {
         id: app.id,
         title: app.jobTitle?.trim() || "Untitled role",
         company: companies.get(app.companyId) ?? "",
-        group: groupOf(app, day, today),
+        group: archived ? "archived" : group,
+        was: archived ? group : undefined,
         stageId: app.stageId ?? "applied",
         day,
         next: app.nextAction?.trim() || undefined,
-        due: dayOf(app.nextActionDueAt),
+        due,
         url: app.jobUrl,
       };
     })
@@ -152,6 +161,12 @@ export const news = (id: string, stageId: CareerStageId): Change => (hub) => {
   if ("error" in next || ["offer", "accepted", "rejected", "withdrawn"].includes(stageId)) return next;
   // Back in play after a no.
   return { ...next, applications: next.applications.map((app) => (app.id === id ? { ...app, outcome: "none" as const } : app)) };
+};
+
+/** Out of the archive for another month. A no goes back to waiting on a reply. */
+export const bringBack = (id: string, today: string): Change => (hub) => {
+  const next = news(id, "applied")(hub);
+  return "error" in next ? next : updateApplication(next, id, { backAt: today });
 };
 
 export const remind = (id: string, day: string | null): Change => (hub) =>

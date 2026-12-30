@@ -123,7 +123,7 @@ export function CareerPageScreen() {
           </View>
         </ScrollView>
       </View>
-      {list && open && "list" in open ? <ListSheet title={open.list === "nudge" ? "Worth a nudge" : GROUP_LABELS[open.list]} seeds={list} onPick={(seed) => { setOpen(null); setTimeout(() => pick(seed), SHEET_SWAP_MS); }} onClose={() => setOpen(null)} /> : null}
+      {list && open && "list" in open ? <ListSheet title={open.list === "nudge" ? "Worth a nudge" : GROUP_LABELS[open.list]} note={open.list === "archived" ? "A month with no news lands here by itself. Tap one to bring it back." : undefined} seeds={list} onPick={(seed) => { setOpen(null); setTimeout(() => pick(seed), SHEET_SWAP_MS); }} onClose={() => setOpen(null)} /> : null}
       {picked && open && "id" in open ? <SeedSheet seed={picked} today={today} remindFirst={open.remind} error={error} onChange={save} onClose={() => setOpen(null)} /> : null}
     </View>
   );

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { FinanceSheet as Sheet } from "../finance/FinanceSheet";
 import { useLifeOS } from "../../lib/LifeOSContext";
-import { followedUp, news, NEWS, remind, stageLabel, type Change, type Seed } from "../../lib/careerField";
+import { bringBack, followedUp, news, NEWS, remind, stageLabel, type Change, type Group, type Seed } from "../../lib/careerField";
 import { addDays } from "../../../../lib/finance/days";
 
 export const dayLabel = (day: string) => {
@@ -42,8 +42,9 @@ export function SeedRow({ seed, line, late, first, onPress }: { seed: Seed; line
 }
 
 const PAGE = 40;
+const ENDED: Partial<Record<Group, string>> = { quiet: "No reply", no: "They said no", withdrawn: "You passed" };
 
-export function ListSheet({ title, seeds, onPick, onClose }: { title: string; seeds: Seed[]; onPick: (seed: Seed) => void; onClose: () => void }) {
+export function ListSheet({ title, seeds, note, onPick, onClose }: { title: string; seeds: Seed[]; note?: string; onPick: (seed: Seed) => void; onClose: () => void }) {
   const { theme } = useLifeOS();
   const [query, setQuery] = useState("");
   const [most, setMost] = useState(PAGE);
@@ -51,6 +52,7 @@ export function ListSheet({ title, seeds, onPick, onClose }: { title: string; se
   const found = words ? seeds.filter((seed) => `${seed.title} ${seed.company}`.toLowerCase().includes(words)) : seeds;
   return (
     <Sheet title={title} onClose={onClose}>
+      {note ? <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 21, marginTop: -12 }}>{note}</Text> : null}
       {seeds.length > 8 ? (
         <TextInput
           accessibilityLabel="Find a job or company"
@@ -63,7 +65,7 @@ export function ListSheet({ title, seeds, onPick, onClose }: { title: string; se
         />
       ) : null}
       <View>
-        {found.slice(0, most).map((seed, index) => <SeedRow key={seed.id} seed={seed} first={!index} onPress={() => onPick(seed)} />)}
+        {found.slice(0, most).map((seed, index) => <SeedRow key={seed.id} seed={seed} first={!index} line={seed.was && [seed.company, seed.day && dayLabel(seed.day), ENDED[seed.was]].filter(Boolean).join(" · ")} onPress={() => onPick(seed)} />)}
         {found.length ? null : <Text style={{ color: theme.muted, fontSize: 15 }}>{words ? "Nothing matches that." : "Nothing here right now."}</Text>}
       </View>
       {found.length > most ? <Pill quiet label={`Show ${Math.min(PAGE, found.length - most)} more`} onPress={() => setMost(most + PAGE)} /> : null}
@@ -83,13 +85,14 @@ export function SeedSheet({ seed, today, remindFirst, error, onChange, onClose }
     setFailed(true);
   };
   const label = (text: string) => <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 16, fontWeight: "800" }}>{text}</Text>;
-  const over = ["no", "won", "withdrawn"].includes(seed.group);
+  const archived = seed.group === "archived";
+  const over = ["no", "won", "withdrawn"].includes(seed.was ?? seed.group);
   const url = seed.url && /^https?:\/\//i.test(seed.url) ? seed.url : null;
   const what = (
     <View key="what" style={{ gap: 11 }}>
-      {label("What happened?")}
+      {label(archived ? "Did they get back to you?" : "What happened?")}
       <View style={styles.wrap}>
-        {NEWS.filter((item) => item.stageId !== seed.stageId).map((item) => <Pill key={item.stageId} quiet disabled={busy} label={item.label} onPress={() => void run(news(seed.id, item.stageId))} />)}
+        {NEWS.filter((item) => item.stageId !== seed.stageId && !(archived && item.stageId === "applied")).map((item) => <Pill key={item.stageId} quiet disabled={busy} label={item.label} onPress={() => void run(news(seed.id, item.stageId))} />)}
       </View>
     </View>
   );
@@ -106,9 +109,11 @@ export function SeedSheet({ seed, today, remindFirst, error, onChange, onClose }
   return (
     <Sheet title={seed.title} error={failed || busy ? error : undefined} onClose={onClose}>
       <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 21, marginTop: -12 }}>{[seed.company, stageLabel(seed.stageId), seed.day && `sent ${dayLabel(seed.day)}`].filter(Boolean).join(" · ")}</Text>
-      {over ? null : (
+      {archived ? <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 21 }}>In the archive. A call or interview brings it right back.</Text> : null}
+      {over && !archived ? null : (
         <View style={styles.wrap}>
-          <Pill disabled={busy} label="I followed up" onPress={() => void run(followedUp(seed.id))} />
+          {archived ? <Pill disabled={busy} label="Bring it back" onPress={() => void run(bringBack(seed.id, today))} /> : null}
+          {over ? null : <Pill quiet={archived} disabled={busy} label="I followed up" onPress={() => void run(followedUp(seed.id))} />}
           {url ? <Pill quiet label="Open the job post" onPress={() => void Linking.openURL(url).catch(() => {})} /> : null}
         </View>
       )}
