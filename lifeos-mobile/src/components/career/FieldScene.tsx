@@ -47,7 +47,7 @@ export function FieldScene({ seeds, plants, title, line, width, top, dark }: Pro
   }, [shown, width, horizon, height, standing.length]);
   const colors = useMemo(() => {
     const up = new Set(plants.slice(0, SPOTS.length).map((seed) => seed.id));
-    return seeds.filter((seed) => !up.has(seed.id)).slice(0, dots.length).map((seed) => SEED[seed.group] ?? SEED_FAINT);
+    return seeds.filter((seed) => !up.has(seed.id)).slice(0, dots.length).map((seed) => SEED[seed.was ?? seed.group] ?? SEED_FAINT);
   }, [seeds, plants, dots.length]);
   return (
     <View accessible accessibilityRole="header" accessibilityLabel={`${title}. ${line}`} style={{ position: "absolute", top: 0, left: 0, right: 0, height, overflow: "hidden" }}>

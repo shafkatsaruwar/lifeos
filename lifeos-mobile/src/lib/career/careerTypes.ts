@@ -147,6 +147,8 @@ export type CareerApplication = {
   nextAction?: string;
   nextActionDueAt?: string;
   lastContactAt?: string;
+  /** The day it was taken back out of the archive. */
+  backAt?: string;
   outcome?: ApplicationOutcome;
   rejectionReason?: string;
   offerDetails?: string;

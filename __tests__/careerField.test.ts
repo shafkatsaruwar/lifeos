@@ -1,6 +1,6 @@
 import { emptyCareerHub, type CareerApplication, type CareerHub } from "../lib/careerTypes";
 import { normalizeCareerHub } from "../lib/careerHelpers";
-import { fieldDots, followedUp, headline, news, parseApplied, plant, readField, remind, type Change } from "../lifeos-mobile/src/lib/careerField";
+import { bringBack, fieldDots, followedUp, headline, news, parseApplied, plant, readField, remind, type Change } from "../lifeos-mobile/src/lib/careerField";
 import { normalizeCareerHub as phoneNormalize } from "../lifeos-mobile/src/lib/career/careerHelpers";
 
 const TODAY = "2026-12-29"; // Tuesday
@@ -30,10 +30,26 @@ describe("parseApplied", () => {
 describe("the field", () => {
   it("sorts every application into one group", () => {
     const from = hub(app("new"), app("month", { appliedAt: "2026-11-29" }), app("old", { appliedAt: "2026-11-28T15:00:00.000Z" }), app("undated", { appliedAt: undefined }), app("call", { stageId: "recruiter_screening" }), app("no", { stageId: "rejected" }), app("told", { outcome: "rejected" }), app("later", { stageId: "saved" }), app("yes", { stageId: "accepted" }), app("mine", { stageId: "withdrawn" }));
-    expect(groups(from)).toEqual({ new: "fresh", month: "fresh", old: "quiet", undated: "fresh", call: "growing", no: "no", told: "no", later: "saved", yes: "won", mine: "withdrawn" });
+    expect(groups(from)).toEqual({ new: "fresh", month: "fresh", old: "archived", undated: "fresh", call: "growing", no: "no", told: "no", later: "saved", yes: "won", mine: "withdrawn" });
     const field = readField(from, TODAY);
     expect(field.counts.reduce((sum, item) => sum + item.count, 0)).toBe(10);
     expect(headline(field)).toEqual({ title: "1 is growing", line: "9 planted. 3 are still fresh." });
+  });
+  it("archives after a month by itself, unless something is going on", () => {
+    const old = { appliedAt: "2026-10-01" };
+    const from = hub(app("silent", old), app("no", { ...old, stageId: "rejected" }), app("newno", { stageId: "rejected" }), app("interview", { ...old, stageId: "hiring_manager" }), app("offer", { ...old, stageId: "offer" }), app("reminder", { ...old, nextActionDueAt: "2027-01-05" }), app("chased", { ...old, lastContactAt: "2026-12-20T10:00:00Z" }), app("later", { ...old, stageId: "saved" }));
+    expect(groups(from)).toEqual({ silent: "archived", no: "archived", newno: "no", interview: "growing", offer: "growing", reminder: "quiet", chased: "fresh", later: "saved" });
+    expect(readField(from, TODAY).planted).toBe(7);
+  });
+  it("comes back when they call, or when you say so, for another month", () => {
+    const from = hub(app("a", { appliedAt: "2026-10-01" }), app("b", { appliedAt: "2026-10-01", stageId: "rejected", outcome: "rejected" }));
+    expect(groups(run(from, news("a", "hiring_manager"), news("b", "recruiter_screening")))).toEqual({ a: "growing", b: "growing" });
+    const back = run(from, bringBack("a", TODAY), bringBack("b", TODAY));
+    expect(groups(back)).toEqual({ a: "fresh", b: "fresh" });
+    expect(readField(back, TODAY).seeds[0].day).toBe("2026-10-01");
+    const kept = normalizeCareerHub(JSON.parse(JSON.stringify(back)));
+    expect(readField(kept, "2027-01-28").seeds.map((seed) => seed.group)).toEqual(["fresh", "fresh"]);
+    expect(readField(kept, "2027-01-29").seeds.map((seed) => seed.group)).toEqual(["archived", "archived"]);
   });
   it("suggests a follow up once, after a week", () => {
     const from = hub(app("six", { appliedAt: "2026-12-23" }), app("week", { appliedAt: "2026-12-22" }), app("late", { appliedAt: "2026-12-15" }));
