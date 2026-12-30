@@ -1,4 +1,4 @@
-import type { NotificationLead, NotificationPrefs, SettingsState } from "../../types";
+import type { Job, NotificationLead, NotificationPrefs, SettingsState } from "../../types";
 import { DEFAULT_LEADS } from "./types";
 
 export function resolveNotificationPrefs(settings: SettingsState): Required<
@@ -6,7 +6,7 @@ export function resolveNotificationPrefs(settings: SettingsState): Required<
     NotificationPrefs,
     "enabled" | "tasks" | "dueDates" | "deadlines" | "calendar" | "focus" | "important" | "money" | "moneyDetails" | "careers" | "forgotten"
   >
-> & { leads: NotificationLead[]; permissionAskedAt?: string } {
+> & { leads: NotificationLead[]; jobs: Job[]; permissionAskedAt?: string } {
   const n = settings.notifications ?? {};
   return {
     enabled: n.enabled === true,
@@ -20,6 +20,7 @@ export function resolveNotificationPrefs(settings: SettingsState): Required<
     moneyDetails: n.moneyDetails === true,
     careers: n.careers !== false,
     forgotten: n.forgotten !== false,
+    jobs: (n.jobs ?? []).filter((job) => job?.name),
     leads: n.leads?.length ? n.leads : DEFAULT_LEADS,
     permissionAskedAt: n.permissionAskedAt,
   };
