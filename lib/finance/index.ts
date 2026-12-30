@@ -9,3 +9,4 @@ export * from "./lock";
 export * from "./look";
 export * from "./quick";
 export * from "./tap";
+export * from "./trends";
