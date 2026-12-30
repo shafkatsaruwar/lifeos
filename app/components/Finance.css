@@ -91,12 +91,15 @@
 .fin-bubbles .fin-cream{margin-top:14px}
 .fin .fin-bubbles h2{color:rgba(255,255,255,.84);font-size:15px}
 .fin-bubbles .fin-big{font-size:42px;margin-top:4px}
-.fin-bubbles>div{position:relative;margin:14px 0}
-.fin-bubbles>div>div{position:absolute;overflow:hidden;border:1px solid rgba(255,255,255,.35);border-radius:50%;background:rgba(255,255,255,.1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 7px;text-align:center}
-.fin-bubbles>div>div>*{position:relative}
-.fin-bubbles>div>div>i{position:absolute;inset:auto 0 0;background:rgba(255,190,120,.3)}
-.fin-bubbles>div span{font-size:12.5px;line-height:1.15;font-weight:600}
-.fin-bubbles>div b{font-size:16px}
+.fin-bubbles>div{margin:8px -8px}
+.fin-float{position:relative;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.fin .fin-float button{position:absolute;left:0;top:0;overflow:hidden;border:1px solid rgba(255,255,255,.35);border-radius:50%;background:rgba(255,255,255,.1);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 7px;text-align:center;cursor:grab;will-change:transform}
+.fin .fin-float button:active{cursor:grabbing}
+.fin .fin-float button[aria-pressed=true]{z-index:1;background:rgba(255,255,255,.22)}
+.fin-float button>*{position:relative}
+.fin-float button>i{position:absolute;inset:auto 0 0;background:rgba(255,190,120,.3)}
+.fin-float span{font-size:12.5px;line-height:1.15;font-weight:600}
+.fin-float b{font-size:16px}
 .fin-bubbles .small span{font-size:11px}.fin-bubbles .small b{font-size:13px}
 
 .fin .fin-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 24px;padding:4px 2px}
