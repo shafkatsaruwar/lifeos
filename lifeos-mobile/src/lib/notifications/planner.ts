@@ -1,8 +1,16 @@
 import type { CalendarEvent, NotificationLead, SettingsState, Task, Workspace } from "../../types";
 import { taskIsOpen, toDateKey } from "../helpers";
+import { CAL_WORK_ID, eventCalendarId } from "../calendars";
+import { expandEventsInRange } from "../recurrence";
 import { planForgottenTasks } from "./forgotten";
 import { resolveNotificationPrefs } from "./prefs";
 import { LEAD_MS, type InboxItem, type PlannedNotification } from "./types";
+
+/** iPhones hold 64 waiting alerts per app. This leaves room for money, jobs and focus. */
+const MOST = 40;
+const HORIZON_DAYS = 21;
+/** "Work", "Work shift", "Closing shift". Not "Work on essay". */
+const SHIFT = /^work$|^work (?:at|@|-|–)|\bshift\b/i;
 
 const ACADEMIC_DEADLINE = new Set(["Assignment", "Project", "Exam", "Quiz", "Lab"]);
 
@@ -112,26 +120,46 @@ function planTaskNotifications(
   return out;
 }
 
+/** No clock time: just a date, or saved as starting at midnight. */
+function isAllDay(event: CalendarEvent) {
+  if (event.start.length <= 10) return true;
+  const start = new Date(event.start);
+  return start.getHours() === 0 && start.getMinutes() === 0;
+}
+
+/** A shift, or anything on the Work calendar. Time set aside for a task isn't. */
+function isWork(event: CalendarEvent) {
+  return !event.linkedTaskId && (eventCalendarId(event) === CAL_WORK_ID || SHIFT.test(event.title));
+}
+
 function planEventNotifications(
   event: CalendarEvent,
   leads: NotificationLead[],
   now: Date,
 ): PlannedNotification[] {
-  const start = new Date(event.start);
+  const allDay = isAllDay(event);
+  const start = allDay ? new Date(`${event.start.length <= 10 ? event.start : toDateKey(new Date(event.start))}T09:00:00`) : new Date(event.start);
   if (Number.isNaN(start.getTime())) return [];
-  const selected = pickLeads(leads, true);
   const out: PlannedNotification[] = [];
-  for (const lead of selected) {
-    const fireAt = new Date(start.getTime() - LEAD_MS[lead]);
-    if (fireAt.getTime() <= now.getTime() + 15_000) continue;
+  const add = (lead: string, before: number, title: string, body: string) => {
+    const fireAt = new Date(start.getTime() - before);
+    if (fireAt.getTime() <= now.getTime() + 15_000) return;
+    out.push({ id: `event:${event.id}:${lead}`, title, body, fireAt, payload: { category: "event", targetId: event.id, path: `event/${event.id}` } });
+  };
+  if (allDay) {
+    if (leads.includes("1d")) add("1d", LEAD_MS["1d"], "Tomorrow", event.title);
+    add("exact", 0, "Today", event.title);
+    return out;
+  }
+  const work = isWork(event);
+  if (work) {
+    const name = SHIFT.test(event.title) ? "Work" : event.title;
+    add("work", LEAD_MS["15m"], `${name} in 15 minutes`, `Hey! ${name} starts at ${formatTime(start)}. Make sure you're on time and prepared.`);
+  }
+  for (const lead of pickLeads(leads, true)) {
+    if (work && lead === "15m") continue;
     const labels = eventLeadLabel(lead);
-    out.push({
-      id: `event:${event.id}:${lead}`,
-      title: labels.title,
-      body: `${labels.bodyPrefix}${event.title}`,
-      fireAt,
-      payload: { category: "event", targetId: event.id, path: `event/${event.id}` },
-    });
+    add(lead, LEAD_MS[lead], labels.title, `${labels.bodyPrefix}${event.title}`);
   }
   return out;
 }
@@ -141,7 +169,7 @@ export function planWorkspaceNotifications(workspace: Workspace, now = new Date(
   if (!prefs.enabled) return [];
 
   const planned: PlannedNotification[] = [];
-  const horizon = now.getTime() + 21 * 24 * 60 * 60_000;
+  const horizon = now.getTime() + HORIZON_DAYS * 24 * 60 * 60_000;
 
   if (prefs.tasks || prefs.dueDates || prefs.deadlines || prefs.important) {
     for (const task of workspace.tasks) {
@@ -154,7 +182,10 @@ export function planWorkspaceNotifications(workspace: Workspace, now = new Date(
   if (prefs.forgotten) planned.push(...planForgottenTasks(workspace.tasks, now));
 
   if (prefs.calendar) {
-    for (const event of workspace.calendar) {
+    // One day further, for the day-before alert.
+    const last = new Date(now);
+    last.setDate(last.getDate() + HORIZON_DAYS + 1);
+    for (const event of expandEventsInRange(workspace.calendar, toDateKey(now), toDateKey(last))) {
       for (const item of planEventNotifications(event, prefs.leads, now)) {
         if (item.fireAt.getTime() <= horizon) planned.push(item);
       }
@@ -164,7 +195,8 @@ export function planWorkspaceNotifications(workspace: Workspace, now = new Date(
   // Deduplicate by id
   const byId = new Map<string, PlannedNotification>();
   for (const item of planned) byId.set(item.id, item);
-  return [...byId.values()];
+  // Soonest first. The rest get their turn as these go off, whenever the app is opened.
+  return [...byId.values()].sort((a, b) => a.fireAt.getTime() - b.fireAt.getTime()).slice(0, MOST);
 }
 
 export function buildInbox(workspace: Workspace, now = new Date()): InboxItem[] {
@@ -197,8 +229,8 @@ export function buildInbox(workspace: Workspace, now = new Date()): InboxItem[] 
     });
   }
 
-  for (const event of workspace.calendar) {
-    const start = new Date(event.start);
+  for (const event of expandEventsInRange(workspace.calendar, today, weekKey)) {
+    const start = new Date(event.start.length <= 10 ? `${event.start}T00:00:00` : event.start);
     if (Number.isNaN(start.getTime())) continue;
     const key = toDateKey(start);
     if (key < today || key > weekKey) continue;
@@ -206,7 +238,7 @@ export function buildInbox(workspace: Workspace, now = new Date()): InboxItem[] 
       id: `inbox-event-${event.id}`,
       title: key === today ? "Today" : "Upcoming",
       subtitle: event.title,
-      whenLabel: key === today ? formatTime(start) : formatShort(start),
+      whenLabel: key === today ? (isAllDay(event) ? "All day" : formatTime(start)) : formatShort(start),
       sortAt: start.getTime(),
       bucket: key === today ? "today" : "upcoming",
       payload: { category: "event", targetId: event.id, path: `event/${event.id}` },

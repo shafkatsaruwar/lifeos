@@ -128,7 +128,7 @@ export function NotificationSettingsScreen() {
               ["forgotten", "Forgotten tasks", "Inbox tasks with no date. A day later, then day 3, day 7, then Saturdays."],
               ["dueDates", "Due dates", "Due today / soon / overdue"],
               ["deadlines", "Deadlines", "Assignments, exams, applications"],
-              ["calendar", "Calendar / events", "Upcoming events and reminders"],
+              ["calendar", "Calendar / events", "Events, repeats too. Work always gets a 15 minute heads up."],
               ["focus", "Focus sessions", "Session end and wrap-up"],
               ["important", "Important reminders", "High-priority items"],
               ["careers", "Careers", "Job reminders, on the morning you picked"],
