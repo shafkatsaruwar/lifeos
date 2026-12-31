@@ -22,8 +22,8 @@ import {
   canAccessPaidHubs,
   entitlementStatusLabel,
   formatEntitlementExpiry,
-  redeemPromoCode,
 } from "../lib/entitlement";
+import { redeemPromo } from "../lib/redeemPromo";
 import { CAREER_IOS_ENABLED } from "../lib/careerFlag";
 import { CAREER_PAGE_ENABLED } from "../lib/careerPage";
 import { IS_IPHONE } from "../lib/openSettings";
@@ -551,8 +551,8 @@ export function SettingsScreen() {
               label="Redeem promo"
               icon="gift"
               quiet
-              onPress={() => {
-                const result = redeemPromoCode(promo);
+              onPress={async () => {
+                const result = await redeemPromo(promo);
                 if (!result.ok) {
                   Alert.alert("Promo code", result.error);
                   return;

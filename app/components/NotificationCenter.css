@@ -44,7 +44,7 @@
   border-radius: 999px;
   background: #cf625a;
   color: #fff;
-  font-size: 9px;
+  font-size: max(9px,var(--min-type,0px));
   font-weight: 800;
   line-height: 16px;
   text-align: center;
@@ -100,7 +100,7 @@
 }
 
 .macos-banner-copy strong {
-  font-size: 9px;
+  font-size: max(9px,var(--min-type,0px));
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -116,7 +116,7 @@
 }
 
 .macos-banner-copy small {
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -198,14 +198,14 @@
   display: block;
   margin-top: 3px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: max(11px,var(--min-type,0px));
 }
 
 .macos-center-clear {
   border: 0;
   background: transparent;
   color: var(--accent);
-  font-size: 11px;
+  font-size: max(11px,var(--min-type,0px));
   font-weight: 700;
   cursor: pointer;
   padding: 2px 0;
@@ -233,7 +233,7 @@
   border-radius: 999px;
   background: var(--panel);
   color: var(--ink);
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   font-weight: 700;
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s, opacity 0.15s;
@@ -253,7 +253,7 @@
   padding: 0 5px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 8%, transparent);
-  font-size: 9px;
+  font-size: max(9px,var(--min-type,0px));
   line-height: 16px;
   text-align: center;
 }
@@ -278,7 +278,7 @@
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   font-weight: 700;
   cursor: pointer;
   padding: 0;
@@ -328,7 +328,7 @@
 }
 
 .macos-center-group-label strong {
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -336,7 +336,7 @@
 }
 
 .macos-center-group-label small {
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   color: var(--muted);
   line-height: 1.35;
 }
@@ -357,7 +357,7 @@
   padding: 0 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 7%, transparent);
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   font-weight: 800;
   line-height: 22px;
   text-align: center;
@@ -417,7 +417,7 @@
 }
 
 .macos-center-row-copy small {
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -425,7 +425,7 @@
 }
 
 .macos-center-row-main time {
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   color: var(--muted);
   white-space: nowrap;
 }
@@ -466,7 +466,7 @@
 .macos-center-empty p {
   margin: 0;
   max-width: 260px;
-  font-size: 11px;
+  font-size: max(11px,var(--min-type,0px));
   line-height: 1.5;
 }
 

@@ -1,0 +1,115 @@
+/* Phones. Loaded after globals.css, so it wins ties. Tiny text everywhere is raised by --min-type. */
+.phone-bar{display:none}
+
+@media(max-width:760px){
+  :root{--min-type:12px;--bar:calc(66px + max(10px,env(safe-area-inset-bottom)))}
+  html{-webkit-text-size-adjust:100%}
+  body{overscroll-behavior-y:none}
+  /* Smaller than 16px and iPhones zoom the page when you tap in. */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea{font-size:16px!important}
+  button,a,label,summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+
+  /* The bar */
+  .phone-bar{position:fixed;z-index:28;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);padding:7px 8px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+  .phone-bar button{min-width:0;height:52px;padding:0;border:0;border-radius:16px;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600}
+  .phone-bar button[aria-current=page]{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+  .app-shell .page{padding:20px 16px calc(var(--bar) + 28px)}
+  .topbar>.icon-button:first-child{display:none!important}
+  .topbar{height:calc(56px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 16px 0}
+  .topbar .breadcrumb{font-size:15px}
+
+  /* More */
+  .app-shell .sidebar{width:min(320px,86vw);right:auto;padding-top:calc(18px + env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom));overflow-y:auto;background:var(--canvas);backdrop-filter:none;-webkit-backdrop-filter:none}
+  .app-shell .sidebar:not(.sidebar-open){visibility:hidden;transition:transform .2s,visibility 0s .2s}
+  .sidebar .nav-item{min-height:48px;font-size:16px}
+  .sidebar .search-trigger{min-height:48px}
+  .sidebar kbd{display:none}
+}
+
+/* Add to Home Screen */
+.install-guide{margin-bottom:18px;padding:16px 18px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:18px;background:color-mix(in srgb,var(--accent) 7%,var(--panel))}
+.install-guide>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.install-guide strong{font-size:16px}
+.install-guide ol{margin:10px 0 0;padding-left:20px;font-size:15px;line-height:1.7}
+.install-guide b{white-space:nowrap}.install-guide b svg{display:inline;vertical-align:-3px;color:var(--accent)}
+.install-guide summary{padding:8px 0 2px;color:var(--accent);font-size:15px;font-weight:600;cursor:pointer}
+.install-guide .primary{width:100%;min-height:46px;margin-top:12px;justify-content:center;font-size:15px}
+.install-guide .install-close{display:grid;place-items:center;width:40px;height:40px;margin:-8px -10px -8px 0;border:0;background:transparent;color:var(--muted)}
+
+@media(max-width:760px){
+  /* Welcome screens: always scrollable, with the button in reach. */
+  .ob-overlay,.modal-layer.welcome-name-layer{display:block;overflow-y:auto;overscroll-behavior:contain;padding:max(16px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom))}
+  .ob-overlay .ob-visual,.welcome-name-modal .ob-visual{display:none}
+  .welcome-name-modal.ob-welcome{width:100%;max-height:none}
+  .ob-overlay .ob-card{min-height:0;margin:0 auto}
+  .ob-overlay .ob-brand{padding-right:44px}
+  .ob-chip{min-height:44px}
+
+  /* Page tops: the title first, then its buttons in a row that wraps. */
+  .page-title,.welcome{flex-direction:column;align-items:stretch;gap:14px}
+}
+
+@media(max-width:760px){
+  .now-view{grid-template-columns:minmax(0,1fr)}
+  .capture-hint{display:none}
+  .topbar{background:color-mix(in srgb,var(--canvas) 96%,transparent)}
+  .topbar .icon-button{width:44px;height:44px;place-items:center}
+
+  /* Room for a thumb. No weight, so anything drawn smaller on purpose can opt out below. */
+  :where(.app-shell .page,.modal-layer,.fin-dialog) :where(button,select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])){min-height:40px}
+  .toggle,.accent-picker button,.ob-dots button,.calendar-grid button,.focus-strip button,.swatch{min-height:0}
+  .round-check,.select-check,.work-task-check{box-sizing:border-box;width:26px;height:26px;min-height:0;position:relative}
+  .round-check::after,.select-check::after,.work-task-check::after{content:"";position:absolute;inset:-9px}
+
+  /* Task list: a card each, not a table */
+  .page-title .primary{font-size:15px;min-height:46px;height:auto;gap:8px;justify-content:center}
+  .task-table{overflow:visible}
+  .task-table .table-head,.task-table .table-view-label,.task-table .select-check{display:none}
+  .task-table .table-row{min-width:0;display:grid;grid-template-columns:34px auto auto 1fr 44px;gap:2px 8px;align-items:center;padding:12px 6px 12px 14px;font-size:13px}
+  .task-table .round-check{grid-column:1;grid-row:1/3;align-self:center}
+  .task-table .task-title-link{grid-column:2/5;grid-row:1;min-height:0;padding:0;font-size:16px;line-height:1.35;text-align:left;white-space:normal;overflow-wrap:anywhere}
+  .task-table .project-pill{grid-column:2;grid-row:2;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .task-table .project-pill+span{grid-column:3;grid-row:2;white-space:nowrap}
+  .task-table .priority{grid-column:4;grid-row:2;justify-self:start}
+  .task-table .priority+span{display:none}
+  .task-table .table-row>button:last-child{grid-column:5;grid-row:1/3;width:44px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:var(--muted)}
+
+  /* Icon-only buttons that lost their words */
+  .os-dashboard .os-now-button,.os-dashboard .os-profile-button{width:46px;height:46px}
+  .empty-state .os-profile-button,.career-empty .os-profile-button{width:auto;height:46px;padding:0 18px;font-size:15px}
+  .toast{left:16px;right:16px;bottom:calc(var(--bar) + 12px);font-size:14px}
+}
+
+@media(max-width:760px){
+  .week-plan-grid{grid-template-columns:repeat(7,104px);overflow-x:auto}
+  .now-header-actions .primary{font-size:13px;min-height:44px}
+}
+
+@media(max-width:760px){
+  /* The bell sits with the top bar, so pop-ups can cover it. */
+  .global-notification-bell-anchor{z-index:27;top:calc(8px + env(safe-area-inset-top));right:12px}
+  .global-notification-bell-anchor:has([aria-expanded=true]){z-index:90}
+  .notification-bell-button{width:40px;height:40px}
+
+  /* One task */
+  .task-page-topbar{height:calc(58px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 62px 0 8px;gap:8px}
+  .task-page-topbar button{height:40px;font-size:13px;white-space:nowrap}
+  .task-page-topbar .task-page-back{width:44px;justify-content:center;font-size:0;margin-right:auto}
+  .task-page-topbar .task-page-done{width:auto;padding:0 12px}
+  .task-page-topbar .task-page-close{display:none}
+  .task-page-title{font-size:28px}
+}
+@media(max-width:360px){.task-page-topbar .task-page-done svg,.task-page-topbar .task-page-focus svg{display:none}}
+
+@media(max-width:760px){
+  /* Long forms scroll instead of running off the screen. */
+  .modal-layer:not(.space-modal-layer){overflow-y:auto;overscroll-behavior:contain;padding:max(14px,env(safe-area-inset-top)) 0 max(20px,env(safe-area-inset-bottom))}
+  .modal-layer:not(.space-modal-layer)>*{margin-block:auto}
+  .create-actions button{min-height:46px;font-size:15px}
+}
+@media(max-width:760px){
+  .global-notification-bell-anchor{z-index:27!important}
+  .global-notification-bell-anchor:has([aria-expanded=true]){z-index:90!important}
+  button[aria-label^="Use #"],.workspace-color-swatch{min-height:0}
+  .legal-page{padding:calc(24px + env(safe-area-inset-top)) 18px 60px}
+}

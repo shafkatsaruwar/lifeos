@@ -82,7 +82,7 @@ import {
 } from "@/lib/focusAppearance";
 import { logger } from "@/lib/logger";
 import { PRIORITY_RANK, TEST_USER, STORAGE_KEYS } from "@/lib/constants";
-import { isNavigationOwner } from "@/lib/navigationOwner";
+import { DeleteAccount } from "@/app/components/DeleteAccount";
 import { checkDoubleBooking, formatDueDate, toDateKey, getCountdownText, getUrgencyColor, getUrgencyPercentage } from "@/lib/helpers";
 import type { EventRepeatFrequency } from "@/lib/recurrence";
 import { useQuickCommands } from "@/app/components/useQuickCommands";
@@ -141,6 +141,8 @@ import {
   type LifeOSNotification,
   type NotificationAction,
 } from "@/lib/notifications";
+import { InstallGuide } from "@/app/components/InstallGuide";
+import { PhoneBar } from "@/app/components/PhoneBar";
 import { TimesheetNowStrip } from "@/app/components/TimesheetNowStrip";
 import { AssistantAccessPanel } from "@/app/components/AssistantAccessPanel";
 import {
@@ -298,6 +300,8 @@ type SettingsState = {
   showCaptureCommands?: boolean;
   /** The clock-in bar on Now. Off unless turned on. */
   showTimesheet?: boolean;
+  /** Step-by-step routines. Off unless turned on, or already in use. */
+  showCommitments?: boolean;
   /** Ordered upcoming task ids for the Now queue (excludes the current nowTaskId). */
   nowQueueIds?: number[];
   /** Mobile first-run onboarding — preserved when web syncs settings. */
@@ -1143,7 +1147,8 @@ export default function LifeOS() {
     ],
   );
 
-  const canAccessNavigation = isNavigationOwner(user?.email);
+  // Routines are off until you turn them on, or already used them on the phone.
+  const canAccessNavigation = settingsState.showCommitments ?? guidedHub.runs.length > 0;
 
   const go = useCallback((next: View) => {
     let destination: View = next === "Dashboard" ? "Life" : ["Notes", "Resources", "Brain", "Knowledge"].includes(next) ? "Library" : next;
@@ -1153,11 +1158,11 @@ export default function LifeOS() {
       setSidebar(false);
       return;
     }
-    if (destination === "Navigation" && !isNavigationOwner(user?.email)) destination = "Now";
+    if (destination === "Navigation" && !canAccessNavigation) destination = "Now";
     if (!isEnvironmentEnabled(destination)) destination = "Now";
     if (destination === "Spaces") { setSelectedProjectName(null); setSelectedClassId(null); }
     setView(destination); setSidebar(false); if (destination === "Focus") setFocus(true);
-  }, [isEnvironmentEnabled, settingsState.entitlement, user?.email]);
+  }, [canAccessNavigation, isEnvironmentEnabled, settingsState.entitlement]);
   const openProjectSpace = useCallback((projectName: string, workProject?: WorkProject) => {
     setProjectItems(items => {
       if (items.some(project => project.name === projectName)) return items;
@@ -1273,9 +1278,9 @@ export default function LifeOS() {
       return;
     }
     if (action.type === "guided") {
-      go(isNavigationOwner(user?.email) ? "Navigation" : "Now");
+      go(canAccessNavigation ? "Navigation" : "Now");
     }
-  }, [calendarEvents, go, openProjectSpace, openTaskPage, openWorkProjectSpace, openWorkTask, projectItems, tasks, user?.email, workHub.deliverables, workHub.meetings]);
+  }, [calendarEvents, go, openProjectSpace, openTaskPage, openWorkProjectSpace, openWorkTask, projectItems, tasks, canAccessNavigation, workHub.deliverables, workHub.meetings]);
   useEffect(() => {
     if (typeof window === "undefined") return;
     const writeCurrentView = () => {
@@ -1290,6 +1295,8 @@ export default function LifeOS() {
     };
     const restoreView = () => setView(viewFromLocation());
     writeCurrentView();
+    // A new page starts at its top.
+    window.scrollTo(0, 0);
     window.addEventListener("popstate", restoreView);
     return () => window.removeEventListener("popstate", restoreView);
   }, [view]);
@@ -2002,9 +2009,9 @@ export default function LifeOS() {
   }, [cloudUserId, guidedHub, guidedHubHydrated]);
 
   useEffect(() => {
-    if (!guidedHubHydrated) return;
+    if (!guidedHubHydrated || !canAccessNavigation) return;
     setGuidedHub((current) => tickExecutiveSchedules(current));
-  }, [guidedHubHydrated, notificationsTick]);
+  }, [canAccessNavigation, guidedHubHydrated, notificationsTick]);
 
   useEffect(() => {
     if (!cloudUserId || !tasksHydrated) return;
@@ -2822,12 +2829,12 @@ export default function LifeOS() {
     [canAccessNavigation, isEnvironmentEnabled],
   );
   useEffect(() => {
-    if (view === "Navigation" && !canAccessNavigation) {
+    if (view === "Navigation" && guidedHubHydrated && !canAccessNavigation) {
       go("Now");
       return;
     }
     if (!isEnvironmentEnabled(view)) go("Now");
-  }, [view, canAccessNavigation, isEnvironmentEnabled, go]);
+  }, [view, canAccessNavigation, guidedHubHydrated, isEnvironmentEnabled, go]);
   const filtered = useMemo(() => {
     const q = query.toLowerCase().trim();
     const matches = (value: string) => !q || value.toLowerCase().includes(q);
@@ -2881,8 +2888,8 @@ export default function LifeOS() {
         openBreak: () => setBreakOpen(true),
         openAmbient: () => setAmbientStartOpen(true),
         openGuided: () => {
-          if (!isNavigationOwner(user?.email)) {
-            flash("Navigation is only available on this workspace.");
+          if (!canAccessNavigation) {
+            flash("Turn on Routines in Settings, under Hubs.");
             return;
           }
           go("Navigation");
@@ -3149,6 +3156,8 @@ export default function LifeOS() {
         </div>
       </aside>
 
+      <PhoneBar view={view} homeOn={isEnvironmentEnabled("Life")} onGo={go} onMore={() => setSidebar(true)} />
+
       {user && <><ICloudCalendarAutoSync user={user} /><GoogleCalendarAutoSync user={user} /></>}
       <main>
         {!fullscreenProject && <>
@@ -3261,7 +3270,8 @@ export default function LifeOS() {
                 user={cloudUserId && user ? { uid: cloudUserId, email: user.email ?? null, displayName: user.displayName } : null}
               />
             )}
-            {(view === "Now" || view === "Dashboard") && <NowView showTimesheet={settingsState.showTimesheet} tasks={tasks} projects={projectItems} classes={classes} user={user} notes={notes} events={calendarEvents} agendaEvents={calendarFeed.filter(event => !isSyntheticTaskEventId(event.id))} subscriptionIds={(settingsState.icalSubscriptions ?? []).map(feed => feed.id)} onChangeEvents={setCalendarEvents} onChangeTasks={setTasks} onOpenNote={(id) => { setSelectedNoteId(id); setView("Notes"); }} defaultFocusMinutes={settingsState.defaultFocusMinutes} defaultEnergy={settingsState.defaultEnergy} workspaceName={workspaceName} nowTaskId={settingsState.nowTaskId ?? null} ambientActivity={settingsState.ambientActivity ?? null} currentEnergy={settingsState.currentEnergy ?? "Medium"} momentumLog={settingsState.momentumLog ?? []} onChoose={chooseNowTask} onFocus={openFocus} onOpenTask={openTaskPage} onUpdateTask={updateTaskDetails} onComplete={complete} onCapture={() => setCapture(true)} onNewTask={() => setComposer("task")} onDailyReset={() => setDailyResetOpen(true)} onWeeklyReview={() => setWeeklyReviewOpen(true)} onStartAmbient={() => setAmbientStartOpen(true)} onWrapAmbient={() => setAmbientWrapupOpen(true)} onGo={go} weeklyPlan={weeklyPlan} setWeeklyPlan={setWeeklyPlan} onSetWorkHub={setWorkHub} onSetStudyAbroadHub={setStudyAbroadHub} studyAbroadHub={studyAbroadHub} timeTracking={timeTracking} onTimeTrackingChange={setTimeTracking} onOpenTimesheet={() => { setWorkView("timesheet"); go("Work"); }} onAddTask={(title, options) => addTask(title, undefined, "", options)} onAddProject={(name) => addProject(name)} onAddNote={(title) => createNote(undefined, undefined, title)} onAddAssignment={(title) => { const activeClasses = classes.filter(item => !isClassArchived(item)); if (!activeClasses.length) { flash("Add a course first"); setSpaceComposer("class"); return; } addAcademicTask(activeClasses[0].id, { title, due: toDateKey(new Date()), priority: "Medium", focusMinutes: settingsState.defaultFocusMinutes, energy: settingsState.defaultEnergy, academicType: "Assignment" }); }} onBreak={() => setBreakOpen(true)} showCaptureCommands={settingsState.showCaptureCommands !== false} onDismissCaptureCommands={() => updateSettings({ showCaptureCommands: false })} nowQueueIds={settingsState.nowQueueIds ?? []} onEnqueue={enqueueNowTask} onSetQueue={setNowQueueIds} enableCareerOS={settingsState.enableCareerOS !== false} enableSchoolOS={settingsState.enableSchoolOS !== false} enableWorkOS={settingsState.enableWorkOS !== false} enableStudyAbroad={settingsState.enableStudyAbroad !== false} enableTreasuryOS={settingsState.enableTreasuryOS !== false} onboardingCompletedAt={settingsState.onboardingCompletedAt} onMarkOnboarded={() => setSettingsState(current => ({ ...current, onboardingCompletedAt: current.onboardingCompletedAt ?? new Date().toISOString(), onboardingVersion: current.onboardingVersion ?? 1 }))} flash={flash} guidedHub={guidedHub} onGuidedChange={setGuidedHub} onOpenGuided={() => go(isNavigationOwner(user?.email) ? "Navigation" : "Now")} />}
+            {view === "Now" ? <InstallGuide /> : null}
+            {(view === "Now" || view === "Dashboard") && <NowView showCommitments={canAccessNavigation} showTimesheet={settingsState.showTimesheet} tasks={tasks} projects={projectItems} classes={classes} user={user} notes={notes} events={calendarEvents} agendaEvents={calendarFeed.filter(event => !isSyntheticTaskEventId(event.id))} subscriptionIds={(settingsState.icalSubscriptions ?? []).map(feed => feed.id)} onChangeEvents={setCalendarEvents} onChangeTasks={setTasks} onOpenNote={(id) => { setSelectedNoteId(id); setView("Notes"); }} defaultFocusMinutes={settingsState.defaultFocusMinutes} defaultEnergy={settingsState.defaultEnergy} workspaceName={workspaceName} nowTaskId={settingsState.nowTaskId ?? null} ambientActivity={settingsState.ambientActivity ?? null} currentEnergy={settingsState.currentEnergy ?? "Medium"} momentumLog={settingsState.momentumLog ?? []} onChoose={chooseNowTask} onFocus={openFocus} onOpenTask={openTaskPage} onUpdateTask={updateTaskDetails} onComplete={complete} onCapture={() => setCapture(true)} onNewTask={() => setComposer("task")} onDailyReset={() => setDailyResetOpen(true)} onWeeklyReview={() => setWeeklyReviewOpen(true)} onStartAmbient={() => setAmbientStartOpen(true)} onWrapAmbient={() => setAmbientWrapupOpen(true)} onGo={go} weeklyPlan={weeklyPlan} setWeeklyPlan={setWeeklyPlan} onSetWorkHub={setWorkHub} onSetStudyAbroadHub={setStudyAbroadHub} studyAbroadHub={studyAbroadHub} timeTracking={timeTracking} onTimeTrackingChange={setTimeTracking} onOpenTimesheet={() => { setWorkView("timesheet"); go("Work"); }} onAddTask={(title, options) => addTask(title, undefined, "", options)} onAddProject={(name) => addProject(name)} onAddNote={(title) => createNote(undefined, undefined, title)} onAddAssignment={(title) => { const activeClasses = classes.filter(item => !isClassArchived(item)); if (!activeClasses.length) { flash("Add a course first"); setSpaceComposer("class"); return; } addAcademicTask(activeClasses[0].id, { title, due: toDateKey(new Date()), priority: "Medium", focusMinutes: settingsState.defaultFocusMinutes, energy: settingsState.defaultEnergy, academicType: "Assignment" }); }} onBreak={() => setBreakOpen(true)} showCaptureCommands={settingsState.showCaptureCommands !== false} onDismissCaptureCommands={() => updateSettings({ showCaptureCommands: false })} nowQueueIds={settingsState.nowQueueIds ?? []} onEnqueue={enqueueNowTask} onSetQueue={setNowQueueIds} enableCareerOS={settingsState.enableCareerOS !== false} enableSchoolOS={settingsState.enableSchoolOS !== false} enableWorkOS={settingsState.enableWorkOS !== false} enableStudyAbroad={settingsState.enableStudyAbroad !== false} enableTreasuryOS={settingsState.enableTreasuryOS !== false} onboardingCompletedAt={settingsState.onboardingCompletedAt} onMarkOnboarded={() => setSettingsState(current => ({ ...current, onboardingCompletedAt: current.onboardingCompletedAt ?? new Date().toISOString(), onboardingVersion: current.onboardingVersion ?? 1 }))} flash={flash} guidedHub={guidedHub} onGuidedChange={setGuidedHub} onOpenGuided={() => go(canAccessNavigation ? "Navigation" : "Now")} />}
             {view === "Spaces" && <SpacesView projects={projectItems} classes={classes} tasks={tasks} notes={notes} resources={resources} selectedProjectName={selectedProjectName} selectedClassId={selectedClassId} onBack={() => { setSelectedProjectName(null); setSelectedClassId(null); }} onNew={() => setSpaceComposer("project")} onActionProject={setActionProjectName} onActionClass={setActionClassId} onOpenProject={openProjectSpace} onOpenClass={openClassSpace} onNewAcademicItem={setAcademicComposerClassId} onNewNote={createNote} onOpenTask={openTaskPage} onOpenNote={(id) => { setSelectedNoteId(id); setSelectedClassId(null); setSelectedProjectName(null); setView("Library"); }} onEditClass={setEditingClassId} onDeleteClass={deleteClass} onUploadResource={uploadResource} onDeleteResource={deleteResource} onReplaceResource={replaceResource} onDownloadResource={downloadResource} linkTask={linkTaskToProject} initialFilter={spacesFilter} onFilterChange={setSpacesFilter} />}
             {view === "Tasks" && <Tasks tasks={tasks} classes={classes} viewMode={normalizeTasksViewMode(settingsState.tasksViewMode)} onViewModeChange={(tasksViewMode) => { if (tasksViewMode === "calendar") { go("Calendar"); return; } updateSettings({ tasksViewMode }); }} onComplete={complete} onNew={() => setComposer("task")} onTaskMenu={setActionTaskId} onOpenTask={openTaskPage} onDeleteMany={deleteTasks} onUpdateStatus={(id, status) => updateTaskDetails(id, statusMutationPatch(status))} />}
             {view === "Navigation" && canAccessNavigation && (
@@ -3282,7 +3292,7 @@ export default function LifeOS() {
             {view === "Resources" && <ResourcesView resources={resources} classes={classes} onUpload={(file) => uploadResource(file)} onDelete={(id) => { const resource = resources.find(item => item.id === id); if (resource) void deleteResource(resource); }} onReplace={(id, file) => { const resource = resources.find(item => item.id === id); if (resource) void replaceResource(resource, file); }} onDownload={downloadResource} />}
             {view === "Library" && <LibraryView notes={notes} classes={classes} projects={projectItems} resources={resources} selectedNoteId={selectedNoteId} onSelectNote={setSelectedNoteId} onCreateNote={() => createNote()} onUpdateNote={updateNote} onDeleteNote={deleteNote} onImportNotes={importNotes} onCreateTask={createTaskFromNote} onUpload={(file) => uploadResource(file)} onDeleteResource={(id) => { const resource = resources.find(item => item.id === id); if (resource) void deleteResource(resource); }} onReplaceResource={(id, file) => { const resource = resources.find(item => item.id === id); if (resource) void replaceResource(resource, file); }} onDownload={downloadResource} />}
             {view === "Brain" && <BrainView items={brainItems} onCapture={() => setCapture(true)} onArchive={(index) => { setBrainItems(items => items.filter((_, i) => i !== index)); flash("Thought archived"); }} onConvertToTask={(index, text) => { addTask(text, undefined, "", { flashLabel: "Task created from brain" }); setBrainItems(items => items.filter((_, i) => i !== index)); }} />}
-            {view === "Settings" && <SettingsView timesheetOn={settingsState.showTimesheet ?? timeTracking.workHours?.enabled ?? false} dark={dark} setDark={applyDark} onCommitAppearance={commitAppearanceStudio} settings={settingsState} update={updateSettings} tasks={tasks} projects={projectItems} events={calendarEvents} brainItems={brainItems} flash={flash} onSync={syncFromCloud} onReset={resetLocalData} onExport={exportData} onImport={importData} user={user} userId={cloudUserId} onLogout={handleLogout} onOpenTask={openTaskPage} onRestoreTask={(id) => { updateTaskDetails(id, { status: "Not started", done: false, canceled: false, completedAt: undefined }); flash("Task restored to your active list"); }} onRequestPaywall={(hub) => { setPendingPaidHub(hub); setHubPaywallOpen(true); }} icalSubscriptions={settingsState.icalSubscriptions ?? []} onIcalSubscriptionsChange={(icalSubscriptions) => updateSettings({ icalSubscriptions })} onReplaceIcalSubscriptionEvents={replaceIcalSubscriptionEvents} onRemoveIcalSubscriptionEvents={removeIcalSubscriptionEvents} onRecolorIcalSubscriptionEvents={recolorIcalSubscriptionEvents} onSyncIcalSubscriptions={() => void syncIcalSubscriptions()} />}
+            {view === "Settings" && <SettingsView hasFiles={resources.some((item) => item.storage === "cloud")} commitmentsOn={canAccessNavigation} timesheetOn={settingsState.showTimesheet ?? timeTracking.workHours?.enabled ?? false} dark={dark} setDark={applyDark} onCommitAppearance={commitAppearanceStudio} settings={settingsState} update={updateSettings} tasks={tasks} projects={projectItems} events={calendarEvents} brainItems={brainItems} flash={flash} onSync={syncFromCloud} onReset={resetLocalData} onExport={exportData} onImport={importData} user={user} userId={cloudUserId} onLogout={handleLogout} onOpenTask={openTaskPage} onRestoreTask={(id) => { updateTaskDetails(id, { status: "Not started", done: false, canceled: false, completedAt: undefined }); flash("Task restored to your active list"); }} onRequestPaywall={(hub) => { setPendingPaidHub(hub); setHubPaywallOpen(true); }} icalSubscriptions={settingsState.icalSubscriptions ?? []} onIcalSubscriptionsChange={(icalSubscriptions) => updateSettings({ icalSubscriptions })} onReplaceIcalSubscriptionEvents={replaceIcalSubscriptionEvents} onRemoveIcalSubscriptionEvents={removeIcalSubscriptionEvents} onRecolorIcalSubscriptionEvents={recolorIcalSubscriptionEvents} onSyncIcalSubscriptions={() => void syncIcalSubscriptions()} />}
             {!["Life", "School", "Work", "Career", "Study Abroad", "Treasury", "Now", "Today", "Spaces", "Library", "Dashboard", "Tasks", "Navigation", "Calendar", "Kept", "Notes", "Brain", "Resources", "Settings"].includes(view) && <ComingSoon view={view} onFocus={() => setFocus(true)} />}
           </motion.div>
         </>}
@@ -3383,7 +3393,7 @@ export default function LifeOS() {
   );
 }
 
-function NowView({ showTimesheet, tasks, projects, classes, user, notes, events, agendaEvents, subscriptionIds, onChangeEvents, onChangeTasks, onOpenNote, defaultFocusMinutes, defaultEnergy, workspaceName, nowTaskId, ambientActivity, currentEnergy, momentumLog, onChoose, onFocus, onOpenTask, onUpdateTask, onComplete, onCapture, onNewTask, onDailyReset, onWeeklyReview, onStartAmbient, onWrapAmbient, onGo, weeklyPlan, setWeeklyPlan, onSetWorkHub, onSetStudyAbroadHub, studyAbroadHub, timeTracking, onTimeTrackingChange, onOpenTimesheet, onAddTask, onAddProject, onAddNote, onAddAssignment, onBreak, showCaptureCommands, onDismissCaptureCommands, nowQueueIds, onEnqueue, onSetQueue, enableCareerOS, enableSchoolOS, enableWorkOS, enableStudyAbroad, enableTreasuryOS, onboardingCompletedAt, onMarkOnboarded, flash, guidedHub, onGuidedChange, onOpenGuided}: { showTimesheet?: boolean; tasks: Task[]; projects: Project[]; classes: ClassRecord[]; user?: any; notes: Note[]; events: CalendarEvent[]; agendaEvents: CalendarEvent[]; subscriptionIds: string[]; onChangeEvents: React.Dispatch<React.SetStateAction<CalendarEvent[]>>; onChangeTasks: React.Dispatch<React.SetStateAction<Task[]>>; onOpenNote: (id: string) => void; defaultFocusMinutes?: number; defaultEnergy?: EnergyLevel; workspaceName: string; nowTaskId: number | null; ambientActivity: AmbientActivity | null; currentEnergy: EnergyLevel; momentumLog: SettingsState["momentumLog"]; onChoose: (id: number | null) => void; onFocus: (id: number) => void; onOpenTask: (id: number) => void; onUpdateTask: (id: number, updates: Partial<Task>) => void; onComplete: (id: number) => boolean; onCapture: () => void; onNewTask: () => void; onDailyReset: () => void; onWeeklyReview: () => void; onStartAmbient: () => void; onWrapAmbient: () => void; onGo: (view: View) => void; weeklyPlan: WeeklyPlan; setWeeklyPlan: (plan: WeeklyPlan) => void; onSetWorkHub: (updater: (current: WorkHubState) => WorkHubState) => void; onSetStudyAbroadHub: (updater: (current: StudyAbroadHub) => StudyAbroadHub) => void; studyAbroadHub: StudyAbroadHub; timeTracking: TimeTrackingState; onTimeTrackingChange: (next: TimeTrackingState) => void; onOpenTimesheet: () => void; onAddTask: (title: string, options?: { energy?: EnergyLevel; priority?: Task["priority"]; focusMinutes?: number; flashLabel?: string }) => number; onAddProject: (name: string) => void; onAddNote: (title: string) => void; onAddAssignment: (title: string) => void; onBreak: () => void; showCaptureCommands: boolean; onDismissCaptureCommands: () => void; nowQueueIds: number[]; onEnqueue: (id: number) => void; onSetQueue: (ids: number[]) => void; enableCareerOS?: boolean; enableSchoolOS?: boolean; enableWorkOS: boolean; enableStudyAbroad: boolean; enableTreasuryOS?: boolean; onboardingCompletedAt?: string; onMarkOnboarded: () => void; flash: (message: string) => void; guidedHub: ExecutiveHub; onGuidedChange: (hub: ExecutiveHub) => void; onOpenGuided: () => void }) {
+function NowView({ showCommitments, showTimesheet, tasks, projects, classes, user, notes, events, agendaEvents, subscriptionIds, onChangeEvents, onChangeTasks, onOpenNote, defaultFocusMinutes, defaultEnergy, workspaceName, nowTaskId, ambientActivity, currentEnergy, momentumLog, onChoose, onFocus, onOpenTask, onUpdateTask, onComplete, onCapture, onNewTask, onDailyReset, onWeeklyReview, onStartAmbient, onWrapAmbient, onGo, weeklyPlan, setWeeklyPlan, onSetWorkHub, onSetStudyAbroadHub, studyAbroadHub, timeTracking, onTimeTrackingChange, onOpenTimesheet, onAddTask, onAddProject, onAddNote, onAddAssignment, onBreak, showCaptureCommands, onDismissCaptureCommands, nowQueueIds, onEnqueue, onSetQueue, enableCareerOS, enableSchoolOS, enableWorkOS, enableStudyAbroad, enableTreasuryOS, onboardingCompletedAt, onMarkOnboarded, flash, guidedHub, onGuidedChange, onOpenGuided}: { showCommitments: boolean; showTimesheet?: boolean; tasks: Task[]; projects: Project[]; classes: ClassRecord[]; user?: any; notes: Note[]; events: CalendarEvent[]; agendaEvents: CalendarEvent[]; subscriptionIds: string[]; onChangeEvents: React.Dispatch<React.SetStateAction<CalendarEvent[]>>; onChangeTasks: React.Dispatch<React.SetStateAction<Task[]>>; onOpenNote: (id: string) => void; defaultFocusMinutes?: number; defaultEnergy?: EnergyLevel; workspaceName: string; nowTaskId: number | null; ambientActivity: AmbientActivity | null; currentEnergy: EnergyLevel; momentumLog: SettingsState["momentumLog"]; onChoose: (id: number | null) => void; onFocus: (id: number) => void; onOpenTask: (id: number) => void; onUpdateTask: (id: number, updates: Partial<Task>) => void; onComplete: (id: number) => boolean; onCapture: () => void; onNewTask: () => void; onDailyReset: () => void; onWeeklyReview: () => void; onStartAmbient: () => void; onWrapAmbient: () => void; onGo: (view: View) => void; weeklyPlan: WeeklyPlan; setWeeklyPlan: (plan: WeeklyPlan) => void; onSetWorkHub: (updater: (current: WorkHubState) => WorkHubState) => void; onSetStudyAbroadHub: (updater: (current: StudyAbroadHub) => StudyAbroadHub) => void; studyAbroadHub: StudyAbroadHub; timeTracking: TimeTrackingState; onTimeTrackingChange: (next: TimeTrackingState) => void; onOpenTimesheet: () => void; onAddTask: (title: string, options?: { energy?: EnergyLevel; priority?: Task["priority"]; focusMinutes?: number; flashLabel?: string }) => number; onAddProject: (name: string) => void; onAddNote: (title: string) => void; onAddAssignment: (title: string) => void; onBreak: () => void; showCaptureCommands: boolean; onDismissCaptureCommands: () => void; nowQueueIds: number[]; onEnqueue: (id: number) => void; onSetQueue: (ids: number[]) => void; enableCareerOS?: boolean; enableSchoolOS?: boolean; enableWorkOS: boolean; enableStudyAbroad: boolean; enableTreasuryOS?: boolean; onboardingCompletedAt?: string; onMarkOnboarded: () => void; flash: (message: string) => void; guidedHub: ExecutiveHub; onGuidedChange: (hub: ExecutiveHub) => void; onOpenGuided: () => void }) {
   const [handoff, setHandoff] = useState("");
   const [captureInput, setCaptureInput] = useState("");
   const [captureFocused, setCaptureFocused] = useState(false);
@@ -3865,7 +3875,7 @@ function NowView({ showTimesheet, tasks, projects, classes, user, notes, events,
         ) : null}
       </div>
     )}
-    <ExecutiveActiveStrip hub={guidedHub} onChange={onGuidedChange} flash={flash} onOpen={onOpenGuided} />
+    {showCommitments ? <ExecutiveActiveStrip hub={guidedHub} onChange={onGuidedChange} flash={flash} onOpen={onOpenGuided} /> : null}
     <TimesheetNowStrip
       on={showTimesheet}
       timeTracking={timeTracking}
@@ -5491,7 +5501,7 @@ function WorkspaceHubsEditor({
   );
 }
 
-function SettingsView({ timesheetOn, dark: _dark, setDark: _setDark, onCommitAppearance, settings, update, tasks, projects, events, brainItems, flash, onSync, onReset, onExport, onImport, user, userId, onLogout, onOpenTask, onRestoreTask, onRequestPaywall, icalSubscriptions = [], onIcalSubscriptionsChange, onReplaceIcalSubscriptionEvents, onRemoveIcalSubscriptionEvents, onRecolorIcalSubscriptionEvents, onSyncIcalSubscriptions }: { timesheetOn: boolean; dark: boolean; setDark: (next: boolean | ((value: boolean) => boolean)) => void; onCommitAppearance: (patch: AppearanceStudioCommitPatch) => void; settings: SettingsState; update: (updates: Partial<SettingsState>) => void; tasks: Task[]; projects: Project[]; events: CalendarEvent[]; brainItems: string[]; flash: (message: string) => void; onSync?: () => void; onReset?: () => void; onExport?: () => void; onImport?: () => void; user?: any; userId?: string | null; onLogout?: () => void; onOpenTask?: (id: number) => void; onRestoreTask?: (id: number) => void; onRequestPaywall?: (hub: View) => void; icalSubscriptions?: IcalSubscription[]; onIcalSubscriptionsChange?: (subscriptions: IcalSubscription[]) => void; onReplaceIcalSubscriptionEvents?: (subscriptionId: string, events: CalendarEvent[]) => void; onRemoveIcalSubscriptionEvents?: (subscriptionId: string) => void; onRecolorIcalSubscriptionEvents?: (subscriptionId: string, color: string) => void; onSyncIcalSubscriptions?: () => void }) {
+function SettingsView({ hasFiles, commitmentsOn, timesheetOn, dark: _dark, setDark: _setDark, onCommitAppearance, settings, update, tasks, projects, events, brainItems, flash, onSync, onReset, onExport, onImport, user, userId, onLogout, onOpenTask, onRestoreTask, onRequestPaywall, icalSubscriptions = [], onIcalSubscriptionsChange, onReplaceIcalSubscriptionEvents, onRemoveIcalSubscriptionEvents, onRecolorIcalSubscriptionEvents, onSyncIcalSubscriptions }: { hasFiles: boolean; commitmentsOn: boolean; timesheetOn: boolean; dark: boolean; setDark: (next: boolean | ((value: boolean) => boolean)) => void; onCommitAppearance: (patch: AppearanceStudioCommitPatch) => void; settings: SettingsState; update: (updates: Partial<SettingsState>) => void; tasks: Task[]; projects: Project[]; events: CalendarEvent[]; brainItems: string[]; flash: (message: string) => void; onSync?: () => void; onReset?: () => void; onExport?: () => void; onImport?: () => void; user?: any; userId?: string | null; onLogout?: () => void; onOpenTask?: (id: number) => void; onRestoreTask?: (id: number) => void; onRequestPaywall?: (hub: View) => void; icalSubscriptions?: IcalSubscription[]; onIcalSubscriptionsChange?: (subscriptions: IcalSubscription[]) => void; onReplaceIcalSubscriptionEvents?: (subscriptionId: string, events: CalendarEvent[]) => void; onRemoveIcalSubscriptionEvents?: (subscriptionId: string) => void; onRecolorIcalSubscriptionEvents?: (subscriptionId: string, color: string) => void; onSyncIcalSubscriptions?: () => void }) {
   const archivedTasks = tasks.filter((task) => task.done || task.canceled || task.status === "Done" || task.status === "Canceled");
   const [archivesOpen, setArchivesOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<SettingsBentoSection | "account" | null>(null);
@@ -5569,6 +5579,7 @@ function SettingsView({ timesheetOn, dark: _dark, setDark: _setDark, onCommitApp
               <div className="settings-body">
                 <WorkspaceHubsEditor settings={settings} update={update} onRequestPaywall={onRequestPaywall} />
                 <ToggleRow title="Timesheet" desc="Show the clock-in bar on Now." checked={timesheetOn} onChange={(showTimesheet) => update({ showTimesheet })} />
+                <ToggleRow title="Routines" desc="Step-by-step help for daily habits, like a bedtime routine or prayers." checked={commitmentsOn} onChange={(showCommitments) => update({ showCommitments })} />
               </div>
             </section>
           )}
@@ -5752,7 +5763,9 @@ function SettingsView({ timesheetOn, dark: _dark, setDark: _setDark, onCommitApp
                 >
                   Sign out
                 </button>
-                <p className="settings-note" style={{ marginTop: "16px" }}>Your data is securely stored in the cloud and synced across all your devices.</p>
+                <p className="settings-note" style={{ marginTop: "16px" }}>Your data is saved to your account and syncs to all your devices. <a href="/legal/privacy">Privacy</a></p>
+                <InstallGuide always />
+                {userId ? <DeleteAccount hasFiles={hasFiles} /> : null}
               </div>
             </section>
           )}
@@ -5928,38 +5941,13 @@ function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
   };
 
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      height: '100vh',
-      background: 'linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%)',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-      color: '#fff',
-      padding: '20px'
-    }}>
-      <div style={{
-        textAlign: 'center',
-        maxWidth: '400px',
-        width: '100%'
-      }}>
-        <div style={{
-          fontSize: '48px',
-          marginBottom: '12px',
-          fontWeight: '600'
-        }}>LifeOS</div>
-
-        <p style={{
-          fontSize: '14px',
-          opacity: 0.7,
-          marginBottom: '40px',
-          lineHeight: '1.6'
-        }}>
-          Your personal operating system for priorities, focus, and growth
-        </p>
-
+    <main className="login">
+      <div>
+        <div className="brand-mark" aria-hidden />
+        <h1>LifeOS</h1>
+        <p>Plan your day, keep your tasks and notes, and protect your focus. All in one place.</p>
         <AgeGateCheckbox
-          tone="dark"
+          tone="light"
           onChange={(confirmed) => {
             setAgeConfirmed(confirmed);
             if (confirmed) {
@@ -5968,120 +5956,18 @@ function LoginPage({ onLoginSuccess }: { onLoginSuccess: () => void }) {
             }
           }}
         />
-        {ageBlocked ? <p role="alert" style={ageGateBlockedStyle("dark")}>{AGE_GATE_BLOCKED_MESSAGE}</p> : null}
-
-        <div style={{ marginBottom: '32px' }}>
-          <div style={{
-            fontSize: '12px',
-            opacity: 0.6,
-            marginBottom: '12px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.5px'
-          }}>New here?</div>
-          <button
-            onClick={handleGoogleSignIn}
-            disabled={isLoading || !ageConfirmed}
-            style={{
-              width: '100%',
-              padding: '12px 16px',
-              background: '#625af6',
-              color: '#fff',
-              border: 'none',
-              borderRadius: '8px',
-              fontSize: '14px',
-              fontWeight: '500',
-              cursor: isLoading || !ageConfirmed ? 'not-allowed' : 'pointer',
-              opacity: isLoading || !ageConfirmed ? 0.6 : 1,
-              transition: 'all 0.2s',
-              marginBottom: '16px'
-            }}
-            onMouseEnter={(e) => !isLoading && ageConfirmed && (e.currentTarget.style.background = '#7c6fff')}
-            onMouseLeave={(e) => !isLoading && ageConfirmed && (e.currentTarget.style.background = '#625af6')}
-          >
-            {isLoading ? 'Creating account...' : 'Create Account with Google'}
-          </button>
-        </div>
-
-        <div style={{ marginBottom: '24px', opacity: 0.5 }}>
-          <div style={{ height: '1px', background: 'rgba(255,255,255,0.1)' }}></div>
-        </div>
-
-        <div style={{
-          fontSize: '12px',
-          opacity: 0.6,
-          marginBottom: '12px',
-          textTransform: 'uppercase',
-          letterSpacing: '0.5px'
-        }}>Returning user?</div>
-        <button
-          onClick={handleGoogleSignIn}
-          disabled={isLoading || !ageConfirmed}
-          style={{
-            width: '100%',
-            padding: '12px 16px',
-            background: 'transparent',
-            color: '#625af6',
-            border: '1px solid #625af6',
-            borderRadius: '8px',
-            fontSize: '14px',
-            fontWeight: '500',
-            cursor: isLoading || !ageConfirmed ? 'not-allowed' : 'pointer',
-            opacity: isLoading || !ageConfirmed ? 0.6 : 1,
-            transition: 'all 0.2s'
-          }}
-          onMouseEnter={(e) => !isLoading && ageConfirmed && (e.currentTarget.style.background = 'rgba(98, 90, 246, 0.1)')}
-          onMouseLeave={(e) => !isLoading && ageConfirmed && (e.currentTarget.style.background = 'transparent')}
-        >
-          {isLoading ? 'Signing in...' : 'Sign in with Google'}
+        {ageBlocked ? <p role="alert" style={ageGateBlockedStyle("light")}>{AGE_GATE_BLOCKED_MESSAGE}</p> : null}
+        <button type="button" className="login-go" onClick={handleGoogleSignIn} disabled={isLoading || !ageConfirmed}>
+          {isLoading ? "Signing in..." : "Continue with Google"}
         </button>
-
-        {error && (
-          <p style={{
-            fontSize: '12px',
-            color: '#ff6b6b',
-            marginTop: '12px'
-          }}>
-            {error}
-          </p>
-        )}
-
+        <small>New here? This makes your account too.</small>
+        {error ? <p role="alert" className="login-error">{error}</p> : null}
         {typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname) && (
-          <button
-            onClick={handleTestLogin}
-            disabled={!ageConfirmed}
-            style={{
-              width: '100%',
-              padding: '12px 16px',
-              background: 'rgba(255, 255, 255, 0.1)',
-              color: '#fff',
-              border: '1px solid rgba(255, 255, 255, 0.2)',
-              borderRadius: '8px',
-              fontSize: '12px',
-              fontWeight: '500',
-              cursor: ageConfirmed ? 'pointer' : 'not-allowed',
-              opacity: ageConfirmed ? 1 : 0.6,
-              transition: 'all 0.2s',
-              marginTop: '12px'
-            }}
-            onMouseEnter={(e) => ageConfirmed && (e.currentTarget.style.background = 'rgba(255, 255, 255, 0.15)')}
-            onMouseLeave={(e) => ageConfirmed && (e.currentTarget.style.background = 'rgba(255, 255, 255, 0.1)')}
-          >
-            Dev: Test Login
-          </button>
+          <button type="button" className="login-test" onClick={handleTestLogin} disabled={!ageConfirmed}>Dev: Test Login</button>
         )}
-
-        <p style={{
-          fontSize: '12px',
-          opacity: 0.5,
-          marginTop: '24px'
-        }}>
-          Your data stays private and syncs across all your devices.{" "}
-          <a href="/legal/dmca" style={{ color: '#938cff' }}>DMCA</a>
-          {" · "}
-          <a href="/unsubscribe" style={{ color: '#938cff' }}>Email preferences</a>
-        </p>
+        <nav aria-label="Legal"><a href="/legal/privacy">Privacy</a> · <a href="/legal/dmca">DMCA</a> · <a href="/unsubscribe">Email preferences</a></nav>
       </div>
-    </div>
+    </main>
   );
 }
 

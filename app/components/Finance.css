@@ -100,7 +100,7 @@
 .fin-float button>i{position:absolute;inset:auto 0 0;background:rgba(255,190,120,.3)}
 .fin-float span{font-size:12.5px;line-height:1.15;font-weight:600}
 .fin-float b{font-size:16px}
-.fin-bubbles .small span{font-size:11px}.fin-bubbles .small b{font-size:13px}
+.fin-bubbles .small span{font-size:max(11px,var(--min-type,0px))}.fin-bubbles .small b{font-size:13px}
 
 .fin .fin-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 24px;padding:4px 2px}
 .fin-facts dt{color:var(--muted);font-size:13px}
