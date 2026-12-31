@@ -82,7 +82,7 @@
 
 @media(max-width:760px){
   .week-plan-grid{grid-template-columns:repeat(7,104px);overflow-x:auto}
-  .now-header-actions .primary{font-size:13px;min-height:44px}
+  .now-header-actions button,.now-header-actions .primary{padding:0 8px;font-size:12px;min-height:44px;white-space:nowrap}
 }
 
 @media(max-width:760px){
