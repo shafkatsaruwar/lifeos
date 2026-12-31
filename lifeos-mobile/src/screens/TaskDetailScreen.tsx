@@ -16,6 +16,9 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { ActionButton, Card, Page, SegmentedControl } from "../components/UI";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { FocusModal } from "../components/FocusModal";
+import { PlaceSheet } from "../components/PlaceSheet";
+import { findPlace, placeLabel } from "../lib/placePlan";
+import { usePlaces } from "../lib/places";
 import { useLifeOS } from "../lib/LifeOSContext";
 import {
   applyCompleteTaskSessionChoice,
@@ -93,6 +96,8 @@ export function TaskDetailScreen() {
   const taskId = parseTaskRouteId(route.params?.taskId);
   const task = taskId != null ? workspace.tasks.find((t) => t.id === taskId) : undefined;
   const [focusOpen, setFocusOpen] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const places = usePlaces();
   const [showDuePicker, setShowDuePicker] = useState(false);
   const [showStartPicker, setShowStartPicker] = useState(false);
   const [scheduling, setScheduling] = useState(false);
@@ -388,6 +393,7 @@ export function TaskDetailScreen() {
         </Pressable>
       </View>
 
+      {placing ? <PlaceSheet place={task.place} onPick={(place) => void persist({ place })} onClose={() => setPlacing(false)} /> : null}
       <ScrollView contentContainerStyle={[styles.screen, { paddingBottom: tabBarPad }]}>
         <TextInput
           value={task.title}
@@ -589,6 +595,24 @@ export function TaskDetailScreen() {
             </>
           )}
         </Card>
+
+        {Platform.OS === "ios" ? (
+          <Card>
+            <View style={styles.cardHeadRow}>
+              <Text style={[styles.cardLabel, { color: theme.text }]}>Remind me at a place</Text>
+              {task.place ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Clear place" onPress={() => persist({ place: undefined })}>
+                  <Text style={[styles.clearText, { color: theme.muted }]}>Clear</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            <Pressable accessibilityRole="button" onPress={() => setPlacing(true)} style={[styles.pickerButton, { borderColor: theme.border }]}>
+              <Feather name="map-pin" size={16} color={theme.accent} />
+              <Text style={{ flex: 1, color: task.place ? theme.text : theme.muted, fontSize: 15, fontWeight: "600" }}>{task.place ? placeLabel(task.place) : "Pick a place"}</Text>
+            </Pressable>
+            {task.place && places && !findPlace(places, task.place.name) ? <Text style={{ color: theme.danger, fontSize: 14 }}>This won&apos;t buzz yet. Tap to say where {task.place.name} is.</Text> : null}
+          </Card>
+        ) : null}
 
         <Card>
           <Text style={[styles.cardLabel, { color: theme.text }]}>Focus minutes</Text>
