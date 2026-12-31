@@ -82,6 +82,7 @@ import {
 } from "@/lib/focusAppearance";
 import { logger } from "@/lib/logger";
 import { PRIORITY_RANK, TEST_USER, STORAGE_KEYS } from "@/lib/constants";
+import { useIsOwner } from "@/lib/owner";
 import { DeleteAccount } from "@/app/components/DeleteAccount";
 import { checkDoubleBooking, formatDueDate, toDateKey, getCountdownText, getUrgencyColor, getUrgencyPercentage } from "@/lib/helpers";
 import type { EventRepeatFrequency } from "@/lib/recurrence";
@@ -300,8 +301,6 @@ type SettingsState = {
   showCaptureCommands?: boolean;
   /** The clock-in bar on Now. Off unless turned on. */
   showTimesheet?: boolean;
-  /** Step-by-step routines. Off unless turned on, or already in use. */
-  showCommitments?: boolean;
   /** Ordered upcoming task ids for the Now queue (excludes the current nowTaskId). */
   nowQueueIds?: number[];
   /** Mobile first-run onboarding — preserved when web syncs settings. */
@@ -834,6 +833,8 @@ export default function LifeOS() {
     cloudCareer.current = normalizeCareerHub(data);
     setCareerHub(cloudCareer.current);
   }, []);
+  // Routines (retainers, salah) are the owner's alone. Nobody else sees them, stores them or can turn them on.
+  const ownsRoutines = useIsOwner(user?.email);
   const [guidedHub, setGuidedHub] = useState<ExecutiveHub>(emptyExecutiveHub());
   const [guidedHubHydrated, setGuidedHubHydrated] = useState(false);
   const [careerView, setCareerView] = useState<CareerView>("overview");
@@ -941,10 +942,10 @@ export default function LifeOS() {
         enableSchoolOS: settingsState.enableSchoolOS,
         enableLifeOS: settingsState.enableLifeOS,
       },
-      guidedRuns: guidedHub.runs.map((r) => ({ id: r.id, status: r.state, state: r.state, routineId: r.routineId, currentStepId: r.currentStepId, followUpOfferedAt: r.followUpOfferedAt })),
+      guidedRuns: (ownsRoutines ? guidedHub.runs : []).map((r) => ({ id: r.id, status: r.state, state: r.state, routineId: r.routineId, currentStepId: r.currentStepId, followUpOfferedAt: r.followUpOfferedAt })),
       guidedRoutines: guidedHub.routines.map((r) => ({ id: r.id, name: r.name })),
     });
-  }, [workHub, workHubHydrated, tasks, tasksHydrated, projectItems, projectsHydrated, classes, calendarEvents, settingsState.calendarAlerts, settingsState.enableWorkOS, settingsState.enableSchoolOS, settingsState.enableLifeOS, guidedHub, notificationsTick]);
+  }, [workHub, workHubHydrated, tasks, tasksHydrated, projectItems, projectsHydrated, classes, calendarEvents, settingsState.calendarAlerts, settingsState.enableWorkOS, settingsState.enableSchoolOS, settingsState.enableLifeOS, guidedHub, ownsRoutines, notificationsTick]);
 
   const visibleNotifications = useMemo(
     () => allNotifications.filter(item => !dismissedNotificationIds.has(item.id)),
@@ -1147,8 +1148,7 @@ export default function LifeOS() {
     ],
   );
 
-  // Routines are off until you turn them on, or already used them on the phone.
-  const canAccessNavigation = settingsState.showCommitments ?? guidedHub.runs.length > 0;
+  const canAccessNavigation = ownsRoutines === true;
 
   const go = useCallback((next: View) => {
     let destination: View = next === "Dashboard" ? "Life" : ["Notes", "Resources", "Brain", "Knowledge"].includes(next) ? "Library" : next;
@@ -2004,9 +2004,9 @@ export default function LifeOS() {
     })();
   }, [cloudUserId]);
   useEffect(() => {
-    if (!cloudUserId || !guidedHubHydrated) return;
+    if (!cloudUserId || !guidedHubHydrated || !canAccessNavigation) return;
     syncDataToFirebase('guided', guidedHub);
-  }, [cloudUserId, guidedHub, guidedHubHydrated]);
+  }, [canAccessNavigation, cloudUserId, guidedHub, guidedHubHydrated]);
 
   useEffect(() => {
     if (!guidedHubHydrated || !canAccessNavigation) return;
@@ -2658,7 +2658,7 @@ export default function LifeOS() {
     } catch {
       if (!window.confirm("Couldn't load Finance, so it won't be in this export. Export the rest?")) return;
     }
-    const payload = { exportedAt: new Date().toISOString(), tasks, projects: projectItems.map(({ icon: _, ...project }) => project), events: calendarEvents, brainItems, classes, notes, resources, life: lifeHub, school: schoolHub, work: workHub, timeTracking, studyAbroad: studyAbroadHub, career: careerHub, guided: guidedHub, ...money, settings: settingsState, dark };
+    const payload = { exportedAt: new Date().toISOString(), tasks, projects: projectItems.map(({ icon: _, ...project }) => project), events: calendarEvents, brainItems, classes, notes, resources, life: lifeHub, school: schoolHub, work: workHub, timeTracking, studyAbroad: studyAbroadHub, career: careerHub, ...(canAccessNavigation ? { guided: guidedHub } : {}), ...money, settings: settingsState, dark };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -2829,12 +2829,12 @@ export default function LifeOS() {
     [canAccessNavigation, isEnvironmentEnabled],
   );
   useEffect(() => {
-    if (view === "Navigation" && guidedHubHydrated && !canAccessNavigation) {
+    if (view === "Navigation" && ownsRoutines === false) {
       go("Now");
       return;
     }
     if (!isEnvironmentEnabled(view)) go("Now");
-  }, [view, canAccessNavigation, guidedHubHydrated, isEnvironmentEnabled, go]);
+  }, [view, ownsRoutines, isEnvironmentEnabled, go]);
   const filtered = useMemo(() => {
     const q = query.toLowerCase().trim();
     const matches = (value: string) => !q || value.toLowerCase().includes(q);
@@ -2889,7 +2889,7 @@ export default function LifeOS() {
         openAmbient: () => setAmbientStartOpen(true),
         openGuided: () => {
           if (!canAccessNavigation) {
-            flash("Turn on Routines in Settings, under Hubs.");
+            flash("That command isn't available.");
             return;
           }
           go("Navigation");
@@ -3292,7 +3292,7 @@ export default function LifeOS() {
             {view === "Resources" && <ResourcesView resources={resources} classes={classes} onUpload={(file) => uploadResource(file)} onDelete={(id) => { const resource = resources.find(item => item.id === id); if (resource) void deleteResource(resource); }} onReplace={(id, file) => { const resource = resources.find(item => item.id === id); if (resource) void replaceResource(resource, file); }} onDownload={downloadResource} />}
             {view === "Library" && <LibraryView notes={notes} classes={classes} projects={projectItems} resources={resources} selectedNoteId={selectedNoteId} onSelectNote={setSelectedNoteId} onCreateNote={() => createNote()} onUpdateNote={updateNote} onDeleteNote={deleteNote} onImportNotes={importNotes} onCreateTask={createTaskFromNote} onUpload={(file) => uploadResource(file)} onDeleteResource={(id) => { const resource = resources.find(item => item.id === id); if (resource) void deleteResource(resource); }} onReplaceResource={(id, file) => { const resource = resources.find(item => item.id === id); if (resource) void replaceResource(resource, file); }} onDownload={downloadResource} />}
             {view === "Brain" && <BrainView items={brainItems} onCapture={() => setCapture(true)} onArchive={(index) => { setBrainItems(items => items.filter((_, i) => i !== index)); flash("Thought archived"); }} onConvertToTask={(index, text) => { addTask(text, undefined, "", { flashLabel: "Task created from brain" }); setBrainItems(items => items.filter((_, i) => i !== index)); }} />}
-            {view === "Settings" && <SettingsView hasFiles={resources.some((item) => item.storage === "cloud")} commitmentsOn={canAccessNavigation} timesheetOn={settingsState.showTimesheet ?? timeTracking.workHours?.enabled ?? false} dark={dark} setDark={applyDark} onCommitAppearance={commitAppearanceStudio} settings={settingsState} update={updateSettings} tasks={tasks} projects={projectItems} events={calendarEvents} brainItems={brainItems} flash={flash} onSync={syncFromCloud} onReset={resetLocalData} onExport={exportData} onImport={importData} user={user} userId={cloudUserId} onLogout={handleLogout} onOpenTask={openTaskPage} onRestoreTask={(id) => { updateTaskDetails(id, { status: "Not started", done: false, canceled: false, completedAt: undefined }); flash("Task restored to your active list"); }} onRequestPaywall={(hub) => { setPendingPaidHub(hub); setHubPaywallOpen(true); }} icalSubscriptions={settingsState.icalSubscriptions ?? []} onIcalSubscriptionsChange={(icalSubscriptions) => updateSettings({ icalSubscriptions })} onReplaceIcalSubscriptionEvents={replaceIcalSubscriptionEvents} onRemoveIcalSubscriptionEvents={removeIcalSubscriptionEvents} onRecolorIcalSubscriptionEvents={recolorIcalSubscriptionEvents} onSyncIcalSubscriptions={() => void syncIcalSubscriptions()} />}
+            {view === "Settings" && <SettingsView hasFiles={resources.some((item) => item.storage === "cloud")} timesheetOn={settingsState.showTimesheet ?? timeTracking.workHours?.enabled ?? false} dark={dark} setDark={applyDark} onCommitAppearance={commitAppearanceStudio} settings={settingsState} update={updateSettings} tasks={tasks} projects={projectItems} events={calendarEvents} brainItems={brainItems} flash={flash} onSync={syncFromCloud} onReset={resetLocalData} onExport={exportData} onImport={importData} user={user} userId={cloudUserId} onLogout={handleLogout} onOpenTask={openTaskPage} onRestoreTask={(id) => { updateTaskDetails(id, { status: "Not started", done: false, canceled: false, completedAt: undefined }); flash("Task restored to your active list"); }} onRequestPaywall={(hub) => { setPendingPaidHub(hub); setHubPaywallOpen(true); }} icalSubscriptions={settingsState.icalSubscriptions ?? []} onIcalSubscriptionsChange={(icalSubscriptions) => updateSettings({ icalSubscriptions })} onReplaceIcalSubscriptionEvents={replaceIcalSubscriptionEvents} onRemoveIcalSubscriptionEvents={removeIcalSubscriptionEvents} onRecolorIcalSubscriptionEvents={recolorIcalSubscriptionEvents} onSyncIcalSubscriptions={() => void syncIcalSubscriptions()} />}
             {!["Life", "School", "Work", "Career", "Study Abroad", "Treasury", "Now", "Today", "Spaces", "Library", "Dashboard", "Tasks", "Navigation", "Calendar", "Kept", "Notes", "Brain", "Resources", "Settings"].includes(view) && <ComingSoon view={view} onFocus={() => setFocus(true)} />}
           </motion.div>
         </>}
@@ -5501,7 +5501,7 @@ function WorkspaceHubsEditor({
   );
 }
 
-function SettingsView({ hasFiles, commitmentsOn, timesheetOn, dark: _dark, setDark: _setDark, onCommitAppearance, settings, update, tasks, projects, events, brainItems, flash, onSync, onReset, onExport, onImport, user, userId, onLogout, onOpenTask, onRestoreTask, onRequestPaywall, icalSubscriptions = [], onIcalSubscriptionsChange, onReplaceIcalSubscriptionEvents, onRemoveIcalSubscriptionEvents, onRecolorIcalSubscriptionEvents, onSyncIcalSubscriptions }: { hasFiles: boolean; commitmentsOn: boolean; timesheetOn: boolean; dark: boolean; setDark: (next: boolean | ((value: boolean) => boolean)) => void; onCommitAppearance: (patch: AppearanceStudioCommitPatch) => void; settings: SettingsState; update: (updates: Partial<SettingsState>) => void; tasks: Task[]; projects: Project[]; events: CalendarEvent[]; brainItems: string[]; flash: (message: string) => void; onSync?: () => void; onReset?: () => void; onExport?: () => void; onImport?: () => void; user?: any; userId?: string | null; onLogout?: () => void; onOpenTask?: (id: number) => void; onRestoreTask?: (id: number) => void; onRequestPaywall?: (hub: View) => void; icalSubscriptions?: IcalSubscription[]; onIcalSubscriptionsChange?: (subscriptions: IcalSubscription[]) => void; onReplaceIcalSubscriptionEvents?: (subscriptionId: string, events: CalendarEvent[]) => void; onRemoveIcalSubscriptionEvents?: (subscriptionId: string) => void; onRecolorIcalSubscriptionEvents?: (subscriptionId: string, color: string) => void; onSyncIcalSubscriptions?: () => void }) {
+function SettingsView({ hasFiles, timesheetOn, dark: _dark, setDark: _setDark, onCommitAppearance, settings, update, tasks, projects, events, brainItems, flash, onSync, onReset, onExport, onImport, user, userId, onLogout, onOpenTask, onRestoreTask, onRequestPaywall, icalSubscriptions = [], onIcalSubscriptionsChange, onReplaceIcalSubscriptionEvents, onRemoveIcalSubscriptionEvents, onRecolorIcalSubscriptionEvents, onSyncIcalSubscriptions }: { hasFiles: boolean; timesheetOn: boolean; dark: boolean; setDark: (next: boolean | ((value: boolean) => boolean)) => void; onCommitAppearance: (patch: AppearanceStudioCommitPatch) => void; settings: SettingsState; update: (updates: Partial<SettingsState>) => void; tasks: Task[]; projects: Project[]; events: CalendarEvent[]; brainItems: string[]; flash: (message: string) => void; onSync?: () => void; onReset?: () => void; onExport?: () => void; onImport?: () => void; user?: any; userId?: string | null; onLogout?: () => void; onOpenTask?: (id: number) => void; onRestoreTask?: (id: number) => void; onRequestPaywall?: (hub: View) => void; icalSubscriptions?: IcalSubscription[]; onIcalSubscriptionsChange?: (subscriptions: IcalSubscription[]) => void; onReplaceIcalSubscriptionEvents?: (subscriptionId: string, events: CalendarEvent[]) => void; onRemoveIcalSubscriptionEvents?: (subscriptionId: string) => void; onRecolorIcalSubscriptionEvents?: (subscriptionId: string, color: string) => void; onSyncIcalSubscriptions?: () => void }) {
   const archivedTasks = tasks.filter((task) => task.done || task.canceled || task.status === "Done" || task.status === "Canceled");
   const [archivesOpen, setArchivesOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<SettingsBentoSection | "account" | null>(null);
@@ -5579,7 +5579,6 @@ function SettingsView({ hasFiles, commitmentsOn, timesheetOn, dark: _dark, setDa
               <div className="settings-body">
                 <WorkspaceHubsEditor settings={settings} update={update} onRequestPaywall={onRequestPaywall} />
                 <ToggleRow title="Timesheet" desc="Show the clock-in bar on Now." checked={timesheetOn} onChange={(showTimesheet) => update({ showTimesheet })} />
-                <ToggleRow title="Routines" desc="Step-by-step help for daily habits, like a bedtime routine or prayers." checked={commitmentsOn} onChange={(showCommitments) => update({ showCommitments })} />
               </div>
             </section>
           )}
