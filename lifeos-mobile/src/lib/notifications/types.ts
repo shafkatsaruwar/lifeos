@@ -9,6 +9,7 @@ export type NotifCategory =
   | "focusEnforcer"
   | "executive"
   | "money"
+  | "noSpend"
   | "career";
 
 /** Payload embedded in scheduled notifications for tap routing. */

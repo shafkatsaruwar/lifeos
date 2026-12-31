@@ -132,7 +132,7 @@ export function NotificationSettingsScreen() {
               ["focus", "Focus sessions", "Session end and wrap-up"],
               ["important", "Important reminders", "High-priority items"],
               ["careers", "Careers", "Job reminders, on the morning you picked"],
-              ["money", "Money", "Bills, payday, and real talk on Sundays"],
+              ["money", "Money", "Bills, payday, no-spend places, and real talk on Sundays"],
               ["moneyDetails", "Show money details", "Puts names and amounts in the alert. Anyone who sees your lock screen can read them."],
             ] as const
           ).map(([key, label, hint], index, arr) => (

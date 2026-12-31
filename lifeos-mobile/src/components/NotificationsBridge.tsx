@@ -20,8 +20,9 @@ import { CAREER_PAGE_ENABLED } from "../lib/careerPage";
 import { toDateKey } from "../lib/helpers";
 import { useMinute } from "../lib/house";
 import { useCareer } from "../lib/useCareer";
-import { planPlaceAlerts } from "../lib/placePlan";
-import { placesNeedBuild, replacePlaceAlerts, usePlaces } from "../lib/places";
+import { planNoSpendAlerts } from "../lib/noSpend";
+import { MOST, planPlaceAlerts } from "../lib/placePlan";
+import { placesNeedBuild, replacePlaceAlerts, usePlaces, useVisits } from "../lib/places";
 import { useFinance } from "../lib/useFinance";
 
 /**
@@ -69,7 +70,7 @@ export function NotificationsBridge() {
   return (
     <>
       {prefs.enabled && prefs.money && workspace.settings.enableTreasuryOS !== false ? <MoneyAlerts details={prefs.moneyDetails} /> : null}
-      {prefs.enabled && prefs.tasks && !placesNeedBuild() ? <PlaceAlerts /> : null}
+      {prefs.enabled && !placesNeedBuild() ? <PlaceAlerts tasks={prefs.tasks} money={prefs.money && workspace.settings.enableTreasuryOS !== false} /> : null}
       {prefs.enabled && prefs.careers && CAREER_PAGE_ENABLED ? <CareerAlerts /> : null}
     </>
   );
@@ -97,10 +98,14 @@ function MoneyAlerts({ details }: { details: boolean }) {
 }
 
 /** The iPhone watches these places by itself. Only touched when something about them changes. */
-function PlaceAlerts() {
+function PlaceAlerts({ tasks, money }: { tasks: boolean; money: boolean }) {
   const { workspace } = useLifeOS();
   const places = usePlaces();
-  const planned = places && JSON.stringify(planPlaceAlerts(workspace.tasks, places));
+  const visits = useVisits();
+  const now = useMinute();
+  const planned =
+    places &&
+    JSON.stringify([...(money ? planNoSpendAlerts(places, visits, workspace.calendar, now) : []), ...(tasks ? planPlaceAlerts(workspace.tasks, places) : [])].slice(0, MOST));
   useEffect(() => {
     if (planned !== null) void replacePlaceAlerts(JSON.parse(planned));
   }, [planned]);

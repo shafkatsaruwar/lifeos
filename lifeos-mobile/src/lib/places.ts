@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { requireOptionalNativeModule } from "expo";
 import { useEffect, useState } from "react";
 import { cancelNotificationIds, getScheduledIds } from "./notifications/schedule";
+import { withVisit, type Visit } from "./noSpend";
 import { findPlace, PLACE_PREFIX, type Place, type PlaceAlert } from "./placePlan";
 
 type Native = { schedule: (alert: PlaceAlert) => Promise<void> };
@@ -47,8 +48,42 @@ export function usePlaces(): Place[] | null {
 }
 
 export async function savePlace(place: Place) {
-  const others = (await load()).filter((item) => !findPlace([item], place.name));
-  await store([...others, place]);
+  const places = await load();
+  // A new address for the same place doesn't change what you decided about it.
+  await store([...places.filter((item) => !findPlace([item], place.name)), { ...findPlace(places, place.name), ...place }]);
+}
+export const setNoSpend = async (name: string, noSpend: boolean) => store((await load()).map((item) => (findPlace([item], name) ? { ...item, noSpend } : item)));
+
+const VISITS_KEY = "lifeos-no-spend-visits";
+let visited: Visit[] | null = null;
+const watching = new Set<(visits: Visit[]) => void>();
+
+async function loadVisits(): Promise<Visit[]> {
+  if (visited) return visited;
+  let saved: unknown = [];
+  try {
+    saved = JSON.parse((await AsyncStorage.getItem(VISITS_KEY)) ?? "[]");
+  } catch {
+    // Unreadable. Start over.
+  }
+  visited ??= Array.isArray(saved) ? saved : [];
+  return visited;
+}
+
+export function useVisits(): Visit[] {
+  const [visits, setVisits] = useState(visited ?? []);
+  useEffect(() => {
+    watching.add(setVisits);
+    void loadVisits().then(setVisits);
+    return () => void watching.delete(setVisits);
+  }, []);
+  return visits;
+}
+
+export async function addVisit(visit: Visit) {
+  visited = withVisit(await loadVisits(), visit);
+  watching.forEach((listener) => listener(visited ?? []));
+  await AsyncStorage.setItem(VISITS_KEY, JSON.stringify(visited));
 }
 export const forgetPlace = async (name: string) => store((await load()).filter((item) => !findPlace([item], name)));
 

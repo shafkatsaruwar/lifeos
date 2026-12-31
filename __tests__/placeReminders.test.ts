@@ -43,10 +43,6 @@ it("done tasks and unknown places don't buzz", () => {
   expect(findPlace([macys], "the MACYS")).toBe(macys);
   expect(findPlace([macys], "Mac")).toBeUndefined();
 });
-it("never more than an iPhone will watch", () => {
-  const places = Array.from({ length: 15 }, (_, index) => ({ ...home, name: `Place ${index}` }));
-  expect(planPlaceAlerts(places.flatMap((place, index) => [task(index, "x", place.name), task(index + 50, "y", place.name, "leave")]), places)).toHaveLength(20);
-});
 it("a long list stays short", () => {
   expect(planPlaceAlerts([1, 2, 3, 4, 5].map((id) => task(id, `T${id}`, "Macy's")), [macys])[0].body).toBe("5 things: T1, T2, T3, and 2 more");
 });

@@ -1,16 +1,18 @@
 import Feather from "@expo/vector-icons/Feather";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Alert, Animated, Keyboard, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Alert, Animated, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/FinanceLock";
 import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
+import { NoSpendSheet } from "../components/finance/NoSpendSheet";
 import { PlanSheet } from "../components/finance/PlanSheet";
 import { TapSheet, type TapStart } from "../components/finance/TapSheet";
 import { StatementImport } from "../components/finance/StatementImport";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
 import { BigMoney, CardStack, GlassButton, GlassTabs, GLOW, GlowSky, IconDot } from "../components/finance/FinanceLook";
 import { SpendingPanel } from "../components/finance/SpendingPanel";
+import { PlaceSheet } from "../components/PlaceSheet";
 import { ActionButton, IconButton } from "../components/UI";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { biometricCheck, biometricFor, biometricName, biometricsNeedBuild, setBiometricFor } from "../lib/biometrics";
@@ -70,6 +72,8 @@ import {
 } from "../lib/finance";
 import { toDateKey } from "../lib/helpers";
 import { useMinute } from "../lib/house";
+import { scoreLine } from "../lib/noSpend";
+import { setNoSpend, usePlaces, useVisits } from "../lib/places";
 import { useLayout } from "../lib/layout";
 import { useFinance } from "../lib/useFinance";
 import { useJiggle } from "../lib/useJiggle";
@@ -85,7 +89,7 @@ const dayLabelYear = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateSt
 const monthLabel = (month: string) => new Date(`${month}-15T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 
 /** Settings opens this at the lock. `lockAt` changes on every visit so it works more than once. */
-export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number } } }) {
+export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number; stopAt?: string; stopKey?: number } } }) {
   const { theme, user } = useLifeOS();
   const { contentMaxWidth } = useLayout();
   const ground = useStrip().shades[0].fill;
@@ -97,6 +101,8 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
   const [tapping, setTapping] = useState<TapStart | null>(null);
   const [planning, setPlanning] = useState<Account | null>(null);
   const [importing, setImporting] = useState(false);
+  const [stopping, setStopping] = useState<string | null>(null);
+  const visits = useVisits();
   const [pinTask, setPinTask] = useState<PinTask | null>(null);
   const lock = data.settings.lock;
   const { here, open: unlocked, covered, refresh, lockNow } = useFinanceLock(lock);
@@ -114,6 +120,18 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
     const timer = setTimeout(() => scroller.current?.scrollToEnd(), 350);
     return () => clearTimeout(timer);
   }, [lockAt]);
+  const stopAt = route?.params?.stopAt;
+  const stopKey = route?.params?.stopKey;
+  // From tapping a no-spend alert. Anything already open has to finish closing first.
+  useEffect(() => {
+    if (!stopAt) return;
+    setForm(null);
+    setTapping(null);
+    setPlanning(null);
+    setImporting(false);
+    const timer = setTimeout(() => setStopping(stopAt), SHEET_SWAP_MS);
+    return () => clearTimeout(timer);
+  }, [stopAt, stopKey]);
   const view = useMemo(() => overview(data, today), [data, today]);
   const add = () => setForm(hasAccounts ? transactionForm(data, today) : accountForm(data, today));
   // iOS drops a sheet that opens while another is still closing.
@@ -174,7 +192,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
                 <>
                   {tab === "overview" ? <Overview {...page} view={view} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onImport={() => setImporting(true)} onTyping={() => scroller.current?.scrollTo({ y: balanceHeight })} /> : null}
                   {tab === "transactions" ? <Transactions {...page} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
-                  {tab === "plan" ? <Plan {...page} onPin={setPinTask} /> : null}
+                  {tab === "plan" ? <Plan {...page} onPin={setPinTask} onStop={setStopping} /> : null}
                 </>
               ) : null}
             </View>
@@ -197,6 +215,7 @@ export function FinanceScreen({ route }: { route?: { params?: { lockAt?: number 
       {tapping ? <TapSheet data={data} today={today} start={tapping} save={save} onNewDebt={() => swapTo(debtForm(data, today))} onFixBalance={(account) => swapTo(accountForm(data, today, account))} onClose={() => setTapping(null)} /> : null}
       {planning ? <PlanSheet data={data} today={today} account={planning} save={save} onClose={() => setPlanning(null)} /> : null}
       {form ? <FinanceForm form={form} onSave={save} onClose={() => setForm(null)} /> : null}
+      {stopping ? <NoSpendSheet place={stopping} data={data} today={today} visits={visits} save={save} onClose={() => setStopping(null)} /> : null}
       {importing ? <StatementImport data={data} onSave={save} onClose={() => setImporting(false)} /> : null}
     </View>
   );
@@ -680,7 +699,24 @@ function LockPanel({ data, onPin }: { data: FinanceData; onPin: (task: PinTask) 
   );
 }
 
-function Plan({ data, today, open, plan, save, onPin }: PageProps & { onPin: (task: PinTask) => void }) {
+/** The phone buzzes when you walk in. It can't block a card, so it says so. */
+function NoSpendPanel({ today, onStop }: { today: string; onStop: (place: string) => void }) {
+  const places = usePlaces();
+  const visits = useVisits();
+  const [adding, setAdding] = useState(false);
+  const marked = places?.filter((place) => place.noSpend) ?? [];
+  return (
+    <Panel title="No-spend places" action="Add" onAction={() => setAdding(true)}>
+      {marked.map((place) => (
+        <Row key={place.name} title={place.name} detail={scoreLine(visits, place.name, today) || place.address} onPress={() => onStop(place.name)} action="Remove" actionLabel={`Stop no-spend at ${place.name}`} onAction={() => void setNoSpend(place.name, false)} />
+      ))}
+      <Note>{marked.length ? "Your phone buzzes when you walk in. There already? Tap the place. It stays quiet when your calendar has a shift there." : "Pick a store that eats your money. Your phone buzzes when you walk in, before you're in line."}</Note>
+      {adding ? <PlaceSheet noSpend onPick={({ name }) => void setNoSpend(name, true)} onClose={() => setAdding(false)} /> : null}
+    </Panel>
+  );
+}
+
+function Plan({ data, today, open, plan, save, onPin, onStop }: PageProps & { onPin: (task: PinTask) => void; onStop: (place: string) => void }) {
   const month = monthOf(today);
   const categories = data.categories.filter((category) => !category.archived);
   const bills = data.bills.filter((bill) => !bill.archived && !bill.plan);
@@ -759,6 +795,7 @@ function Plan({ data, today, open, plan, save, onPin }: PageProps & { onPin: (ta
           <Note>Hold money in checking for something, without moving it.</Note>
         )}
       </Panel>
+      {Platform.OS === "ios" ? <NoSpendPanel today={today} onStop={onStop} /> : null}
       <LockPanel data={data} onPin={onPin} />
     </>
   );
