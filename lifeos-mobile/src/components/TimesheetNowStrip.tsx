@@ -16,13 +16,15 @@ import type { Theme } from "../lib/theme";
 
 type Props = {
   theme: Theme;
+  /** The Settings switch. */
+  on?: boolean;
   timeTracking: TimeTrackingState;
   workTitle?: string;
   onChange: (next: TimeTrackingState) => void;
   onOpenTimesheet: () => void;
 };
 
-export function TimesheetNowStrip({ theme, timeTracking, workTitle, onChange, onOpenTimesheet }: Props) {
+export function TimesheetNowStrip({ theme, on, timeTracking, workTitle, onChange, onOpenTimesheet }: Props) {
   const [now, setNow] = useState(() => Date.now());
   const active = getActiveEntry(timeTracking);
   const client = timeTracking.defaultClientName;
@@ -35,7 +37,7 @@ export function TimesheetNowStrip({ theme, timeTracking, workTitle, onChange, on
     return () => clearInterval(id);
   }, [active?.id, scheduleEnabled]);
 
-  if (!shouldShowTimesheetStrip(timeTracking, new Date(now))) return null;
+  if (!shouldShowTimesheetStrip(timeTracking, on, new Date(now))) return null;
 
   const handleToggle = () => {
     if (active) onChange(clockOut(timeTracking));

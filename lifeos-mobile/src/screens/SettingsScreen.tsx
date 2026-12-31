@@ -459,6 +459,19 @@ export function SettingsScreen() {
           <View style={[styles.divider, { backgroundColor: theme.border }]} />
           <View style={styles.settingRow}>
             <View style={styles.grow}>
+              <Text style={{ color: theme.text, fontWeight: "800" }}>Timesheet</Text>
+              <Text style={{ color: theme.muted, fontSize: 12 }}>Show the clock-in bar on Now</Text>
+            </View>
+            <Switch
+              accessibilityLabel="Timesheet on Now"
+              value={workspace.settings.showTimesheet ?? workspace.timeTracking.workHours?.enabled ?? false}
+              onValueChange={(value) => patchSettings({ showTimesheet: value })}
+              trackColor={{ true: theme.accent }}
+            />
+          </View>
+          <View style={[styles.divider, { backgroundColor: theme.border }]} />
+          <View style={styles.settingRow}>
+            <View style={styles.grow}>
               <Text style={{ color: theme.text, fontWeight: "800" }}>Finance · Pro</Text>
               <Text style={{ color: theme.muted, fontSize: 12 }}>What&apos;s safe to spend, bills and budget</Text>
             </View>

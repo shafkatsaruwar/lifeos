@@ -386,6 +386,8 @@ export type SettingsState = {
   dayMemories?: DayMemory[];
   /** When true (default), focusing the Now capture bar shows command suggestions. */
   showCaptureCommands?: boolean;
+  /** The clock-in bar on Now. Off unless turned on. */
+  showTimesheet?: boolean;
   dailyReviewDate?: string;
   weeklyReviewDate?: string;
   /** Week plan buckets by day-of-week (0=Sun) — used by Plan the week on Now. */

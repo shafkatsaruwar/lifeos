@@ -655,6 +655,7 @@ export function NowScreen() {
 
         <TimesheetNowStrip
           theme={theme}
+          on={workspace.settings.showTimesheet}
           timeTracking={workspace.timeTracking}
           workTitle={current?.title}
           onChange={(next) => void updateTimeTracking(next)}

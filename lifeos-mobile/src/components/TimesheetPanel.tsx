@@ -270,7 +270,7 @@ export function TimesheetPanel({ theme, timeTracking, projects, weekStartsMonday
       <Card>
         <Text style={[styles.sectionInline, { color: theme.text }]}>Now page strip</Text>
         <Text style={{ color: theme.muted, fontSize: 12, marginTop: 4, lineHeight: 17 }}>
-          Hide the clock-in bar on Now outside your work window. You’re always shown while clocked in.
+          Turn the clock-in bar on or off in Settings. This keeps it to your work window. It always shows while you’re clocked in.
         </Text>
         <View style={[styles.scheduleRow, { borderColor: theme.border }]}>
           <Text style={{ color: theme.text, fontWeight: "700", flex: 1 }}>Only during work hours</Text>
