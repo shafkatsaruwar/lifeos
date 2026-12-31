@@ -160,11 +160,15 @@ describe("timeTracking", () => {
     expect(shouldShowTimesheetStrip(state, undefined, night)).toBe(false);
     expect(shouldShowTimesheetStrip(state, false, night)).toBe(false);
     expect(shouldShowTimesheetStrip(state, true, night)).toBe(true);
-    // Off wins over work hours, but never hides a running clock.
+    // Work hours only narrow it down. They don't turn it on.
     const nine = updateWorkHours(state, { enabled: true, start: "21:00", end: "23:00" });
-    expect(shouldShowTimesheetStrip(nine, undefined, night)).toBe(true);
-    expect(shouldShowTimesheetStrip(nine, false, night)).toBe(false);
-    expect(shouldShowTimesheetStrip(clockIn(nine, {}, night), false, night)).toBe(true);
+    expect(shouldShowTimesheetStrip(nine, undefined, night)).toBe(false);
+    expect(shouldShowTimesheetStrip(nine, true, night)).toBe(true);
+    // A clock you just started shows, unless you switched the bar off. One left running for days doesn't.
+    const running = clockIn(state, {}, night);
+    expect(shouldShowTimesheetStrip(running, undefined, night)).toBe(true);
+    expect(shouldShowTimesheetStrip(running, false, night)).toBe(false);
+    expect(shouldShowTimesheetStrip(running, undefined, new Date(2026, 8, 3))).toBe(false);
   });
 
   it("hides timesheet strip outside padded work hours when enabled", () => {
@@ -172,9 +176,9 @@ describe("timeTracking", () => {
     const beforeWindow = new Date(2026, 7, 31, 7, 30, 0);
     const duringWindow = new Date(2026, 7, 31, 8, 30, 0);
     const afterWindow = new Date(2026, 7, 31, 18, 30, 0);
-    expect(shouldShowTimesheetStrip(state, undefined, beforeWindow)).toBe(false);
-    expect(shouldShowTimesheetStrip(state, undefined, duringWindow)).toBe(true);
-    expect(shouldShowTimesheetStrip(state, undefined, afterWindow)).toBe(false);
+    expect(shouldShowTimesheetStrip(state, true, beforeWindow)).toBe(false);
+    expect(shouldShowTimesheetStrip(state, true, duringWindow)).toBe(true);
+    expect(shouldShowTimesheetStrip(state, true, afterWindow)).toBe(false);
   });
 
   it("always shows timesheet strip while clocked in", () => {

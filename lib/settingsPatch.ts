@@ -45,11 +45,11 @@ export function unsavedSwitches(cloud: object, settings: object): SettingsRecord
 }
 
 /**
- * Which hubs are on, and whether they're unlocked, also live on their own at users/{uid}/hubs. Copies
+ * Which hubs are on, whether they're unlocked, and the timesheet switch also live on their own at users/{uid}/hubs. Copies
  * of the app from before that (an old Mac app, a phone that hasn't updated) save all their settings at
- * once and don't know about it, so they can't turn a hub off here.
+ * once and don't know about it, so they can't change these here.
  */
-const HUB_KEYS: readonly string[] = [...ENVIRONMENT_ENABLE_KEYS, "entitlement"];
+const HUB_KEYS: readonly string[] = [...ENVIRONMENT_ENABLE_KEYS, "entitlement", "showTimesheet"];
 
 /** A save split into its two homes, as paths under users/{uid}. */
 export function settingsWrites(patch: SettingsRecord): SettingsRecord {

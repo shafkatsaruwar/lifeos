@@ -463,7 +463,7 @@ export function SettingsScreen() {
             </View>
             <Switch
               accessibilityLabel="Timesheet on Now"
-              value={workspace.settings.showTimesheet ?? workspace.timeTracking.workHours?.enabled ?? false}
+              value={workspace.settings.showTimesheet === true}
               onValueChange={(value) => patchSettings({ showTimesheet: value })}
               trackColor={{ true: theme.accent }}
             />
