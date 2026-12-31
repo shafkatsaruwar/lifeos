@@ -54,3 +54,10 @@ it("copies over only hub settings that aren't protected yet", () => {
   expect(missingHubs({ enableTreasuryOS: false, enableWorkOS: true, entitlement: { status: "pro" }, accent: "x" }, { enableTreasuryOS: true })).toEqual({ enableWorkOS: true, entitlement: { status: "pro" } });
   expect(missingHubs({ enableWorkOS: true, entitlement: null }, { enableWorkOS: false })).toEqual({});
 });
+test("an old copy of the app can't bring the timesheet back", () => {
+  const cloud = settingsWrites({ showTimesheet: false });
+  expect(cloud).toEqual({ "settings/showTimesheet": false, "hubs/showTimesheet": false });
+  // It saves every setting it knows about, and it doesn't know this one.
+  expect(withHubs({ accent: "x" }, { showTimesheet: false })).toEqual({ accent: "x", showTimesheet: false });
+  expect(withHubs({ showTimesheet: true }, { showTimesheet: false }).showTimesheet).toBe(false);
+});
