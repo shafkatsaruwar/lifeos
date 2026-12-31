@@ -130,7 +130,6 @@ export const SettingsSchema = z.object({
   })).optional(),
   showCaptureCommands: z.boolean().optional(),
   showTimesheet: z.boolean().optional(),
-  showCommitments: z.boolean().optional(),
   nowQueueIds: z.array(z.number()).optional(),
   enableLifeOS: z.boolean().optional(),
   enableSchoolOS: z.boolean().optional(),
