@@ -1,15 +1,11 @@
 import {
-  LIFEOS_LIFETIME_PROMO_CODE,
-  LIFEOS_PROMO_CODE,
   canAccessPaidHubs,
   entitlementStatusLabel,
   grantLifetimeAccess,
   isEntitled,
-  isLifetimePromoCode,
   isHubVisibleInNav,
   isPaidHub,
-  isValidPromoCode,
-  redeemPromoCode,
+  promoEntitlement,
   redeemSuccessMessage,
 } from "../lib/billing/entitlement";
 import { SUBSCRIPTION_OFFERS } from "../lib/legal/subscriptionTerms";
@@ -17,60 +13,34 @@ import { SUBSCRIPTION_OFFERS } from "../lib/legal/subscriptionTerms";
 describe("entitlement / promo", () => {
   const now = new Date("2026-10-13T12:00:00.000Z");
 
-  it("requires the exact year promo string including quotes", () => {
-    expect(LIFEOS_PROMO_CODE).toBe('"Shafkat Rocks!"');
-    expect(isValidPromoCode('"Shafkat Rocks!"')).toBe(true);
-    expect(isValidPromoCode("Shafkat Rocks!")).toBe(false);
-    expect(isValidPromoCode('"shafkat rocks!"')).toBe(false);
-    expect(isValidPromoCode('  "Shafkat Rocks!"  ')).toBe(true);
+  it("a year code lasts a year", () => {
+    const entitlement = promoEntitlement("year", now);
+    expect(entitlement.status).toBe("promo");
+    expect(canAccessPaidHubs(entitlement, now)).toBe(true);
+    const expires = Date.parse(entitlement.expiresAt!);
+    expect(expires - now.getTime()).toBe(365 * 24 * 60 * 60 * 1000);
+    expect(isEntitled(entitlement, new Date(expires + 1))).toBe(false);
+    expect(redeemSuccessMessage(entitlement)).toMatch(/one year/i);
   });
 
-  it("redeems year promo for one year of paid-hub access", () => {
-    const result = redeemPromoCode('"Shafkat Rocks!"', now);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.entitlement.status).toBe("promo");
-    expect(canAccessPaidHubs(result.entitlement, now)).toBe(true);
-    const expires = Date.parse(result.entitlement.expiresAt!);
-    const yearMs = 365 * 24 * 60 * 60 * 1000;
-    expect(expires - now.getTime()).toBe(yearMs);
-    expect(isEntitled(result.entitlement, new Date(expires + 1))).toBe(false);
-    expect(redeemSuccessMessage(result.entitlement)).toMatch(/one year/i);
+  it("a lifetime code never ends", () => {
+    const entitlement = promoEntitlement("lifetime", now);
+    expect(entitlement).toMatchObject({ status: "pro", source: "promo" });
+    expect(canAccessPaidHubs(entitlement, new Date("2099-01-01T00:00:00.000Z"))).toBe(true);
+    expect(entitlementStatusLabel(entitlement, now)).toMatch(/Lifetime/i);
+    expect(redeemSuccessMessage(entitlement)).toMatch(/for life/i);
   });
 
-  it("redeems lifetime code for permanent Pro access", () => {
-    expect(LIFEOS_LIFETIME_PROMO_CODE).toBe("8904272998");
-    expect(isLifetimePromoCode("8904272998")).toBe(true);
-    expect(isLifetimePromoCode(" 8904272998 ")).toBe(true);
-    expect(isValidPromoCode("8904272998")).toBe(true);
-    expect(isValidPromoCode("8904272999")).toBe(false);
-
-    const result = redeemPromoCode("8904272998", now);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.entitlement.status).toBe("pro");
-    expect(result.entitlement.expiresAt).toBeUndefined();
-    expect(result.entitlement.source).toBe("promo");
-    expect(canAccessPaidHubs(result.entitlement, now)).toBe(true);
-    expect(canAccessPaidHubs(result.entitlement, new Date("2099-01-01T00:00:00.000Z"))).toBe(true);
-    expect(entitlementStatusLabel(result.entitlement, now)).toMatch(/Lifetime/i);
-    expect(redeemSuccessMessage(result.entitlement)).toMatch(/for life/i);
+  it("people who already unlocked Pro keep it", () => {
+    expect(isEntitled({ status: "pro", source: "promo", unlockedAt: "2026-01-01T00:00:00.000Z", promoCode: "an old code" }, now)).toBe(true);
   });
 
-  it("rejects bad codes", () => {
-    const result = redeemPromoCode("FREE", now);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toMatch(/isn’t valid/i);
-  });
-
-  it("treats Home/School as free and Work/Study Abroad/Treasury/Mastery as paid hubs", () => {
+  it("treats Home/School as free and Work/Study Abroad/Treasury as paid hubs", () => {
     expect(isPaidHub("Life")).toBe(false);
     expect(isPaidHub("School")).toBe(false);
     expect(isPaidHub("Work")).toBe(true);
     expect(isPaidHub("Study Abroad")).toBe(true);
     expect(isPaidHub("Treasury")).toBe(true);
-    expect(isPaidHub("Mastery")).toBe(true);
   });
 
   it("supports lifetime Pro without expiry", () => {
@@ -95,7 +65,6 @@ describe("entitlement / promo", () => {
       enableWorkOS: true,
       enableStudyAbroad: true,
       enableTreasuryOS: true,
-      enableMasterOS: true,
     };
     expect(isHubVisibleInNav("Life", legacyOn, now)).toBe(true);
     expect(isHubVisibleInNav("Home", legacyOn, now)).toBe(true);
@@ -104,7 +73,6 @@ describe("entitlement / promo", () => {
     expect(isHubVisibleInNav("Work", legacyOn, now)).toBe(false);
     expect(isHubVisibleInNav("Study Abroad", legacyOn, now)).toBe(false);
     expect(isHubVisibleInNav("Treasury", legacyOn, now)).toBe(false);
-    expect(isHubVisibleInNav("Mastery", legacyOn, now)).toBe(false);
 
     const entitled = { ...legacyOn, entitlement: grantLifetimeAccess("promo", now) };
     expect(isHubVisibleInNav("Work", entitled, now)).toBe(true);

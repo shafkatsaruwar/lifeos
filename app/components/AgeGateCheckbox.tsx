@@ -60,8 +60,7 @@ export function AgeGateCheckbox({ onChange, tone = "dark" }: AgeGateProps) {
         aria-required
       />
       <span>
-        {AGE_GATE_LABEL}{" "}
-        <span style={{ opacity: 0.75 }}>({AGE_GATE_BLOCKED_MESSAGE.replace("LifeOS is not available to users under", "Required — under")})</span>
+        {AGE_GATE_LABEL}
       </span>
     </label>
   );

@@ -13,7 +13,6 @@ export type CaptureCommand = {
 export type CaptureCommandFlags = {
   enableWorkOS: boolean;
   enableStudyAbroad: boolean;
-  enableMasterOS: boolean;
 };
 
 export function listCaptureCommands(flags: CaptureCommandFlags): CaptureCommand[] {
@@ -50,9 +49,6 @@ export function listCaptureCommands(flags: CaptureCommandFlags): CaptureCommand[
           { shortcut: "/sa task", label: "SA task", desc: "Add a study-abroad task" },
         ]
       : []),
-    ...(flags.enableMasterOS
-      ? [{ shortcut: "/mos", label: "Mastery", desc: "Open teaching workspace (web / iPad)" }]
-      : []),
   ];
 }
 
@@ -73,7 +69,6 @@ export const INSTANT_COMMANDS = new Set([
   "/focus",
   "/spaces",
   "/sa",
-  "/mos",
   "/clock",
   "/timesheet",
   "/guide",
@@ -173,11 +168,6 @@ export function executeCaptureCommand(
     ctx.go("Study Abroad");
     return "ran";
   }
-  if (ctx.flags.enableMasterOS && (lower === "/mos" || lower === "/masteros")) {
-    ctx.go("Mastery");
-    return "ran";
-  }
-
   if (lower.startsWith("/t ")) {
     const taskTitle = val.slice(3).trim();
     if (taskTitle) {

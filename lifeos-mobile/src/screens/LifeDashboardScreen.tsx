@@ -202,9 +202,6 @@ export function LifeDashboardScreen() {
     { icon: "sunrise", label: "Plan tomorrow", onPress: () => setPlanTomorrowOpen(true) },
     { icon: "bell", label: "Notifications", onPress: () => navigation.navigate("NotificationCenter") },
   ];
-  if (isTablet && workspace.settings.enableMasterOS !== false) {
-    addItems.push({ icon: "book-open", label: "Mastery", onPress: () => navigation.navigate("MasterOS") });
-  }
 
   const shedItems: MenuItem[] = [
     { icon: "tool", label: "Tools", onPress: () => openCollection("tools") },

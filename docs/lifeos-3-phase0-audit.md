@@ -22,7 +22,7 @@
 | 4 | Typography | Single `@font-face` **LifeOS** → `/fonts/SFProDisplay-Medium.ttf`; `--font-sans` and `--font-display` both `"LifeOS"`. Living `docs/design-system.md` still mentions Inter/serif (stale) |
 | 5 | Settings | Bento hub (`components/ui/bento-grid-01.tsx`) → sections: appearance, hubs, connections, focus, privacy, notifications, account. Appearance: Light/Dark, accent swatches, compact, reduce motion, capture shortcuts |
 | 6 | Firebase | RTDB slices under `users/{uid}/…` via `lib/dataSync.ts` + `FIREBASE_PATHS`; Zod in `lib/validation.ts`; last-write-wins; no CRDT |
-| 7 | Auth / Navigation owner | Google (web + iOS shell-auth); Apple (iOS); localhost `TEST_USER`. Navigation / Executive gated by `lib/navigationOwner.ts` (`mohammedshafkatsaruwar@gmail.com`) |
+| 7 | Auth / Navigation owner | Google (web + iOS shell-auth); Apple (iOS); localhost `TEST_USER`. Navigation / Executive was owner-only, now a Settings switch |
 | 8 | Tasks | `TaskSchema` + inline `Task` in `page.tsx`; focus session fields on task; `calendarEventId`; academic/school fields |
 | 9 | Calendar | `CalendarEventSchema` + `linkedTaskId`; overlays via `lib/taskCalendar.ts` (sessions, deadlines, layers). #130/#131 merged. Integrations: iCal multi-feed, Gmail/Outlook/iCloud API edges, Synapse |
 | 10 | Focus | Web `FocusMode` / floating dock / task timer fields; mobile Focus Enforcer (`lib/focusEnforcer`, native screens). Focus strip hubs: `lib/focusStrip.ts` |

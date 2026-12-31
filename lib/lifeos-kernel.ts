@@ -141,7 +141,7 @@ export interface Recommendation {
 
 export interface DailyBriefing {
   date: Date;
-  greeting: string;                      // "Good morning, Shafkat"
+  greeting: string;                      // "Good morning, Alex"
   mood: "focused" | "balanced" | "exploration" | "recovery";
   primaryRecommendation: Recommendation | null;
   secondaryItems: Array<{
@@ -158,7 +158,7 @@ export interface DailyBriefing {
 
 export const mockMemory: PersonalMemory = {
   identity: {
-    name: "Shafkat",
+    name: "Alex",
     values: ["impact", "autonomy", "learning", "family", "quality"],
     description: "Founder, developer, photographer, caregiver"
   },
@@ -507,7 +507,7 @@ export function reasonAboutRecommendation(
 
   return {
     date: new Date(),
-    greeting: `Good morning, Shafkat.`,
+    greeting: `Good morning, Alex.`,
     mood: "focused",
     primaryRecommendation: recommendation,
     secondaryItems: [

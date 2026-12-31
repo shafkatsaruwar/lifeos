@@ -1,7 +1,7 @@
 import Feather from "@expo/vector-icons/Feather";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Keyboard, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Alert, Animated, Keyboard, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/FinanceLock";
 import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
@@ -16,6 +16,7 @@ import { useLifeOS } from "../lib/LifeOSContext";
 import { biometricCheck, biometricFor, biometricName, biometricsNeedBuild, setBiometricFor } from "../lib/biometrics";
 import {
   type Account,
+  type BillDue,
   accountForm,
   addMonths,
   billForm,
@@ -26,6 +27,7 @@ import {
   formatMoney,
   HEALTH_TEXT,
   KIND_LABELS,
+  markBillRecorded,
   monthOf,
   monthStart,
   nextPayday,
@@ -437,6 +439,28 @@ function Overview({ data, today, open, tap, plan, save, view, goPlan, goActivity
   const list = Boolean(data.settings.spendingList);
   const slices = spendingSlices(data, monthOf(today), list ? Infinity : undefined);
   const recent = data.transactions.filter((tx) => tx.date <= today).slice(0, 5);
+  const change = (due: BillDue) => {
+    const bill = data.bills.find((item) => item.id === due.bill.id);
+    if (!bill) return;
+    const day = dayLabel(due.date);
+    const debt = bill.plan && data.accounts.find((account) => account.id === bill.toAccountId);
+    const sure = (title: string, text: string, label: string, patch: FinancePatch) =>
+      Alert.alert(title, text, [{ text: "Keep it", style: "cancel" }, { text: label, style: "destructive", onPress: () => save(patch) }]);
+    const { remove } = billForm(data, today, bill);
+    Alert.alert(bill.name, `${formatMoney(due.bill.cents)}, due ${day}`, [
+      ...(debt
+        ? [
+            { text: "Change the plan", onPress: () => plan(debt) },
+            { text: "Stop the plan", style: "destructive" as const, onPress: () => sure("Stop this plan?", "What you owe stays. It just won't be planned.", "Stop it", stopPlan(bill)) },
+          ]
+        : [
+            { text: "Edit", onPress: () => open(billForm(data, today, bill)) },
+            ...(bill.repeat === "once" ? [] : [{ text: `Skip just ${day}`, onPress: () => save(markBillRecorded(bill, due.date)) }]),
+            { text: bill.repeat === "once" ? "Delete" : "Delete the whole bill", style: "destructive" as const, onPress: () => remove && sure(`Delete ${bill.name}?`, "Payments you already made stay in your activity.", "Delete", remove.patch) },
+          ]),
+      { text: "Never mind", style: "cancel" as const },
+    ]);
+  };
   const unplanned = accounts.filter((account) => owedOn(data, account, today) && !planFor(data, account.id));
   const steps = [
     { done: safe.hasPayday, label: "Say when payday is", go: () => open(paydayForm(today)) },
@@ -524,6 +548,7 @@ function Overview({ data, today, open, tap, plan, save, view, goPlan, goActivity
                 detail={`${due.overdue ? "Was due" : due.date === today ? "Due today," : "Due"} ${dayLabel(due.date)}`}
                 late={due.overdue}
                 amount={formatMoney(due.bill.cents)}
+                onPress={() => change(due)}
                 action="Paid"
                 actionLabel={`Mark ${due.bill.name} paid`}
                 onAction={() => open(payBillForm(data, today, due.bill, due.date))}
@@ -532,6 +557,7 @@ function Overview({ data, today, open, tap, plan, save, view, goPlan, goActivity
           ) : (
             <Note>Nothing due in the next 30 days.</Note>
           )}
+          {view.upcoming.length ? <Note>Tap a bill to change it, skip it or delete it.</Note> : null}
         </Panel>
       ) : null}
 

@@ -1,16 +1,9 @@
 /** LifeOS hub entitlement — promo unlock + paid plans for paid hubs only. */
 
-/** One-year founder promo — never display this string in UI. */
-export const LIFEOS_PROMO_CODE = '"Shafkat Rocks!"';
-
-/** Lifetime unlock — never display this string in UI. */
-export const LIFEOS_LIFETIME_PROMO_CODE = "8904272998";
-
-/** One calendar year of access from redeem time (timed promo only). */
 export const PROMO_ACCESS_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** Hubs that require LifeOS Pro. Home (Life) and School stay free. */
-export const PAID_HUB_NAMES = ["Work", "Study Abroad", "Treasury", "Mastery"] as const;
+export const PAID_HUB_NAMES = ["Work", "Study Abroad", "Treasury"] as const;
 
 export type PaidHubName = (typeof PAID_HUB_NAMES)[number];
 
@@ -18,7 +11,6 @@ export const PAID_HUB_ENABLE_KEYS = [
   "enableWorkOS",
   "enableStudyAbroad",
   "enableTreasuryOS",
-  "enableMasterOS",
 ] as const;
 
 export type PaidHubEnableKey = (typeof PAID_HUB_ENABLE_KEYS)[number];
@@ -33,7 +25,7 @@ export type Entitlement = {
   expiresAt?: string;
   unlockedAt?: string;
   source?: EntitlementSource;
-  /** Stored only when unlocked via promo — never display this string in UI. */
+  /** Saved by older versions. Not used. */
   promoCode?: string;
 };
 
@@ -47,22 +39,6 @@ export function isPaidHub(name: string): boolean {
 
 export function isPaidHubEnableKey(key: string): key is PaidHubEnableKey {
   return (PAID_HUB_ENABLE_KEYS as readonly string[]).includes(key);
-}
-
-export function normalizePromoInput(raw: string): string {
-  return raw.trim();
-}
-
-export function isLifetimePromoCode(raw: string): boolean {
-  return normalizePromoInput(raw) === LIFEOS_LIFETIME_PROMO_CODE;
-}
-
-export function isYearPromoCode(raw: string): boolean {
-  return normalizePromoInput(raw) === LIFEOS_PROMO_CODE;
-}
-
-export function isValidPromoCode(raw: string): boolean {
-  return isYearPromoCode(raw) || isLifetimePromoCode(raw);
 }
 
 export function isEntitled(
@@ -79,45 +55,13 @@ export function isEntitled(
   return ends > now.getTime();
 }
 
-export function redeemPromoCode(
-  raw: string,
-  now: Date = new Date(),
-): { ok: true; entitlement: Entitlement } | { ok: false; error: string } {
-  if (!normalizePromoInput(raw)) {
-    return { ok: false, error: "Enter a promo code." };
-  }
-  if (!isValidPromoCode(raw)) {
-    return { ok: false, error: "That promo code isn’t valid." };
-  }
+/** What a promo code unlocks. The codes themselves are only on the server: app/api/promo. */
+export function promoEntitlement(kind: "year" | "lifetime", now: Date = new Date()): Entitlement {
   const unlockedAt = now.toISOString();
-
-  if (isLifetimePromoCode(raw)) {
-    return {
-      ok: true,
-      entitlement: {
-        status: "pro",
-        source: "promo",
-        unlockedAt,
-        // No expiresAt — LifeOS Pro forever.
-        promoCode: LIFEOS_LIFETIME_PROMO_CODE,
-      },
-    };
-  }
-
-  const expiresAt = new Date(now.getTime() + PROMO_ACCESS_MS).toISOString();
-  return {
-    ok: true,
-    entitlement: {
-      status: "promo",
-      source: "promo",
-      unlockedAt,
-      expiresAt,
-      promoCode: LIFEOS_PROMO_CODE,
-    },
-  };
+  if (kind === "lifetime") return { status: "pro", source: "promo", unlockedAt };
+  return { status: "promo", source: "promo", unlockedAt, expiresAt: new Date(now.getTime() + PROMO_ACCESS_MS).toISOString() };
 }
 
-/** Short success copy after redeem — never includes the code string. */
 export function redeemSuccessMessage(entitlement: Entitlement): string {
   if (!entitlement.expiresAt && (entitlement.status === "pro" || entitlement.status === "promo")) {
     return "LifeOS Pro unlocked for life.";
@@ -197,7 +141,6 @@ export function isHubVisibleInNav(
     enableCareerOS?: boolean;
     enableStudyAbroad?: boolean;
     enableTreasuryOS?: boolean;
-    enableMasterOS?: boolean;
   },
   now: Date = new Date(),
 ): boolean {
@@ -208,6 +151,5 @@ export function isHubVisibleInNav(
   if (name === "Work") return unlocked && options.enableWorkOS !== false;
   if (name === "Study Abroad") return unlocked && options.enableStudyAbroad !== false;
   if (name === "Treasury") return unlocked && options.enableTreasuryOS !== false;
-  if (name === "Mastery") return unlocked && options.enableMasterOS !== false;
   return true;
 }

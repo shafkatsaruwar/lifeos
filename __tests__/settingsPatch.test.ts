@@ -21,7 +21,7 @@ it("keeps a new account's other hubs off after its first change", () => {
   const cloud = {};
   const shown = mergeSettingsWithEnvironmentDefaults({}, cloud);
   const saved = applySettings(cloud, { ...unsavedSwitches(cloud, shown), ...changedSettings(shown, { ...shown, enableTreasuryOS: true }) });
-  expect(mergeSettingsWithEnvironmentDefaults({}, saved)).toMatchObject({ enableTreasuryOS: true, enableWorkOS: false, enableMasterOS: false });
+  expect(mergeSettingsWithEnvironmentDefaults({}, saved)).toMatchObject({ enableTreasuryOS: true, enableWorkOS: false });
   expect(unsavedSwitches(saved, shown)).toEqual({});
 });
 

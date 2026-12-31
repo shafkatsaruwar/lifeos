@@ -113,7 +113,7 @@
 }
 
 .school-card-title {
-  font-size: 11px;
+  font-size: max(11px,var(--min-type,0px));
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -146,7 +146,7 @@
 }
 
 .school-stat-label {
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -424,7 +424,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: max(11px,var(--min-type,0px));
   font-weight: 600;
   padding: 3px 8px;
   border-radius: 999px;
@@ -481,7 +481,7 @@
 }
 
 .school-day-dow {
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -523,7 +523,7 @@
 }
 
 .school-block-time {
-  font-size: 11px;
+  font-size: max(11px,var(--min-type,0px));
   font-weight: 700;
   color: var(--sp-muted);
   letter-spacing: 0.02em;
@@ -574,7 +574,7 @@
 }
 
 .school-more-label {
-  font-size: 11px;
+  font-size: max(11px,var(--min-type,0px));
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -842,7 +842,7 @@
   text-align: center;
 }
 .school-grades-score strong { display: block; font-size: 28px; line-height: 1; }
-.school-grades-score span { display: block; margin-top: 6px; color: var(--sp-muted); font-size: 11px; }
+.school-grades-score span { display: block; margin-top: 6px; color: var(--sp-muted); font-size: max(11px,var(--min-type,0px)); }
 .school-grades-course-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -858,7 +858,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 11px;
+  font-size: max(11px,var(--min-type,0px));
   font-weight: 700;
   color: var(--sp-muted);
   cursor: pointer;
@@ -880,7 +880,7 @@
   padding: 12px 14px;
   margin-bottom: 12px;
 }
-.school-grades-summary small { display: block; color: var(--sp-muted); font-size: 9px; }
+.school-grades-summary small { display: block; color: var(--sp-muted); font-size: max(9px,var(--min-type,0px)); }
 .school-grades-summary strong { display: block; margin-top: 4px; font-size: 12px; }
 .school-grades-toolbar {
   display: flex;
@@ -909,7 +909,7 @@
 .school-grades-scale-grid label {
   display: grid;
   gap: 4px;
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   color: var(--sp-muted);
 }
 .school-grades-scale-grid input,
@@ -931,7 +931,7 @@
 .school-grades-import-paste {
   display: grid;
   gap: 6px;
-  font-size: 11px;
+  font-size: max(11px,var(--min-type,0px));
   font-weight: 700;
   color: var(--sp-muted);
   text-transform: uppercase;
@@ -981,7 +981,7 @@
 }
 .school-grades-cat-headers {
   padding: 0 2px;
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -989,7 +989,7 @@
 }
 .school-grades-cat-row label {
   display: block;
-  font-size: 10px;
+  font-size: max(10px,var(--min-type,0px));
   color: var(--sp-muted);
 }
 .school-grades-cat-row label input { width: 100%; }
@@ -1011,13 +1011,13 @@
   white-space: nowrap;
   border: 0;
 }
-.school-grades-hint { margin: 4px 0 0; color: var(--sp-muted); font-size: 11px; line-height: 1.4; }
+.school-grades-hint { margin: 4px 0 0; color: var(--sp-muted); font-size: max(11px,var(--min-type,0px)); line-height: 1.4; }
 .school-grades-whatif p { margin: 0; font-size: 13px; line-height: 1.45; }
 .school-grades-target {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: max(11px,var(--min-type,0px));
   color: var(--sp-muted);
 }
 .school-grades-cat-summary {
@@ -1029,7 +1029,7 @@
 }
 .school-grades-cat-summary:first-child { border-top: 0; }
 .school-grades-cat-summary strong { display: block; font-size: 12px; }
-.school-grades-cat-summary small { display: block; margin-top: 3px; color: var(--sp-muted); font-size: 10px; }
+.school-grades-cat-summary small { display: block; margin-top: 3px; color: var(--sp-muted); font-size: max(10px,var(--min-type,0px)); }
 .school-grades-cat-summary > span { font-size: 13px; font-weight: 750; }
 .school-grades-item {
   border-top: 1px solid var(--sp-line);
@@ -1060,7 +1060,7 @@
 .school-grades-item-score label {
   display: grid;
   gap: 3px;
-  font-size: 9px;
+  font-size: max(9px,var(--min-type,0px));
   color: var(--sp-muted);
 }
 .school-grades-item-score input { width: 78px; }

@@ -8,8 +8,7 @@ export type FocusStripHubId =
   | "career"
   | "school"
   | "study-abroad"
-  | "treasury"
-  | "mastery";
+  | "treasury";
 
 export type FocusStripTileKey =
   | "home"
@@ -24,7 +23,6 @@ export type FocusStripFlags = {
   enableSchoolOS?: boolean;
   enableStudyAbroad?: boolean;
   enableTreasuryOS?: boolean;
-  enableMasterOS?: boolean;
 };
 
 /** Matches sidebar ENVIRONMENTS order (excluding Home). */
@@ -34,7 +32,6 @@ const HUB_ORDER: { id: FocusStripHubId; flag: keyof FocusStripFlags }[] = [
   { id: "school", flag: "enableSchoolOS" },
   { id: "study-abroad", flag: "enableStudyAbroad" },
   { id: "treasury", flag: "enableTreasuryOS" },
-  { id: "mastery", flag: "enableMasterOS" },
 ];
 
 export function enabledFocusStripHubs(flags: FocusStripFlags): FocusStripHubId[] {

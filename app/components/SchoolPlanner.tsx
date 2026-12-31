@@ -556,8 +556,6 @@ export function SchoolDashboard({
   onQuickCapture,
   onAddCalendarEvent,
   onImportSyllabus,
-  enableMasterOS = true,
-  onOpenMasterOS,
   onUpdateClass,
   onUpdateTask,
   onCreateGradeItems,
@@ -594,8 +592,6 @@ export function SchoolDashboard({
   onUpdateClass?: (id: string, updates: Partial<Pick<DashboardClass, "gradingScale" | "gradeCategories" | "gradingMode">>) => void;
   onUpdateTask?: (id: number, updates: Partial<Pick<DashboardTask, "pointsEarned" | "pointsPossible" | "gradeWeight" | "gradeCategoryId" | "academicType">>) => void;
   onCreateGradeItems?: (classId: string, items: { title: string; academicType: string; pointsPossible: number; pointsEarned?: number }[]) => void;
-  enableMasterOS?: boolean;
-  onOpenMasterOS?: () => void;
 }) {
   const normalizeView = (value?: string): SchoolView => {
     if (value === "timetable" || value === "assignments" || value === "due" || value === "more" || value === "home" || value === "grades") return value;
@@ -887,13 +883,6 @@ export function SchoolDashboard({
                 </button>
               );
             })}
-            {enableMasterOS && (
-              <button type="button" className="school-more-item" onClick={() => onOpenMasterOS?.()}>
-                <span className="school-more-icon"><GraduationCap size={16} /></span>
-                <span className="school-more-text"><strong>Mastery</strong></span>
-                <ChevronRight size={16} className="school-more-chevron" />
-              </button>
-            )}
           </div>
 
           <div className="school-more-group">

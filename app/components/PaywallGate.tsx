@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { redeemPromoCode, type Entitlement } from "@/lib/billing/entitlement";
+import type { Entitlement } from "@/lib/billing/entitlement";
+import { redeemPromoCode } from "@/lib/billing/redeem";
+import { getClientAuth } from "@/lib/firebase";
 import {
   SUBSCRIPTION_CANCEL_INSTRUCTIONS,
   SUBSCRIPTION_OFFERS,
@@ -17,7 +19,7 @@ type Props = {
   subscribeNote?: string;
 };
 
-/** Modal paywall for paid hubs (Work, Study Abroad, Finance, Mastery). */
+/** Modal paywall for paid hubs (Work, Study Abroad, Finance). */
 export function PaywallGate({
   onUnlock,
   onSubscribe,
@@ -29,10 +31,10 @@ export function PaywallGate({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const applyPromo = () => {
+  const applyPromo = async () => {
     setBusy(true);
     setError("");
-    const result = redeemPromoCode(promo);
+    const result = await redeemPromoCode(promo, async () => getClientAuth()?.currentUser?.getIdToken());
     setBusy(false);
     if (!result.ok) {
       setError(result.error);
@@ -65,7 +67,7 @@ export function PaywallGate({
         </div>
         <h1 id="paywall-title">Unlock more hubs</h1>
         <p className="paywall-lead">
-          Home and School stay free. Pro unlocks Work, Study Abroad, Finance, and Mastery.
+          Home and School stay free. Pro unlocks Work, Study Abroad, and Finance.
         </p>
 
         <div className="paywall-offers">
@@ -113,11 +115,11 @@ export function PaywallGate({
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
-                  applyPromo();
+                  void applyPromo();
                 }
               }}
             />
-            <button type="button" className="primary" disabled={busy || !promo.trim()} onClick={applyPromo}>
+            <button type="button" className="primary" disabled={busy || !promo.trim()} onClick={() => void applyPromo()}>
               Redeem
             </button>
           </div>

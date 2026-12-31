@@ -305,7 +305,7 @@ export function ExecutiveActiveStrip({
             <ListChecks size={12} />
             Executive Function
           </span>
-          <strong>Commitments — retainers, salah, follow-through</strong>
+          <strong>Your routines, one step at a time</strong>
         </div>
         <div className="guided-strip-actions">
           <button type="button" className="primary" onClick={onOpen}>

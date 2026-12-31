@@ -325,7 +325,7 @@ export type CalendarDefaultView = "upcoming" | "month" | "day";
 
 export type SettingsState = {
   accent?: string;
-  /** Per-workspace accents (Life / School / Work / Career / Study Abroad / TreasuryOS / MasterOS). Synced with web. */
+  /** Per-workspace accents (Life / School / Work / Career / Study Abroad / TreasuryOS). Synced with web. */
   workspaceColors?: {
     life?: string;
     school?: string;
@@ -333,7 +333,6 @@ export type SettingsState = {
     career?: string;
     studyAbroad?: string;
     treasuryOS?: string;
-    masterOS?: string;
   };
   preferredName?: string;
   nowTaskId?: number | null;
@@ -357,8 +356,6 @@ export type SettingsState = {
   enableWorkOS?: boolean;
   /** Career / Job Seeker OS — free hub; synced with web enableCareerOS. */
   enableCareerOS?: boolean;
-  /** MasterOS teaching workspace — web + iPad; not shown on iPhone. */
-  enableMasterOS?: boolean;
   /** Study Abroad workspace — web-first; capture commands open web guidance on mobile. */
   enableStudyAbroad?: boolean;
   /** Finance. Keeps the name of the Treasury hub it replaced. */

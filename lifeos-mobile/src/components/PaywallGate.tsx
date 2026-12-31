@@ -11,7 +11,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { redeemPromoCode, type Entitlement } from "../lib/entitlement";
+import type { Entitlement } from "../lib/entitlement";
+import { redeemPromo } from "../lib/redeemPromo";
 import {
   SUBSCRIPTION_CANCEL_INSTRUCTIONS,
   SUBSCRIPTION_OFFERS,
@@ -24,7 +25,7 @@ type Props = {
   onClose?: () => void;
 };
 
-/** Full-screen paywall for paid hubs (Work, Mastery, etc.). Home + School stay free. */
+/** Full-screen paywall for paid hubs (Work, Finance). Home + School stay free. */
 export function PaywallGate({ onUnlock, onClose }: Props) {
   const { theme } = useLifeOS();
   const insets = useSafeAreaInsets();
@@ -33,10 +34,10 @@ export function PaywallGate({ onUnlock, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
-  const applyPromo = () => {
+  const applyPromo = async () => {
     setBusy(true);
     setError("");
-    const result = redeemPromoCode(promo);
+    const result = await redeemPromo(promo);
     setBusy(false);
     if (!result.ok) {
       setError(result.error);
@@ -104,10 +105,10 @@ export function PaywallGate({ onUnlock, onClose }: Props) {
             autoCapitalize="none"
             autoCorrect={false}
             style={[styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface }]}
-            onSubmitEditing={applyPromo}
+            onSubmitEditing={() => void applyPromo()}
           />
           <Pressable
-            onPress={applyPromo}
+            onPress={() => void applyPromo()}
             disabled={busy || !promo.trim()}
             style={[styles.redeem, { backgroundColor: theme.accent, opacity: busy || !promo.trim() ? 0.5 : 1 }]}
           >

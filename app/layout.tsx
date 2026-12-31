@@ -4,6 +4,7 @@ import localFont from "next/font/local";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PrivacyTelemetryBoot } from "@/app/components/PrivacyTelemetry";
 import "./globals.css";
+import "./phone.css";
 
 const inter = localFont({
   src: [

@@ -5,9 +5,10 @@ import {
   entitlementStatusLabel,
   formatEntitlementExpiry,
   isEntitled,
-  redeemPromoCode,
   type Entitlement,
 } from "@/lib/billing/entitlement";
+import { redeemPromoCode } from "@/lib/billing/redeem";
+import { getClientAuth } from "@/lib/firebase";
 import {
   SUBSCRIPTION_CANCEL_INSTRUCTIONS,
   SUBSCRIPTION_OFFERS,
@@ -32,10 +33,10 @@ export function SubscriptionCheckoutCard({
   const [message, setMessage] = useState("");
   const expiry = formatEntitlementExpiry(entitlement);
 
-  const applyPromo = () => {
+  const applyPromo = async () => {
     setError("");
     setMessage("");
-    const result = redeemPromoCode(promo);
+    const result = await redeemPromoCode(promo, async () => getClientAuth()?.currentUser?.getIdToken());
     if (!result.ok) {
       setError(result.error);
       return;
@@ -72,7 +73,7 @@ export function SubscriptionCheckoutCard({
           </p>
         ) : (
           <p className="settings-note" style={{ marginBottom: 12 }}>
-            Home and School are free. Work, Study Abroad, Finance, and Mastery need LifeOS Pro.
+            Home and School are free. Work, Study Abroad, and Finance need LifeOS Pro.
           </p>
         )}
 
@@ -138,7 +139,7 @@ export function SubscriptionCheckoutCard({
               autoComplete="off"
               spellCheck={false}
             />
-            <button type="button" disabled={!promo.trim()} onClick={applyPromo}>
+            <button type="button" disabled={!promo.trim()} onClick={() => void applyPromo()}>
               Redeem
             </button>
           </div>

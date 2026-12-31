@@ -12,7 +12,6 @@ export type CaptureInstantCommand =
   | "ambient"
   | "spaces"
   | "studyAbroad"
-  | "masteros"
   | "executive";
 
 export type CaptureAction =
@@ -38,7 +37,6 @@ const INSTANT = new Set([
   "/w",
   "/spaces",
   "/sa",
-  "/mos",
   "/executive",
   "/guide",
 ]);
@@ -46,7 +44,6 @@ const INSTANT = new Set([
 export function buildCaptureCommands(options: {
   enableWorkOS?: boolean;
   enableStudyAbroad?: boolean;
-  enableMasterOS?: boolean;
 }): CaptureCommandDef[] {
   const commands: CaptureCommandDef[] = [
     { shortcut: "/t", label: "Add task", desc: "Create a new task" },
@@ -84,9 +81,6 @@ export function buildCaptureCommands(options: {
       { shortcut: "/sa task", label: "SA task", desc: "Add a study-abroad task (web)" },
     );
   }
-  if (options.enableMasterOS !== false) {
-    commands.push({ shortcut: "/mos", label: "Mastery", desc: "Open teaching workspace (iPad)" });
-  }
   return commands;
 }
 
@@ -107,7 +101,7 @@ function sliceArg(raw: string, prefixLen: number): string {
 
 export function resolveCaptureAction(
   raw: string,
-  options: { enableWorkOS?: boolean; enableStudyAbroad?: boolean; enableMasterOS?: boolean },
+  options: { enableWorkOS?: boolean; enableStudyAbroad?: boolean },
 ): CaptureAction {
   const val = raw.trim().toLowerCase();
   if (!val) return { type: "none" };
@@ -119,9 +113,6 @@ export function resolveCaptureAction(
   if (val === "/spaces") return { type: "instant", command: "spaces" };
   if (options.enableStudyAbroad !== false && (val === "/sa" || val === "/study abroad")) {
     return { type: "studyAbroadWebOnly" };
-  }
-  if (options.enableMasterOS !== false && (val === "/mos" || val === "/masteros")) {
-    return { type: "instant", command: "masteros" };
   }
   if (val === "/executive" || val === "/guide" || val === "/guided") {
     return { type: "instant", command: "executive" };
