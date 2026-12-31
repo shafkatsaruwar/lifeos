@@ -14,6 +14,8 @@ import {
 } from "@/lib/timeTracking";
 
 type Props = {
+  /** The Settings switch. */
+  on?: boolean;
   timeTracking: TimeTrackingState;
   onChange: (next: TimeTrackingState) => void;
   onOpenTimesheet: () => void;
@@ -22,7 +24,7 @@ type Props = {
   onFlash?: (message: string) => void;
 };
 
-export function TimesheetNowStrip({ timeTracking, onChange, onOpenTimesheet, nowMs, workTitle, onFlash }: Props) {
+export function TimesheetNowStrip({ on, timeTracking, onChange, onOpenTimesheet, nowMs, workTitle, onFlash }: Props) {
   const [tick, setTick] = useState(() => nowMs ?? Date.now());
   const active = getActiveEntry(timeTracking);
   const client = timeTracking.defaultClientName;
@@ -37,7 +39,7 @@ export function TimesheetNowStrip({ timeTracking, onChange, onOpenTimesheet, now
 
   const now = active ? tick : (nowMs ?? tick);
 
-  if (!shouldShowTimesheetStrip(timeTracking, new Date(now))) return null;
+  if (!shouldShowTimesheetStrip(timeTracking, on, new Date(now))) return null;
 
   const handleToggle = () => {
     if (active) {

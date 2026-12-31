@@ -89,9 +89,11 @@ export function workHoursStripWindowLabel(schedule: WorkHoursSchedule): string {
   return `${formatHmDisplay(formatHmFromMinutes(start - padding))} – ${formatHmDisplay(formatHmFromMinutes(end + padding))}`;
 }
 
-export function shouldShowTimesheetStrip(state: TimeTrackingState, now = new Date()): boolean {
+/** Off unless you turn it on, or picked work hours for it before there was a switch. Always there while the clock runs, so you can stop it. */
+export function shouldShowTimesheetStrip(state: TimeTrackingState, on: boolean | undefined, now = new Date()): boolean {
   if (getActiveEntry(state)) return true;
   const schedule = state.workHours;
+  if (!(on ?? schedule?.enabled)) return false;
   if (!schedule?.enabled) return true;
 
   const padding = schedule.paddingMinutes ?? DEFAULT_WORK_HOURS.paddingMinutes ?? 60;

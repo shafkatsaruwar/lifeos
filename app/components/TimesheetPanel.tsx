@@ -166,7 +166,7 @@ export function TimesheetPanel({ timeTracking, projects, weekStartsMonday = fals
           <p className="eyebrow">NOW PAGE STRIP</p>
           <strong>Work hours visibility</strong>
           <p className="timesheet-sub">
-            Hide the clock-in bar on Now outside your work window. It always stays visible while you’re clocked in.
+            Turn the clock-in bar on or off in Settings. This keeps it to your work window. It always shows while you’re clocked in.
           </p>
         </div>
         <label className="timesheet-schedule-toggle">
