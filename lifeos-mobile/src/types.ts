@@ -49,6 +49,8 @@ export type Task = {
   done?: boolean;
   canceled?: boolean;
   calendarEventId?: string;
+  /** Buzzes when you get there or leave, until it's done. Where the place is stays on the phone. */
+  place?: { name: string; on: "arrive" | "leave" };
 };
 
 export type ProjectKind = "maintenance" | "finishable";

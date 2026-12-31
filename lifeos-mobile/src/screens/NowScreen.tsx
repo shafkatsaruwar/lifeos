@@ -6,9 +6,12 @@ import { ActionButton, Eyebrow, IconButton, Page, Title } from "../components/UI
 import { TimesheetNowStrip } from "../components/TimesheetNowStrip";
 import { ExecutiveStrip } from "../components/ExecutiveStrip";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
+import { PlaceSheet } from "../components/PlaceSheet";
 import { SearchModal } from "../components/SearchModal";
 import { useLifeOS } from "../lib/LifeOSContext";
 import { formatAmbientDuration, formatEventRange, getGreeting, taskIsOpen, toDateKey } from "../lib/helpers";
+import { findPlace, placeLabel } from "../lib/placePlan";
+import { placesNeedBuild, usePlaces } from "../lib/places";
 import { useLayout } from "../lib/layout";
 import { clockIn, clockOut, getActiveEntry } from "../lib/timeTracking";
 import { FocusModal } from "../components/FocusModal";
@@ -61,6 +64,9 @@ export function NowScreen() {
   const route = useRoute<any>();
   const { isTablet } = useLayout();
   const tabBarPad = useFloatingTabBarContentPadding(28);
+  const places = usePlaces();
+  /** A task that needs to be told where its place is. */
+  const [placing, setPlacing] = useState<{ id: number; place: NonNullable<Task["place"]> } | null>(null);
   const [focusOpen, setFocusOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -381,6 +387,7 @@ export function NowScreen() {
       [
         "Add lunch at noon on Friday",
         "Remind me to call Mom tomorrow at 5pm",
+        "Remind me to clock in when I get to work",
         "What’s on Wednesday?",
         "Done with laundry",
         "Move lunch to Thursday at 1pm",
@@ -455,6 +462,22 @@ export function NowScreen() {
     if (command.type === "keep" || command.type === "locate") {
       finishCaptureCommand();
       void runKept(command);
+      return true;
+    }
+    if (command.type === "remind" && command.place) {
+      const place = { ...command.place, name: findPlace(places ?? [], command.place.name)?.name ?? command.place.name };
+      const id = Date.now();
+      void updateTasks([...workspace.tasks, { ...newInboxTask(id, command.title), place }]);
+      finishCaptureCommand();
+      if (Platform.OS !== "ios" || placesNeedBuild() || !findPlace(places ?? [], place.name)) {
+        setPlacing({ id, place });
+        return true;
+      }
+      const prefs = resolveNotificationPrefs(workspace.settings);
+      Alert.alert("Added to your tasks", [command.title, placeLabel(place), prefs.enabled && prefs.tasks ? null : "Reminder alerts are off in Settings, so this won’t buzz."].filter(Boolean).join("\n"), [
+        { text: "Undo", onPress: () => void updateTasks(tasksRef.current.filter((item) => item.id !== id)) },
+        { text: "OK", style: "cancel" },
+      ]);
       return true;
     }
     if (command.type === "remind") {
@@ -556,6 +579,7 @@ export function NowScreen() {
 
   return (
     <Page>
+      {placing ? <PlaceSheet place={placing.place} onPick={(place) => void updateTasks(tasksRef.current.map((item) => (item.id === placing.id ? { ...item, place } : item)))} onClose={() => setPlacing(null)} /> : null}
       <ScrollView contentContainerStyle={[styles.screen, { paddingBottom: tabBarPad }]}>
         <View style={styles.headerRow}>
           <View style={styles.grow}>

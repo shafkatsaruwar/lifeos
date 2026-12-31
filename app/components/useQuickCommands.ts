@@ -202,6 +202,7 @@ export function useQuickCommands<E extends EventLike, T extends TaskLike>(option
         return "ran";
       }
       case "remind": {
+        if (command.place) return missing("Almost", "I can't do places on the website. Give me a day or a time, like “tomorrow at 5pm”.");
         const id = Date.now();
         setTasks((items) => [...items, makeTask({ id, title: command.title, due: command.due ?? "", startTime: command.startTime })]);
         setReply({

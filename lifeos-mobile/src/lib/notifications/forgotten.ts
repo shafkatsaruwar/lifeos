@@ -41,7 +41,7 @@ const SERIOUS = /funeral|jana[zj]|burial|condolence|grave|hospital|doctor|clinic
 
 /** Open, sitting in the inbox, and with no day attached. */
 const isForgettable = (task: Task) =>
-  taskIsOpen(task) && !task.due && !task.classId && (!task.project || task.project === "Inbox") && task.status !== "Waiting" && task.status !== "Blocked";
+  taskIsOpen(task) && !task.due && !task.place && !task.classId && (!task.project || task.project === "Inbox") && task.status !== "Waiting" && task.status !== "Blocked";
 
 const dayAt = (from: Date, days: number, hour = 0) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + days, hour);
 

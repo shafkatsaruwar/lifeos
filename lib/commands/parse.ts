@@ -7,6 +7,7 @@ import { readWorkSpot } from "./workSpot";
  *   "Add Q4 Meeting at 2pm on Wednesday to my calendar"
  *   "Find the notebook labeled chem 204"
  *   "Remind me to email my professor tomorrow at 5pm"
+ *   "Remind me to clock in when I get to work"
  *   "What's on Wednesday?"
  *   "Done with laundry"
  *   "Move Q4 Meeting to Thursday at 3"
@@ -16,7 +17,7 @@ import { readWorkSpot } from "./workSpot";
 export type QuickCommand =
   | { type: "addEvent"; title: string; start: string; end: string }
   | { type: "openNotebook"; name: string }
-  | { type: "remind"; title: string; due?: string; startTime?: string }
+  | { type: "remind"; title: string; due?: string; startTime?: string; place?: { name: string; on: "arrive" | "leave" } }
   | { type: "agenda"; day: string }
   | { type: "finish"; name: string }
   | { type: "move"; name: string; to: When }
@@ -64,12 +65,29 @@ const BAD_DATE = "That date doesn’t exist. Check it and try again.";
 const plainName = (text: string) => text.replace(/^(?:my|the|an?)\s+/i, "").replace(/^["'“‘]+|["'”’,\s]+$/g, "").trim();
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** "when I get to work", "when I leave home" */
+const AT_PLACE = /[\s,]*\bwhen(?:ever)?\s+i(?:['’]?m|\s+am)?\s+(?:(get\s+(?:back\s+)?(?:to|into)|get(?:\s+back)?(?=\s+home\b)|arrive(?:\s+(?:at|in))?|reach|(?:back\s+)?at)|(leave|leaving))\s+(?:the\s+|my\s+)?(.+)$/i;
+
 function parseReminder(text: string, now: Date): QuickCommand | null {
+  // "When I get to work, remind me to clock in" is the same thing said backwards.
+  const flipped = text.match(/^(when(?:ever)?\s+i\b.+?)[\s,]+((?:please )?remind me\b.+)$/i);
+  if (flipped) text = `${flipped[2]} ${flipped[1]}`;
   const match = text.match(/^(?:please )?(?:remind me|set a reminder|don['’]t let me forget)\b\s*(.*)$/i);
   if (!match) return null;
   let rest = match[1];
   if (/\bevery\b|\bdaily\b|\bweekly\b/i.test(rest)) {
     return { type: "incomplete", message: "I can’t repeat reminders yet. Set it for one day, or make it a habit." };
+  }
+
+  const there = rest.match(AT_PLACE);
+  // "When I leave tomorrow", "when I leave at 5" and "when I leave for work" don't name one.
+  if (there && !/^(?:today|tonight|tomorrow|at|for|on|in|early|late)\b/i.test(there[3])) {
+    // "Ask about Friday" is part of the task. A day at the very front or the very end is when.
+    const front = rest.slice(0, there.index).split(/\b(?:to|that|about)\b/i)[0];
+    if ([front, there[3]].some((part) => takeDate(part, now) || takeTime(part)?.sure)) return { type: "incomplete", message: "Pick a place or a time, not both." };
+    const title = cleanTitle(rest.slice(0, there.index).replace(/^[\s,]*(?:to|that|about|for)\b\s*/i, ""));
+    if (!title) return { type: "incomplete", message: "Remind you to do what? Try “remind me to clock in when I get to work”." };
+    return { type: "remind", title: capital(title), place: { name: capital(plainName(there[3])), on: there[2] ? "leave" : "arrive" } };
   }
 
   let due: string | undefined;

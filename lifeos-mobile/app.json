@@ -101,6 +101,14 @@
         "expo-local-authentication",
         { "faceIDPermission": "LifeOS uses Face ID to open Finance without typing your PIN." }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "LifeOS uses your location to save a place, like work or home, so your iPhone can remind you when you get there. The address stays on this phone.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false
+        }
+      ],
       "expo-live-activity",
       "expo-notifications",
       "expo-updates",
