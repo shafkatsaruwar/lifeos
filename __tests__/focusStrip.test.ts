@@ -13,7 +13,6 @@ describe("focus strip", () => {
         enableSchoolOS: true,
         enableStudyAbroad: true,
         enableTreasuryOS: true,
-        enableMasterOS: true,
       }),
     ).toEqual([
       "home",
@@ -22,7 +21,6 @@ describe("focus strip", () => {
       "school",
       "study-abroad",
       "treasury",
-      "mastery",
       "calendar",
       "tasks",
     ]);
@@ -31,12 +29,11 @@ describe("focus strip", () => {
   it("follows sidebar Environments order", () => {
     expect(
       enabledFocusStripHubs({
-        enableMasterOS: true,
         enableCareerOS: true,
         enableWorkOS: true,
         enableSchoolOS: true,
       }),
-    ).toEqual(["work", "career", "school", "mastery"]);
+    ).toEqual(["work", "career", "school"]);
   });
 
   it("omits disabled hubs only", () => {

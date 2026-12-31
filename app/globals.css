@@ -1065,7 +1065,6 @@ main { margin-left:236px; min-width:0; width:calc(100% - 236px); }.topbar { posi
 .tile-work svg{background:#E0E7FF;color:#4338CA}
 .tile-study svg{background:#CFFAFE;color:#0E7490}
 .tile-treasury svg{background:#FEF3C7;color:#B45309}
-.tile-mastery svg{background:#F3E8FF;color:#7E22CE}
 .tile-calendar svg{background:#E0F2FE;color:#0284C7}
 .tile-tasks svg{background:#FFE4E6;color:#F43F5E}
 .tile-library svg{background:#F1F5F9;color:#475569}
@@ -1082,8 +1081,6 @@ main { margin-left:236px; min-width:0; width:calc(100% - 236px); }.topbar { posi
 [data-personality="atelier-dark"] .tile-study svg{background:#164E6355;color:#67E8F9}
 .dark .tile-treasury svg,
 [data-personality="atelier-dark"] .tile-treasury svg{background:#78350F55;color:#FCD34D}
-.dark .tile-mastery svg,
-[data-personality="atelier-dark"] .tile-mastery svg{background:#581C8755;color:#D8B4FE}
 .dark .tile-calendar svg,
 [data-personality="atelier-dark"] .tile-calendar svg{background:#0C4A6E55;color:#7DD3FC}
 .dark .tile-tasks svg,

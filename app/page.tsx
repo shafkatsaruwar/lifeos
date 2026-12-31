@@ -180,7 +180,6 @@ import { tickExecutiveSchedules } from "@/lib/executive/engine";
 import type { ExecutiveHub } from "@/lib/executive/types";
 import { FinanceDashboard } from "@/app/components/FinanceDashboard";
 import { eraseMoney, loadMoney } from "@/app/components/useFinance";
-import { MasterOSDashboard } from "@/app/components/MasterOSDashboard";
 import {
   appendHistory,
   newId,
@@ -198,7 +197,7 @@ import {
   BriefcaseBusiness, Camera, Code2, HeartPulse, Utensils, WalletCards, MapPin, Target,
 } from "lucide-react";
 
-type View = "Life" | "School" | "Work" | "Career" | "Study Abroad" | "Treasury" | "Mastery" | "Now" | "Today" | "Spaces" | "Library" | "Settings" | "Dashboard" | "Focus" | "Tasks" | "Navigation" | "Calendar" | "Kept" | "Notes" | "Brain" | "Knowledge" | "Resources";
+type View = "Life" | "School" | "Work" | "Career" | "Study Abroad" | "Treasury" | "Now" | "Today" | "Spaces" | "Library" | "Settings" | "Dashboard" | "Focus" | "Tasks" | "Navigation" | "Calendar" | "Kept" | "Notes" | "Brain" | "Knowledge" | "Resources";
 type EnergyLevel = "Low" | "Medium" | "High";
 type TaskStatus = "Not started" | "In progress" | "Waiting" | "Blocked" | "Done" | "Canceled";
 type AcademicItemType = "Assignment" | "Project" | "Exam" | "Quiz" | "Lab" | "Reading" | "Discussion";
@@ -229,7 +228,6 @@ const routedViews: Record<string, View> = {
   settings: "Settings", tasks: "Tasks", navigation: "Navigation", guided: "Navigation", executive: "Navigation",
   kept: "Kept", remember: "Kept",
   budget: "Treasury", treasuryos: "Treasury", "treasury-os": "Treasury", treasury: "Treasury", finance: "Treasury",
-  masteros: "Mastery", "master-os": "Mastery", master: "Mastery", mastery: "Mastery", mos: "Mastery",
 };
 const viewFromLocation = (): View => {
   if (typeof window === "undefined") return "Now";
@@ -250,7 +248,6 @@ type SettingsState = {
     career?: string;
     studyAbroad?: string;
     treasuryOS?: string;
-    masterOS?: string;
   };
   dailyDigest: boolean;
   focusReminders: boolean;
@@ -297,7 +294,6 @@ type SettingsState = {
   enableCareerOS?: boolean;
   enableStudyAbroad?: boolean;
   enableTreasuryOS?: boolean;
-  enableMasterOS?: boolean;
   /** When true (default), focusing the Now capture bar shows the /command cheatsheet. */
   showCaptureCommands?: boolean;
   /** The clock-in bar on Now. Off unless turned on. */
@@ -347,7 +343,6 @@ const DEFAULT_WORKSPACE_COLORS = {
   career: "#0f766e",
   studyAbroad: "#0d9488",
   treasuryOS: "#47a47b",
-  masterOS: "#625af6",
 } as const;
 
 type WorkspaceColorKey = keyof typeof DEFAULT_WORKSPACE_COLORS;
@@ -359,7 +354,7 @@ const WORKSPACE_COLOR_OPTIONS: {
   navName: string;
   dataEnv: string;
   cssVar: `--env-${string}`;
-  enableKey: "enableLifeOS" | "enableSchoolOS" | "enableWorkOS" | "enableCareerOS" | "enableStudyAbroad" | "enableTreasuryOS" | "enableMasterOS";
+  enableKey: "enableLifeOS" | "enableSchoolOS" | "enableWorkOS" | "enableCareerOS" | "enableStudyAbroad" | "enableTreasuryOS";
 }[] = [
   { key: "life", label: "Home", navName: "Life", dataEnv: "life", cssVar: "--env-life", enableKey: "enableLifeOS" },
   { key: "school", label: "School", navName: "School", dataEnv: "school", cssVar: "--env-school", enableKey: "enableSchoolOS" },
@@ -367,7 +362,6 @@ const WORKSPACE_COLOR_OPTIONS: {
   { key: "career", label: "Career", navName: "Career", dataEnv: "career", cssVar: "--env-career", enableKey: "enableCareerOS" },
   { key: "studyAbroad", label: "Study Abroad", navName: "Study Abroad", dataEnv: "study-abroad", cssVar: "--env-study-abroad", enableKey: "enableStudyAbroad" },
   { key: "treasuryOS", label: "Finance", navName: "Treasury", dataEnv: "treasury", cssVar: "--env-treasury", enableKey: "enableTreasuryOS" },
-  { key: "masterOS", label: "Mastery", navName: "Mastery", dataEnv: "master", cssVar: "--env-master", enableKey: "enableMasterOS" },
 ];
 
 const workspaceColorFor = (
@@ -422,7 +416,6 @@ const nav: NavItem[] = [
   { category: "ENVIRONMENTS", name: "School", icon: GraduationCap },
   { category: "ENVIRONMENTS", name: "Study Abroad", icon: Globe2 },
   { category: "ENVIRONMENTS", name: "Treasury", icon: WalletCards },
-  { category: "ENVIRONMENTS", name: "Mastery", icon: NotebookPen },
   { category: "NAVIGATION", name: "Tasks", icon: CheckCircle2 },
   { category: "NAVIGATION", name: "Navigation", icon: ListChecks },
   { category: "NAVIGATION", name: "Calendar", icon: CalendarDays },
@@ -470,7 +463,6 @@ const initialSettings: SettingsState = {
   enableCareerOS: false,
   enableStudyAbroad: false,
   enableTreasuryOS: false,
-  enableMasterOS: false,
   showCaptureCommands: true,
   nowQueueIds: [],
   icalSubscriptions: [],
@@ -1139,7 +1131,6 @@ export default function LifeOS() {
         enableCareerOS: settingsState.enableCareerOS,
         enableStudyAbroad: settingsState.enableStudyAbroad,
         enableTreasuryOS: settingsState.enableTreasuryOS,
-        enableMasterOS: settingsState.enableMasterOS,
       }),
     [
       settingsState.entitlement,
@@ -1149,7 +1140,6 @@ export default function LifeOS() {
       settingsState.enableCareerOS,
       settingsState.enableStudyAbroad,
       settingsState.enableTreasuryOS,
-      settingsState.enableMasterOS,
     ],
   );
 
@@ -1290,12 +1280,12 @@ export default function LifeOS() {
     if (typeof window === "undefined") return;
     const writeCurrentView = () => {
       const url = new URL(window.location.href);
-      const routeValue = view === "Dashboard" ? "now" : view === "Calendar" ? "today" : view === "Study Abroad" ? "study-abroad" : view === "Career" ? "career" : view === "Mastery" ? "masteros" : view.toLowerCase();
+      const routeValue = view === "Dashboard" ? "now" : view === "Calendar" ? "today" : view === "Study Abroad" ? "study-abroad" : view === "Career" ? "career" : view.toLowerCase();
       const currentView = url.searchParams.get("view");
-      const shouldClearMos = view !== "Mastery" && url.searchParams.has("mos");
+      const shouldClearMos = url.searchParams.has("mos");
       if (currentView === routeValue && !shouldClearMos) return;
       url.searchParams.set("view", routeValue);
-      if (view !== "Mastery") url.searchParams.delete("mos");
+      url.searchParams.delete("mos");
       window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
     };
     const restoreView = () => setView(viewFromLocation());
@@ -2867,9 +2857,8 @@ export default function LifeOS() {
       listCaptureCommands({
         enableWorkOS: settingsState.enableWorkOS !== false,
         enableStudyAbroad: settingsState.enableStudyAbroad !== false,
-        enableMasterOS: settingsState.enableMasterOS !== false,
       }),
-    [settingsState.enableMasterOS, settingsState.enableStudyAbroad, settingsState.enableWorkOS],
+    [settingsState.enableStudyAbroad, settingsState.enableWorkOS],
   );
   const runCaptureCommand = useCallback(
     (raw: string) => {
@@ -2885,7 +2874,6 @@ export default function LifeOS() {
         flags: {
           enableWorkOS: settingsState.enableWorkOS !== false,
           enableStudyAbroad: settingsState.enableStudyAbroad !== false,
-          enableMasterOS: settingsState.enableMasterOS !== false,
         },
         flash,
         go: (view) => go(view as View),
@@ -2947,7 +2935,6 @@ export default function LifeOS() {
       openFocus,
       settingsState.defaultEnergy,
       settingsState.defaultFocusMinutes,
-      settingsState.enableMasterOS,
       settingsState.enableStudyAbroad,
       settingsState.enableWorkOS,
       settingsState.nowTaskId,
@@ -3098,7 +3085,6 @@ export default function LifeOS() {
         if (hub === "Career") setSettingsState((current) => ({ ...current, enableCareerOS: true }));
         if (hub === "Study Abroad") setSettingsState((current) => ({ ...current, enableStudyAbroad: true }));
         if (hub === "Treasury") setSettingsState((current) => ({ ...current, enableTreasuryOS: true }));
-        if (hub === "Mastery") setSettingsState((current) => ({ ...current, enableMasterOS: true }));
       }, 0);
     }
   };
@@ -3180,8 +3166,8 @@ export default function LifeOS() {
           </div>
         )}
         {/* No fade-out: waiting for one could leave the page blank after opening a Settings section. */}
-          <motion.div key={view} className={`page ${view === "Life" || view === "School" || view === "Work" || view === "Career" || view === "Study Abroad" || view === "Treasury" || view === "Mastery" ? "os-page" : ""}`} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18 }}>
-            {view === "Life" && <LifeDashboard tasks={tasks} projects={projectItems} notes={notes} events={calendarFeed} workspaceName={workspaceName} onComplete={complete} onOpenTask={openTaskPage} onOpenProject={openProjectSpace} onOpenNote={(id) => { setSelectedNoteId(id); setView("Notes"); }} onOpenTasks={() => go("Tasks")} onOpenProjects={() => openSpacesList("Projects")} onOpenNotes={() => { setSelectedNoteId(null); setView("Notes"); }} onNewTask={() => setComposer("task")} onNewProject={() => setComposer("project")} onNewNote={() => createNote()} onOpenCalendar={() => go("Calendar")} onOpenNow={() => go("Now")} enableMasterOS={settingsState.enableMasterOS !== false} onOpenMasterOS={() => go("Mastery")} />}
+          <motion.div key={view} className={`page ${view === "Life" || view === "School" || view === "Work" || view === "Career" || view === "Study Abroad" || view === "Treasury" ? "os-page" : ""}`} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18 }}>
+            {view === "Life" && <LifeDashboard tasks={tasks} projects={projectItems} notes={notes} events={calendarFeed} workspaceName={workspaceName} onComplete={complete} onOpenTask={openTaskPage} onOpenProject={openProjectSpace} onOpenNote={(id) => { setSelectedNoteId(id); setView("Notes"); }} onOpenTasks={() => go("Tasks")} onOpenProjects={() => openSpacesList("Projects")} onOpenNotes={() => { setSelectedNoteId(null); setView("Notes"); }} onNewTask={() => setComposer("task")} onNewProject={() => setComposer("project")} onNewNote={() => createNote()} onOpenCalendar={() => go("Calendar")} onOpenNow={() => go("Now")} />}
             {view === "School" && <SchoolDashboard tasks={tasks} classes={classes} notes={notes} events={calendarFeed} school={schoolHub} schoolView={schoolView} onChangeView={setSchoolView} schoolFocusTaskId={schoolFocusTaskId} onSelectFocusTask={setSchoolFocusTaskId} workspaceName={workspaceName} workspaceEmail={user?.email} onComplete={complete} onOpenTask={openTaskPage} onOpenClass={openClassSpace} onOpenNote={(id) => { setSelectedNoteId(id); setView("Notes"); }} onNewCourse={() => setSpaceComposer("class")} onNewAcademic={() => classes.some(item => !isClassArchived(item)) ? setSchoolClassAction("coursework") : setSpaceComposer("class")} onNewLecture={() => classes.some(item => !isClassArchived(item)) ? setSchoolClassAction("lecture") : setSpaceComposer("class")} onOpenCollection={(key: SchoolHubKey, startAdd) => setHubCollection({ scope: "school", key, startAdd })} onOpenProfile={() => setSchoolProfileOpen(true)} onFocus={(id) => { setSchoolFocusTaskId(id); openFocus(id); }} onOpenCalendar={() => go("Calendar")} onOpenSettings={() => go("Settings")} onImportTimetable={() => setCalendarImporter(true)} onQuickCapture={(payload) => {
               if (payload.kind === "Note") {
                 createNote(payload.classId, undefined, payload.title);
@@ -3260,7 +3246,7 @@ export default function LifeOS() {
                 });
               }
               flash(items.length === 1 ? `Added “${items[0].title}”` : `Added ${items.length} grade items`);
-            }} enableMasterOS={settingsState.enableMasterOS !== false} onOpenMasterOS={() => go("Mastery")} />}
+            }} />}
             {view === "Work" && <WorkDashboard workHub={workHub} timeTracking={timeTracking} onTimeTrackingChange={setTimeTracking} onTimesheetFlash={flash} focusTaskId={workFocusTaskId} workView={workView} onChangeView={setWorkView} onChange={setWorkHub} onFocusWork={focusWorkTask} onOpenWorkTask={openWorkTask} onOpenCalendar={() => go("Calendar")} onOpenProject={openWorkProjectSpace} onBrowseProjects={() => setWorkView("projects")} onProjectDeleted={(name) => {
               setProjectItems(items => items.filter(project => project.name !== name));
               setTasks(items => items.map(task => task.project === name ? { ...task, project: "Inbox", color: "#625af6" } : task));
@@ -3275,8 +3261,7 @@ export default function LifeOS() {
                 user={cloudUserId && user ? { uid: cloudUserId, email: user.email ?? null, displayName: user.displayName } : null}
               />
             )}
-            {view === "Mastery" && <MasterOSDashboard />}
-            {(view === "Now" || view === "Dashboard") && <NowView showTimesheet={settingsState.showTimesheet} tasks={tasks} projects={projectItems} classes={classes} user={user} notes={notes} events={calendarEvents} agendaEvents={calendarFeed.filter(event => !isSyntheticTaskEventId(event.id))} subscriptionIds={(settingsState.icalSubscriptions ?? []).map(feed => feed.id)} onChangeEvents={setCalendarEvents} onChangeTasks={setTasks} onOpenNote={(id) => { setSelectedNoteId(id); setView("Notes"); }} defaultFocusMinutes={settingsState.defaultFocusMinutes} defaultEnergy={settingsState.defaultEnergy} workspaceName={workspaceName} nowTaskId={settingsState.nowTaskId ?? null} ambientActivity={settingsState.ambientActivity ?? null} currentEnergy={settingsState.currentEnergy ?? "Medium"} momentumLog={settingsState.momentumLog ?? []} onChoose={chooseNowTask} onFocus={openFocus} onOpenTask={openTaskPage} onUpdateTask={updateTaskDetails} onComplete={complete} onCapture={() => setCapture(true)} onNewTask={() => setComposer("task")} onDailyReset={() => setDailyResetOpen(true)} onWeeklyReview={() => setWeeklyReviewOpen(true)} onStartAmbient={() => setAmbientStartOpen(true)} onWrapAmbient={() => setAmbientWrapupOpen(true)} onGo={go} weeklyPlan={weeklyPlan} setWeeklyPlan={setWeeklyPlan} onSetWorkHub={setWorkHub} onSetStudyAbroadHub={setStudyAbroadHub} studyAbroadHub={studyAbroadHub} timeTracking={timeTracking} onTimeTrackingChange={setTimeTracking} onOpenTimesheet={() => { setWorkView("timesheet"); go("Work"); }} onAddTask={(title, options) => addTask(title, undefined, "", options)} onAddProject={(name) => addProject(name)} onAddNote={(title) => createNote(undefined, undefined, title)} onAddAssignment={(title) => { const activeClasses = classes.filter(item => !isClassArchived(item)); if (!activeClasses.length) { flash("Add a course first"); setSpaceComposer("class"); return; } addAcademicTask(activeClasses[0].id, { title, due: toDateKey(new Date()), priority: "Medium", focusMinutes: settingsState.defaultFocusMinutes, energy: settingsState.defaultEnergy, academicType: "Assignment" }); }} onBreak={() => setBreakOpen(true)} showCaptureCommands={settingsState.showCaptureCommands !== false} onDismissCaptureCommands={() => updateSettings({ showCaptureCommands: false })} nowQueueIds={settingsState.nowQueueIds ?? []} onEnqueue={enqueueNowTask} onSetQueue={setNowQueueIds} enableCareerOS={settingsState.enableCareerOS !== false} enableSchoolOS={settingsState.enableSchoolOS !== false} enableWorkOS={settingsState.enableWorkOS !== false} enableStudyAbroad={settingsState.enableStudyAbroad !== false} enableTreasuryOS={settingsState.enableTreasuryOS !== false} enableMasterOS={settingsState.enableMasterOS !== false} onboardingCompletedAt={settingsState.onboardingCompletedAt} onMarkOnboarded={() => setSettingsState(current => ({ ...current, onboardingCompletedAt: current.onboardingCompletedAt ?? new Date().toISOString(), onboardingVersion: current.onboardingVersion ?? 1 }))} flash={flash} guidedHub={guidedHub} onGuidedChange={setGuidedHub} onOpenGuided={() => go(isNavigationOwner(user?.email) ? "Navigation" : "Now")} />}
+            {(view === "Now" || view === "Dashboard") && <NowView showTimesheet={settingsState.showTimesheet} tasks={tasks} projects={projectItems} classes={classes} user={user} notes={notes} events={calendarEvents} agendaEvents={calendarFeed.filter(event => !isSyntheticTaskEventId(event.id))} subscriptionIds={(settingsState.icalSubscriptions ?? []).map(feed => feed.id)} onChangeEvents={setCalendarEvents} onChangeTasks={setTasks} onOpenNote={(id) => { setSelectedNoteId(id); setView("Notes"); }} defaultFocusMinutes={settingsState.defaultFocusMinutes} defaultEnergy={settingsState.defaultEnergy} workspaceName={workspaceName} nowTaskId={settingsState.nowTaskId ?? null} ambientActivity={settingsState.ambientActivity ?? null} currentEnergy={settingsState.currentEnergy ?? "Medium"} momentumLog={settingsState.momentumLog ?? []} onChoose={chooseNowTask} onFocus={openFocus} onOpenTask={openTaskPage} onUpdateTask={updateTaskDetails} onComplete={complete} onCapture={() => setCapture(true)} onNewTask={() => setComposer("task")} onDailyReset={() => setDailyResetOpen(true)} onWeeklyReview={() => setWeeklyReviewOpen(true)} onStartAmbient={() => setAmbientStartOpen(true)} onWrapAmbient={() => setAmbientWrapupOpen(true)} onGo={go} weeklyPlan={weeklyPlan} setWeeklyPlan={setWeeklyPlan} onSetWorkHub={setWorkHub} onSetStudyAbroadHub={setStudyAbroadHub} studyAbroadHub={studyAbroadHub} timeTracking={timeTracking} onTimeTrackingChange={setTimeTracking} onOpenTimesheet={() => { setWorkView("timesheet"); go("Work"); }} onAddTask={(title, options) => addTask(title, undefined, "", options)} onAddProject={(name) => addProject(name)} onAddNote={(title) => createNote(undefined, undefined, title)} onAddAssignment={(title) => { const activeClasses = classes.filter(item => !isClassArchived(item)); if (!activeClasses.length) { flash("Add a course first"); setSpaceComposer("class"); return; } addAcademicTask(activeClasses[0].id, { title, due: toDateKey(new Date()), priority: "Medium", focusMinutes: settingsState.defaultFocusMinutes, energy: settingsState.defaultEnergy, academicType: "Assignment" }); }} onBreak={() => setBreakOpen(true)} showCaptureCommands={settingsState.showCaptureCommands !== false} onDismissCaptureCommands={() => updateSettings({ showCaptureCommands: false })} nowQueueIds={settingsState.nowQueueIds ?? []} onEnqueue={enqueueNowTask} onSetQueue={setNowQueueIds} enableCareerOS={settingsState.enableCareerOS !== false} enableSchoolOS={settingsState.enableSchoolOS !== false} enableWorkOS={settingsState.enableWorkOS !== false} enableStudyAbroad={settingsState.enableStudyAbroad !== false} enableTreasuryOS={settingsState.enableTreasuryOS !== false} onboardingCompletedAt={settingsState.onboardingCompletedAt} onMarkOnboarded={() => setSettingsState(current => ({ ...current, onboardingCompletedAt: current.onboardingCompletedAt ?? new Date().toISOString(), onboardingVersion: current.onboardingVersion ?? 1 }))} flash={flash} guidedHub={guidedHub} onGuidedChange={setGuidedHub} onOpenGuided={() => go(isNavigationOwner(user?.email) ? "Navigation" : "Now")} />}
             {view === "Spaces" && <SpacesView projects={projectItems} classes={classes} tasks={tasks} notes={notes} resources={resources} selectedProjectName={selectedProjectName} selectedClassId={selectedClassId} onBack={() => { setSelectedProjectName(null); setSelectedClassId(null); }} onNew={() => setSpaceComposer("project")} onActionProject={setActionProjectName} onActionClass={setActionClassId} onOpenProject={openProjectSpace} onOpenClass={openClassSpace} onNewAcademicItem={setAcademicComposerClassId} onNewNote={createNote} onOpenTask={openTaskPage} onOpenNote={(id) => { setSelectedNoteId(id); setSelectedClassId(null); setSelectedProjectName(null); setView("Library"); }} onEditClass={setEditingClassId} onDeleteClass={deleteClass} onUploadResource={uploadResource} onDeleteResource={deleteResource} onReplaceResource={replaceResource} onDownloadResource={downloadResource} linkTask={linkTaskToProject} initialFilter={spacesFilter} onFilterChange={setSpacesFilter} />}
             {view === "Tasks" && <Tasks tasks={tasks} classes={classes} viewMode={normalizeTasksViewMode(settingsState.tasksViewMode)} onViewModeChange={(tasksViewMode) => { if (tasksViewMode === "calendar") { go("Calendar"); return; } updateSettings({ tasksViewMode }); }} onComplete={complete} onNew={() => setComposer("task")} onTaskMenu={setActionTaskId} onOpenTask={openTaskPage} onDeleteMany={deleteTasks} onUpdateStatus={(id, status) => updateTaskDetails(id, statusMutationPatch(status))} />}
             {view === "Navigation" && canAccessNavigation && (
@@ -3298,7 +3283,7 @@ export default function LifeOS() {
             {view === "Library" && <LibraryView notes={notes} classes={classes} projects={projectItems} resources={resources} selectedNoteId={selectedNoteId} onSelectNote={setSelectedNoteId} onCreateNote={() => createNote()} onUpdateNote={updateNote} onDeleteNote={deleteNote} onImportNotes={importNotes} onCreateTask={createTaskFromNote} onUpload={(file) => uploadResource(file)} onDeleteResource={(id) => { const resource = resources.find(item => item.id === id); if (resource) void deleteResource(resource); }} onReplaceResource={(id, file) => { const resource = resources.find(item => item.id === id); if (resource) void replaceResource(resource, file); }} onDownload={downloadResource} />}
             {view === "Brain" && <BrainView items={brainItems} onCapture={() => setCapture(true)} onArchive={(index) => { setBrainItems(items => items.filter((_, i) => i !== index)); flash("Thought archived"); }} onConvertToTask={(index, text) => { addTask(text, undefined, "", { flashLabel: "Task created from brain" }); setBrainItems(items => items.filter((_, i) => i !== index)); }} />}
             {view === "Settings" && <SettingsView timesheetOn={settingsState.showTimesheet ?? timeTracking.workHours?.enabled ?? false} dark={dark} setDark={applyDark} onCommitAppearance={commitAppearanceStudio} settings={settingsState} update={updateSettings} tasks={tasks} projects={projectItems} events={calendarEvents} brainItems={brainItems} flash={flash} onSync={syncFromCloud} onReset={resetLocalData} onExport={exportData} onImport={importData} user={user} userId={cloudUserId} onLogout={handleLogout} onOpenTask={openTaskPage} onRestoreTask={(id) => { updateTaskDetails(id, { status: "Not started", done: false, canceled: false, completedAt: undefined }); flash("Task restored to your active list"); }} onRequestPaywall={(hub) => { setPendingPaidHub(hub); setHubPaywallOpen(true); }} icalSubscriptions={settingsState.icalSubscriptions ?? []} onIcalSubscriptionsChange={(icalSubscriptions) => updateSettings({ icalSubscriptions })} onReplaceIcalSubscriptionEvents={replaceIcalSubscriptionEvents} onRemoveIcalSubscriptionEvents={removeIcalSubscriptionEvents} onRecolorIcalSubscriptionEvents={recolorIcalSubscriptionEvents} onSyncIcalSubscriptions={() => void syncIcalSubscriptions()} />}
-            {!["Life", "School", "Work", "Career", "Study Abroad", "Treasury", "Mastery", "Now", "Today", "Spaces", "Library", "Dashboard", "Tasks", "Navigation", "Calendar", "Kept", "Notes", "Brain", "Resources", "Settings"].includes(view) && <ComingSoon view={view} onFocus={() => setFocus(true)} />}
+            {!["Life", "School", "Work", "Career", "Study Abroad", "Treasury", "Now", "Today", "Spaces", "Library", "Dashboard", "Tasks", "Navigation", "Calendar", "Kept", "Notes", "Brain", "Resources", "Settings"].includes(view) && <ComingSoon view={view} onFocus={() => setFocus(true)} />}
           </motion.div>
         </>}
       </main>
@@ -3398,7 +3383,7 @@ export default function LifeOS() {
   );
 }
 
-function NowView({ showTimesheet, tasks, projects, classes, user, notes, events, agendaEvents, subscriptionIds, onChangeEvents, onChangeTasks, onOpenNote, defaultFocusMinutes, defaultEnergy, workspaceName, nowTaskId, ambientActivity, currentEnergy, momentumLog, onChoose, onFocus, onOpenTask, onUpdateTask, onComplete, onCapture, onNewTask, onDailyReset, onWeeklyReview, onStartAmbient, onWrapAmbient, onGo, weeklyPlan, setWeeklyPlan, onSetWorkHub, onSetStudyAbroadHub, studyAbroadHub, timeTracking, onTimeTrackingChange, onOpenTimesheet, onAddTask, onAddProject, onAddNote, onAddAssignment, onBreak, showCaptureCommands, onDismissCaptureCommands, nowQueueIds, onEnqueue, onSetQueue, enableCareerOS, enableSchoolOS, enableWorkOS, enableStudyAbroad, enableTreasuryOS, enableMasterOS, onboardingCompletedAt, onMarkOnboarded, flash, guidedHub, onGuidedChange, onOpenGuided}: { showTimesheet?: boolean; tasks: Task[]; projects: Project[]; classes: ClassRecord[]; user?: any; notes: Note[]; events: CalendarEvent[]; agendaEvents: CalendarEvent[]; subscriptionIds: string[]; onChangeEvents: React.Dispatch<React.SetStateAction<CalendarEvent[]>>; onChangeTasks: React.Dispatch<React.SetStateAction<Task[]>>; onOpenNote: (id: string) => void; defaultFocusMinutes?: number; defaultEnergy?: EnergyLevel; workspaceName: string; nowTaskId: number | null; ambientActivity: AmbientActivity | null; currentEnergy: EnergyLevel; momentumLog: SettingsState["momentumLog"]; onChoose: (id: number | null) => void; onFocus: (id: number) => void; onOpenTask: (id: number) => void; onUpdateTask: (id: number, updates: Partial<Task>) => void; onComplete: (id: number) => boolean; onCapture: () => void; onNewTask: () => void; onDailyReset: () => void; onWeeklyReview: () => void; onStartAmbient: () => void; onWrapAmbient: () => void; onGo: (view: View) => void; weeklyPlan: WeeklyPlan; setWeeklyPlan: (plan: WeeklyPlan) => void; onSetWorkHub: (updater: (current: WorkHubState) => WorkHubState) => void; onSetStudyAbroadHub: (updater: (current: StudyAbroadHub) => StudyAbroadHub) => void; studyAbroadHub: StudyAbroadHub; timeTracking: TimeTrackingState; onTimeTrackingChange: (next: TimeTrackingState) => void; onOpenTimesheet: () => void; onAddTask: (title: string, options?: { energy?: EnergyLevel; priority?: Task["priority"]; focusMinutes?: number; flashLabel?: string }) => number; onAddProject: (name: string) => void; onAddNote: (title: string) => void; onAddAssignment: (title: string) => void; onBreak: () => void; showCaptureCommands: boolean; onDismissCaptureCommands: () => void; nowQueueIds: number[]; onEnqueue: (id: number) => void; onSetQueue: (ids: number[]) => void; enableCareerOS?: boolean; enableSchoolOS?: boolean; enableWorkOS: boolean; enableStudyAbroad: boolean; enableTreasuryOS?: boolean; enableMasterOS: boolean; onboardingCompletedAt?: string; onMarkOnboarded: () => void; flash: (message: string) => void; guidedHub: ExecutiveHub; onGuidedChange: (hub: ExecutiveHub) => void; onOpenGuided: () => void }) {
+function NowView({ showTimesheet, tasks, projects, classes, user, notes, events, agendaEvents, subscriptionIds, onChangeEvents, onChangeTasks, onOpenNote, defaultFocusMinutes, defaultEnergy, workspaceName, nowTaskId, ambientActivity, currentEnergy, momentumLog, onChoose, onFocus, onOpenTask, onUpdateTask, onComplete, onCapture, onNewTask, onDailyReset, onWeeklyReview, onStartAmbient, onWrapAmbient, onGo, weeklyPlan, setWeeklyPlan, onSetWorkHub, onSetStudyAbroadHub, studyAbroadHub, timeTracking, onTimeTrackingChange, onOpenTimesheet, onAddTask, onAddProject, onAddNote, onAddAssignment, onBreak, showCaptureCommands, onDismissCaptureCommands, nowQueueIds, onEnqueue, onSetQueue, enableCareerOS, enableSchoolOS, enableWorkOS, enableStudyAbroad, enableTreasuryOS, onboardingCompletedAt, onMarkOnboarded, flash, guidedHub, onGuidedChange, onOpenGuided}: { showTimesheet?: boolean; tasks: Task[]; projects: Project[]; classes: ClassRecord[]; user?: any; notes: Note[]; events: CalendarEvent[]; agendaEvents: CalendarEvent[]; subscriptionIds: string[]; onChangeEvents: React.Dispatch<React.SetStateAction<CalendarEvent[]>>; onChangeTasks: React.Dispatch<React.SetStateAction<Task[]>>; onOpenNote: (id: string) => void; defaultFocusMinutes?: number; defaultEnergy?: EnergyLevel; workspaceName: string; nowTaskId: number | null; ambientActivity: AmbientActivity | null; currentEnergy: EnergyLevel; momentumLog: SettingsState["momentumLog"]; onChoose: (id: number | null) => void; onFocus: (id: number) => void; onOpenTask: (id: number) => void; onUpdateTask: (id: number, updates: Partial<Task>) => void; onComplete: (id: number) => boolean; onCapture: () => void; onNewTask: () => void; onDailyReset: () => void; onWeeklyReview: () => void; onStartAmbient: () => void; onWrapAmbient: () => void; onGo: (view: View) => void; weeklyPlan: WeeklyPlan; setWeeklyPlan: (plan: WeeklyPlan) => void; onSetWorkHub: (updater: (current: WorkHubState) => WorkHubState) => void; onSetStudyAbroadHub: (updater: (current: StudyAbroadHub) => StudyAbroadHub) => void; studyAbroadHub: StudyAbroadHub; timeTracking: TimeTrackingState; onTimeTrackingChange: (next: TimeTrackingState) => void; onOpenTimesheet: () => void; onAddTask: (title: string, options?: { energy?: EnergyLevel; priority?: Task["priority"]; focusMinutes?: number; flashLabel?: string }) => number; onAddProject: (name: string) => void; onAddNote: (title: string) => void; onAddAssignment: (title: string) => void; onBreak: () => void; showCaptureCommands: boolean; onDismissCaptureCommands: () => void; nowQueueIds: number[]; onEnqueue: (id: number) => void; onSetQueue: (ids: number[]) => void; enableCareerOS?: boolean; enableSchoolOS?: boolean; enableWorkOS: boolean; enableStudyAbroad: boolean; enableTreasuryOS?: boolean; onboardingCompletedAt?: string; onMarkOnboarded: () => void; flash: (message: string) => void; guidedHub: ExecutiveHub; onGuidedChange: (hub: ExecutiveHub) => void; onOpenGuided: () => void }) {
   const [handoff, setHandoff] = useState("");
   const [captureInput, setCaptureInput] = useState("");
   const [captureFocused, setCaptureFocused] = useState(false);
@@ -3514,9 +3499,6 @@ function NowView({ showTimesheet, tasks, projects, classes, user, notes, events,
       { shortcut: '/sa note', label: 'Note', desc: 'Add study-abroad knowledge' },
       { shortcut: '/sa task', label: 'SA task', desc: 'Add a study-abroad task' },
     ] : []),
-    ...(enableMasterOS ? [
-      { shortcut: '/mos', label: 'Mastery', desc: 'Open teaching workspace (web / iPad)' },
-    ] : []),
   ];
   const captureQuery = captureInput.startsWith('/') ? captureInput.trim().toLowerCase() : '';
   const showCommandHelp = showCaptureCommands && captureFocused && (!captureInput || captureInput.startsWith('/'));
@@ -3551,7 +3533,6 @@ function NowView({ showTimesheet, tasks, projects, classes, user, notes, events,
     if (val === '/spaces') { onGo('Spaces'); return true; }
     if (val === '/guide' || val === '/guided' || val === '/executive' || val === '/unfreeze') { onOpenGuided(); return true; }
     if (enableStudyAbroad && (val === '/sa' || val === '/study abroad')) { onGo('Study Abroad'); return true; }
-    if (enableMasterOS && (val === '/mos' || val === '/masteros')) { onGo('Mastery'); return true; }
     return false;
   };
   const handleCaptureFocus = () => {
@@ -3600,7 +3581,7 @@ function NowView({ showTimesheet, tasks, projects, classes, user, notes, events,
       const val = e.currentTarget.value.trim();
       if (suggestedCommandIndex >= 0) {
         const cmd = filtered[suggestedCommandIndex];
-        if (['/w', '/break', '/focus', '/spaces', '/sa', '/mos'].includes(cmd.shortcut)) {
+        if (['/w', '/break', '/focus', '/spaces', '/sa'].includes(cmd.shortcut)) {
           runInstantCommand(cmd.shortcut);
           finishCaptureCommand();
         } else {
@@ -3837,7 +3818,7 @@ function NowView({ showTimesheet, tasks, projects, classes, user, notes, events,
             onKeyDown={handleCaptureKeyDown}
             title="Click to see capture commands"
           />
-          <span className="capture-hint">/t · /tm · /break · /focus · /clock{enableMasterOS ? " · /mos" : ""}</span>
+          <span className="capture-hint">/t · /tm · /break · /focus · /clock</span>
           {canListen ? <button type="button" className={`capture-mic${listening ? " on" : ""}`} onClick={toggleListening} aria-label={listening ? "Stop listening" : "Speak a command"}>{listening ? <Square size={15} /> : <Mic size={16} />}</button> : null}
         </section>
         {showSuggestions ? (
@@ -3849,7 +3830,7 @@ function NowView({ showTimesheet, tasks, projects, classes, user, notes, events,
                   type="button"
                   className={idx === suggestedCommandIndex ? "suggested" : ""}
                   onClick={() => {
-                    if (['/w', '/break', '/focus', '/spaces', '/sa', '/mos'].includes(cmd.shortcut)) {
+                    if (['/w', '/break', '/focus', '/spaces', '/sa'].includes(cmd.shortcut)) {
                       runInstantCommand(cmd.shortcut);
                       finishCaptureCommand();
                     } else {
@@ -5445,7 +5426,7 @@ function WorkspaceHubsEditor({
     <div className="workspace-hubs">
       <div className="workspace-hubs-head">
         <span className="settings-field-label">Hubs</span>
-        <p className="settings-note">Home, School, and Career are free. Work, Study Abroad, Finance, and Mastery need Pro.</p>
+        <p className="settings-note">Home, School, and Career are free. Work, Study Abroad, and Finance need Pro.</p>
       </div>
       {WORKSPACE_COLOR_OPTIONS.map(({ key, label, enableKey, navName }) => {
         const current = workspaceColorFor(settings, key);
@@ -5569,7 +5550,6 @@ function SettingsView({ timesheetOn, dark: _dark, setDark: _setDark, onCommitApp
                   flash={flash}
                   onCommit={onCommitAppearance}
                 />
-                {settings.enableMasterOS !== false && <p className="settings-note">Mastery · type <code>/mos</code> on Now.</p>}
                 <div className="settings-panel-divider" />
                 <ToggleRow title="Show capture commands" desc="When you open Search anything (⌘K), show the /command list so you can learn them." checked={settings.showCaptureCommands !== false} onChange={(showCaptureCommands) => update({ showCaptureCommands })} />
                 <div className="shortcut-list" style={{ marginTop: 12 }}>
@@ -5579,7 +5559,6 @@ function SettingsView({ timesheetOn, dark: _dark, setDark: _setDark, onCommitApp
                   <div><kbd>/focus</kbd><span>Start focus</span></div>
                   <div><kbd>/w</kbd><span>Start ambient activity</span></div>
                   <div><kbd>/spaces</kbd><span>Open Spaces</span></div>
-                  <div><kbd>/mos</kbd><span>Open Mastery (web / iPad)</span></div>
                 </div>
               </div>
             </section>

@@ -195,5 +195,4 @@ Unit tests: `npx jest __tests__/mcp.test.ts __tests__/mcp-writes.test.ts`.
 - Writes stay off until `LIFEOS_ALLOW_WRITES` is `1`, `true`, `yes`, or `on`. Export files and discovered snapshots are never edited.
 - Career rows sort in the app by `stageId`, `appliedAt` (`YYYY-MM-DD`), and company name. Turn on Career in Settings (`enableCareerOS`) to see them; the MCP does not write that settings flag.
 - An open LifeOS tab can overwrite a collection after the MCP writes it, because the web client replaces the whole list without an ETag.
-- MasterOS teaching data lives in a separate `localStorage` key and is not exposed here.
 - HTTP `/api/mcp` is Streamable HTTP (JSON or SSE). Long-lived SSE on Vercel closes after the current message — clients that require JSON responses (Cursor) keep working.

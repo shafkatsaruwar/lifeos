@@ -184,7 +184,6 @@ export function SettingsScreen() {
               ...(CAREER_IOS_ENABLED ? [["career", "Career"] as const] : []),
               ["studyAbroad", "Study Abroad"],
               ["treasuryOS", "Finance"],
-              ["masterOS", "MasterOS"],
             ] as const
           ).map(([key, label]) => {
             const current = workspaceColorFor(workspace.settings, key);
@@ -395,8 +394,8 @@ export function SettingsScreen() {
           </View>
           <Text style={{ color: theme.muted, fontSize: 12, marginBottom: 8 }}>
             {CAREER_IOS_ENABLED || CAREER_PAGE_ENABLED
-              ? "Home, School, and Career are free. Work, Finance and MasterOS need LifeOS Pro."
-              : "Home and School are free. Work, Finance and MasterOS need LifeOS Pro."}
+              ? "Home, School, and Career are free. Work and Finance need LifeOS Pro."
+              : "Home and School are free. Work and Finance need LifeOS Pro."}
           </Text>
           <View style={styles.settingRow}>
             <View style={styles.grow}>
@@ -497,36 +496,6 @@ export function SettingsScreen() {
               </View>
               <Feather name="chevron-right" size={18} color={theme.muted} />
             </Pressable>
-          ) : null}
-          <View style={[styles.divider, { backgroundColor: theme.border }]} />
-          <View style={styles.settingRow}>
-            <View style={styles.grow}>
-              <Text style={{ color: theme.text, fontWeight: "800" }}>MasterOS · Pro</Text>
-              <Text style={{ color: theme.muted, fontSize: 12 }}>
-                {isTablet ? "Teaching on iPad — native Hub, Teach, Whiteboard, Grade" : "iPad only · use web at /masteros on desktop"}
-              </Text>
-            </View>
-            <Switch
-              value={hubsUnlocked && workspace.settings.enableMasterOS !== false}
-              onValueChange={(value) => {
-                if (!hubsUnlocked && value) {
-                  Alert.alert("LifeOS Pro", "MasterOS is a Pro hub. Subscribe or redeem a promo to enable it.");
-                  navigation.navigate("WorkTab");
-                  return;
-                }
-                patchSettings({ enableMasterOS: value });
-              }}
-              trackColor={{ true: theme.accent }}
-            />
-          </View>
-          {hubsUnlocked && workspace.settings.enableMasterOS !== false && isTablet ? (
-            <View style={{ marginTop: 12 }}>
-              <ActionButton
-                label="Open MasterOS"
-                icon="book-open"
-                onPress={() => navigation.navigate("MasterOS")}
-              />
-            </View>
           ) : null}
         </Card>
 

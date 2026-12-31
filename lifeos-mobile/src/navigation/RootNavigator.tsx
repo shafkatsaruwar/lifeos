@@ -54,7 +54,6 @@ import { FinanceScreen } from "../screens/FinanceScreen";
 import { CAREER_PAGE_ENABLED } from "../lib/careerPage";
 import { ExecutiveHomeScreen } from "../screens/ExecutiveHomeScreen";
 import { KeptScreen } from "../screens/KeptScreen";
-import { MasterOSNavigator } from "./MasterOSNavigator";
 
 const Tab = createBottomTabNavigator();
 const NowStack = createNativeStackNavigator();
@@ -111,11 +110,6 @@ function NowStackNavigator() {
       <NowStack.Screen name="FocusEnforcerHistory" component={FocusEnforcerHistoryScreen} />
       <NowStack.Screen name="CareerPage" component={CareerPageScreen} />
       <NowStack.Screen name="ExecutiveHome" component={ExecutiveHomeScreen} />
-      <NowStack.Screen
-        name="MasterOS"
-        component={MasterOSNavigator}
-        options={{ presentation: "fullScreenModal", animation: "fade" }}
-      />
     </NowStack.Navigator>
   );
 }
@@ -130,11 +124,6 @@ function LifeStackNavigator() {
       <LifeStack.Screen name="ProjectDetail" component={ProjectDetailScreen} />
       <LifeStack.Screen name="ProjectsDirectory" component={ProjectsDirectoryScreen} />
       <LifeStack.Screen name="HubCollection" component={HubCollectionScreen} />
-      <LifeStack.Screen
-        name="MasterOS"
-        component={MasterOSNavigator}
-        options={{ presentation: "fullScreenModal", animation: "fade" }}
-      />
     </LifeStack.Navigator>
   );
 }

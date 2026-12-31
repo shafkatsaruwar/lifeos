@@ -64,13 +64,12 @@ describe("entitlement / promo", () => {
     expect(result.error).toMatch(/isn’t valid/i);
   });
 
-  it("treats Home/School as free and Work/Study Abroad/Treasury/Mastery as paid hubs", () => {
+  it("treats Home/School as free and Work/Study Abroad/Treasury as paid hubs", () => {
     expect(isPaidHub("Life")).toBe(false);
     expect(isPaidHub("School")).toBe(false);
     expect(isPaidHub("Work")).toBe(true);
     expect(isPaidHub("Study Abroad")).toBe(true);
     expect(isPaidHub("Treasury")).toBe(true);
-    expect(isPaidHub("Mastery")).toBe(true);
   });
 
   it("supports lifetime Pro without expiry", () => {
@@ -95,7 +94,6 @@ describe("entitlement / promo", () => {
       enableWorkOS: true,
       enableStudyAbroad: true,
       enableTreasuryOS: true,
-      enableMasterOS: true,
     };
     expect(isHubVisibleInNav("Life", legacyOn, now)).toBe(true);
     expect(isHubVisibleInNav("Home", legacyOn, now)).toBe(true);
@@ -104,7 +102,6 @@ describe("entitlement / promo", () => {
     expect(isHubVisibleInNav("Work", legacyOn, now)).toBe(false);
     expect(isHubVisibleInNav("Study Abroad", legacyOn, now)).toBe(false);
     expect(isHubVisibleInNav("Treasury", legacyOn, now)).toBe(false);
-    expect(isHubVisibleInNav("Mastery", legacyOn, now)).toBe(false);
 
     const entitled = { ...legacyOn, entitlement: grantLifetimeAccess("promo", now) };
     expect(isHubVisibleInNav("Work", entitled, now)).toBe(true);

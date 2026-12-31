@@ -24,7 +24,7 @@ type Props = {
   onClose?: () => void;
 };
 
-/** Full-screen paywall for paid hubs (Work, Mastery, etc.). Home + School stay free. */
+/** Full-screen paywall for paid hubs (Work, Finance). Home + School stay free. */
 export function PaywallGate({ onUnlock, onClose }: Props) {
   const { theme } = useLifeOS();
   const insets = useSafeAreaInsets();

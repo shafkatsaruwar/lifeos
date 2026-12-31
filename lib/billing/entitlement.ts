@@ -10,7 +10,7 @@ export const LIFEOS_LIFETIME_PROMO_CODE = "8904272998";
 export const PROMO_ACCESS_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** Hubs that require LifeOS Pro. Home (Life) and School stay free. */
-export const PAID_HUB_NAMES = ["Work", "Study Abroad", "Treasury", "Mastery"] as const;
+export const PAID_HUB_NAMES = ["Work", "Study Abroad", "Treasury"] as const;
 
 export type PaidHubName = (typeof PAID_HUB_NAMES)[number];
 
@@ -18,7 +18,6 @@ export const PAID_HUB_ENABLE_KEYS = [
   "enableWorkOS",
   "enableStudyAbroad",
   "enableTreasuryOS",
-  "enableMasterOS",
 ] as const;
 
 export type PaidHubEnableKey = (typeof PAID_HUB_ENABLE_KEYS)[number];
@@ -197,7 +196,6 @@ export function isHubVisibleInNav(
     enableCareerOS?: boolean;
     enableStudyAbroad?: boolean;
     enableTreasuryOS?: boolean;
-    enableMasterOS?: boolean;
   },
   now: Date = new Date(),
 ): boolean {
@@ -208,6 +206,5 @@ export function isHubVisibleInNav(
   if (name === "Work") return unlocked && options.enableWorkOS !== false;
   if (name === "Study Abroad") return unlocked && options.enableStudyAbroad !== false;
   if (name === "Treasury") return unlocked && options.enableTreasuryOS !== false;
-  if (name === "Mastery") return unlocked && options.enableMasterOS !== false;
   return true;
 }

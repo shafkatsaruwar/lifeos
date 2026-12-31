@@ -20,7 +20,6 @@ describe("settings environment defaults", () => {
     expect(merged.enableCareerOS).toBe(true);
     expect(merged.enableStudyAbroad).toBe(false);
     expect(merged.enableTreasuryOS).toBe(false);
-    expect(merged.enableMasterOS).toBe(false);
   });
 
   it("keeps legacy packs on for returning users with missing flags", () => {

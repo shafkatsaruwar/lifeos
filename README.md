@@ -26,7 +26,7 @@ See **[docs/STARTUP.md](./docs/STARTUP.md)** for the product walkthrough (Now, T
 | **New accounts** | **LifeOS** + **SchoolOS** only |
 | **Existing accounts** | Unchanged (whatever they already had) |
 
-Turn on Work, Study Abroad, Finance, or Mastery later under **Settings → Workspace**.
+Turn on Work, Study Abroad, or Finance later under **Settings → Workspace**.
 
 ## Setup for your own deploy
 

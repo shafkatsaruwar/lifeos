@@ -9,7 +9,6 @@ describe("captureCommands", () => {
   const commands = buildCaptureCommands({
     enableWorkOS: true,
     enableStudyAbroad: true,
-    enableMasterOS: true,
   });
 
   it("lists core and optional shortcuts", () => {
@@ -26,7 +25,6 @@ describe("captureCommands", () => {
         "/w proj",
         "/w meet",
         "/sa",
-        "/mos",
       ]),
     );
   });

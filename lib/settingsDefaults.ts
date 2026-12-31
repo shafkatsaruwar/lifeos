@@ -12,7 +12,6 @@ export const ENVIRONMENT_ENABLE_KEYS = [
   "enableCareerOS",
   "enableStudyAbroad",
   "enableTreasuryOS",
-  "enableMasterOS",
 ] as const;
 
 export type EnvironmentEnableKey = (typeof ENVIRONMENT_ENABLE_KEYS)[number];
@@ -28,7 +27,6 @@ export const NEW_USER_ENVIRONMENT_FLAGS: EnvironmentFlags = {
   enableCareerOS: true,
   enableStudyAbroad: false,
   enableTreasuryOS: false,
-  enableMasterOS: false,
 };
 
 /** Legacy: missing flags behaved as enabled. Keep that for returning accounts. */
@@ -39,7 +37,6 @@ export const LEGACY_ENVIRONMENT_FLAGS: EnvironmentFlags = {
   enableCareerOS: true,
   enableStudyAbroad: true,
   enableTreasuryOS: true,
-  enableMasterOS: true,
 };
 
 export type SettingsLike = Partial<EnvironmentFlags> & {

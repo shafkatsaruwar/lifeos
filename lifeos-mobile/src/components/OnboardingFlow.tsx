@@ -148,7 +148,6 @@ export function OnboardingFlow({ onFinished }: Props) {
     enableWorkOS: interests.has("work"),
     // New accounts start without optional packs; Settings can turn them on later.
     enableStudyAbroad: false,
-    enableMasterOS: false,
   });
 
   const goNextFromInterests = () => {

@@ -41,7 +41,6 @@ export const DEFAULT_WORKSPACE_COLORS = {
   career: "#0f766e",
   studyAbroad: "#0d9488",
   treasuryOS: "#47a47b",
-  masterOS: "#625af6",
 } as const;
 
 export function workspaceColorFor(

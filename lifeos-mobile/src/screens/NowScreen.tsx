@@ -117,10 +117,9 @@ export function NowScreen() {
   const showCaptureCommands = workspace.settings.showCaptureCommands !== false;
   const enableWorkOS = workspace.settings.enableWorkOS !== false;
   const enableStudyAbroad = workspace.settings.enableStudyAbroad !== false;
-  const enableMasterOS = workspace.settings.enableMasterOS !== false;
   const commands = useMemo(
-    () => buildCaptureCommands({ enableWorkOS, enableStudyAbroad, enableMasterOS }),
-    [enableWorkOS, enableStudyAbroad, enableMasterOS],
+    () => buildCaptureCommands({ enableWorkOS, enableStudyAbroad }),
+    [enableWorkOS, enableStudyAbroad],
   );
   const captureQuery = captureInput.startsWith("/") ? captureInput.trim().toLowerCase() : "";
   const filteredCommands = useMemo(() => {
@@ -186,7 +185,7 @@ export function NowScreen() {
   };
 
   const runCaptureCommand = (raw: string) => {
-    const action = resolveCaptureAction(raw, { enableWorkOS, enableStudyAbroad, enableMasterOS });
+    const action = resolveCaptureAction(raw, { enableWorkOS, enableStudyAbroad });
     if (action.type === "none") return false;
     if (action.type === "insertPrefix") {
       setCaptureInput(action.text);
@@ -231,10 +230,6 @@ export function NowScreen() {
           break;
         case "spaces":
           navigation.navigate("LifeTab", { screen: "ProjectsDirectory" });
-          break;
-        case "masteros":
-          if (isTablet) navigation.navigate("MasterOS");
-          else Alert.alert("MasterOS", "MasterOS is available on iPad and at lifeos web /masteros.");
           break;
         case "executive":
           navigation.navigate("ExecutiveHome");
@@ -614,7 +609,6 @@ export function NowScreen() {
             <Text style={[styles.captureHint, { color: theme.muted }]}>
               /t · /tm · /asg · /break · /focus · /clock
               {enableWorkOS ? " · /w task" : ""}
-              {enableMasterOS ? " · /mos" : ""}
             </Text>
             {showSuggestions ? (
               <View style={[styles.captureSuggestions, { borderColor: theme.border, backgroundColor: theme.surface }]}>
