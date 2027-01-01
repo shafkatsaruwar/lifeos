@@ -108,6 +108,12 @@ export function resolveTheme(dark: boolean, accent?: string): Theme {
   };
 }
 
+/** "A Cup of Sabr" is soft green and warm white, whatever color the rest of the app is. */
+export function sabrTheme(dark: boolean): Theme {
+  const olive = resolveTheme(dark, "#4F623B");
+  return dark ? olive : { ...olive, surface: "#FFFEFA", soft: "#F0F1E1" };
+}
+
 // Web's section-icon accent families (used for dashboard card icon chips, badges, etc).
 export const ACCENTS = {
   violet: "#665DF6",

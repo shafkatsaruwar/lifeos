@@ -26,10 +26,12 @@ export async function biometricName(): Promise<string | null> {
   }
 }
 
-export async function biometricCheck(): Promise<boolean> {
+// No phone passcode as a backup: someone you lent your phone to may know it. The PIN is the backup.
+const FINANCE = { promptMessage: "Open Finance", cancelLabel: "Use PIN", disableDeviceFallback: true, fallbackLabel: "" };
+
+export async function biometricCheck(words: import("expo-local-authentication").LocalAuthenticationOptions = FINANCE): Promise<boolean> {
   try {
-    // No phone passcode as a backup: someone you lent your phone to may know it. The PIN is the backup.
-    return Boolean((await api()?.authenticateAsync({ promptMessage: "Open Finance", cancelLabel: "Use PIN", disableDeviceFallback: true, fallbackLabel: "" }))?.success);
+    return Boolean((await api()?.authenticateAsync(words))?.success);
   } catch {
     return false;
   }
