@@ -1,4 +1,4 @@
-import { applyPatch, hoursText, normalizeFinance, paycheck, paycheckText, payForm, payPeriods, payShifts, readPay, stubForm, taxText, type Pay } from "@/lib/finance";
+import { applyPatch, hoursText, normalizeFinance, paycheck, paycheckText, payForm, payPeriods, payShifts, readPay, stubForm, taxText, weekOfHours, type Pay } from "@/lib/finance";
 
 const today = "2027-01-01"; // a Friday
 const pay: Pay = { rate: 1750, lag: 6, lunches: [0, 30, 30, 30] };
@@ -62,6 +62,14 @@ it("pays time and a half over 40, one week at a time", () => {
   const day = (key: string) => ({ id: key, day: key, start: "", end: "", minutes: 600, lunch: 0 });
   const heavy = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"].map(day);
   expect(paycheck(pay, two, [...heavy, day("2026-12-28")])).toMatchObject({ minutes: 3600, overtime: 600, gross: 1750 * 65 });
+});
+
+it("says what a number of hours a week would bring in", () => {
+  expect(weekOfHours(pay, "32")).toEqual({ week: { minutes: 1920, overtime: 0, gross: 56000, net: 47040 }, month: 203840 });
+  expect(weekOfHours(pay, "42")!.week).toMatchObject({ overtime: 120, gross: 1750 * 43 });
+  expect(weekOfHours(pay, "22.5")!.week.gross).toBe(39375);
+  expect(weekOfHours(pay, "0")!.week.net).toBe(0);
+  expect(["", ".", "abc", "-5", "101"].map((typed) => weekOfHours(pay, typed))).toEqual([null, null, null, null, null]);
 });
 
 it("sets up in a couple of taps, payday included", () => {

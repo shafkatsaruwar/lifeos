@@ -236,7 +236,8 @@
 .fin-shifts legend{padding:0 6px;font-weight:700}
 .fin-shifts label,.fin-shifts>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:54px}
 .fin-shifts label{cursor:pointer}
-.fin-shifts input{width:20px;height:20px;accent-color:var(--accent)}
+.fin-shifts input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.fin .fin-hours{width:96px;min-height:52px;border:1px solid var(--line);border-radius:16px;background:var(--canvas);font-size:26px;font-weight:700;text-align:center}
 .fin-shifts span{flex:1;min-width:0;font-weight:650}
 .fin-shifts small{display:block;font-weight:400;color:var(--muted)}
 .fin-shifts>div .fin-quiet{min-width:44px;min-height:44px;padding:0 11px}
