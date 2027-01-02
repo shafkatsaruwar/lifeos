@@ -47,6 +47,11 @@ export function navigateFromNotification(payload: Partial<NotifPayload> | null |
     }
   }
 
+  if (category === "noSpend" && id) {
+    navigationRef.navigate("FinanceTab" as never, { stopAt: id, stopKey: Date.now() } as never);
+    return;
+  }
+
   if (category === "money") {
     navigationRef.navigate("FinanceTab" as never);
     return;

@@ -9,7 +9,8 @@ import type { Task } from "../types";
 import { ActionButton, SegmentedControl } from "./UI";
 
 type TaskPlace = NonNullable<Task["place"]>;
-type Props = { place?: TaskPlace; onPick: (place: TaskPlace) => void; onClose: () => void };
+/** `noSpend` picks a place to keep your money away from, instead of one for a task. */
+type Props = { place?: TaskPlace; noSpend?: boolean; onPick: (place: TaskPlace) => void; onClose: () => void };
 
 /** Pick a place you've saved, or save a new one by standing there or typing its address. */
 export function PlaceSheet(props: Props) {
@@ -18,7 +19,7 @@ export function PlaceSheet(props: Props) {
   return <Sheet {...props} places={places} />;
 }
 
-function Sheet({ place, places, onPick, onClose }: Props & { places: Place[] }) {
+function Sheet({ place, noSpend, places, onPick, onClose }: Props & { places: Place[] }) {
   const { theme, workspace } = useLifeOS();
   const unknown = place && !findPlace(places, place.name) ? place.name : "";
   const [on, setOn] = useState<TaskPlace["on"]>(place?.on ?? "arrive");
@@ -29,7 +30,7 @@ function Sheet({ place, places, onPick, onClose }: Props & { places: Place[] }) 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const prefs = resolveNotificationPrefs(workspace.settings);
-  const quiet = !prefs.enabled || !prefs.tasks;
+  const quiet = !prefs.enabled || !(noSpend ? prefs.money : prefs.tasks);
 
   const pick = (picked: string) => {
     onPick({ name: picked, on });
@@ -60,7 +61,7 @@ function Sheet({ place, places, onPick, onClose }: Props & { places: Place[] }) 
     pick(typed);
   };
   const forget = (item: Place) =>
-    Alert.alert(`Forget ${item.name}?`, "Tasks set to it stay, but they won't buzz there.", [
+    Alert.alert(`Forget ${item.name}?`, "Nothing will buzz there anymore. Tasks set to it stay.", [
       { text: "Keep it", style: "cancel" },
       { text: "Forget it", style: "destructive", onPress: () => void forgetPlace(item.name) },
     ]);
@@ -69,15 +70,15 @@ function Sheet({ place, places, onPick, onClose }: Props & { places: Place[] }) 
 
   const body = placesNeedBuild() ? (
     <>
-      <Text style={muted}>This needs the newest LifeOS from TestFlight. An update can&apos;t add it. Your task is saved, and it&apos;ll start working once you have that version.</Text>
+      <Text style={muted}>This needs the newest LifeOS from TestFlight. An update can&apos;t add it.{noSpend ? "" : " Your task is saved, and it'll start working once you have that version."}</Text>
       <ActionButton label="Got it" onPress={onClose} />
     </>
   ) : (
     <>
-      <SegmentedControl value={on} onChange={setOn} options={[{ key: "arrive", label: "When I get there" }, { key: "leave", label: "When I leave" }]} />
+      {noSpend ? null : <SegmentedControl value={on} onChange={setOn} options={[{ key: "arrive", label: "When I get there" }, { key: "leave", label: "When I leave" }]} />}
       {adding ? (
         <>
-          <TextInput accessibilityLabel="Name of the place" value={name} onChangeText={setName} placeholder="Name it. Work, home, gym…" placeholderTextColor={theme.muted} maxLength={40} style={input} />
+          <TextInput accessibilityLabel="Name of the place" value={name} onChangeText={setName} placeholder={noSpend ? "Name it. Target, Sephora…" : "Name it. Work, home, gym…"} placeholderTextColor={theme.muted} maxLength={40} style={input} />
           <ActionButton label="I'm here right now" icon="navigation" quiet disabled={busy} onPress={() => void locate(whereIAm, "Couldn't find where you are. Try again near a window, or type the address.")} />
           <View style={styles.find}>
             <TextInput accessibilityLabel="Address" value={address} onChangeText={setAddress} placeholder="Or type the address" placeholderTextColor={theme.muted} returnKeyType="search" onSubmitEditing={() => address.trim() && void locate(() => findAddress(address.trim()), "Couldn't find that address. Add the city.")} style={[input, { flex: 1, minWidth: 0 }]} />
@@ -123,7 +124,7 @@ function Sheet({ place, places, onPick, onClose }: Props & { places: Place[] }) 
           </Pressable>
         </View>
       )}
-      {quiet ? <Text style={muted}>Reminder alerts are off in LifeOS Settings, so this won&apos;t buzz yet.</Text> : null}
+      {quiet ? <Text style={muted}>{noSpend ? "Money" : "Reminder"} alerts are off in LifeOS Settings, so this won&apos;t buzz yet.</Text> : null}
       <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 18 }}>Addresses stay on this phone. LifeOS can&apos;t see where you are when it&apos;s closed. Your iPhone does the watching.</Text>
       <View style={{ flexDirection: "row", gap: 10 }}>
         <ActionButton label="Cancel" quiet onPress={onClose} />
@@ -136,7 +137,7 @@ function Sheet({ place, places, onPick, onClose }: Props & { places: Place[] }) 
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.backdrop}>
         <ScrollView keyboardShouldPersistTaps="handled" bounces={false} style={[styles.card, { backgroundColor: theme.surface }]} contentContainerStyle={styles.inside}>
-          <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 19, fontWeight: "800" }}>{unknown && adding ? `Where's ${unknown}?` : "Remind me at a place"}</Text>
+          <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 19, fontWeight: "800" }}>{unknown && adding ? `Where's ${unknown}?` : noSpend ? "No spending at" : "Remind me at a place"}</Text>
           {body}
         </ScrollView>
       </KeyboardAvoidingView>
