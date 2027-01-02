@@ -15,6 +15,7 @@ import { useLifeOS } from "../lib/LifeOSContext";
 import { CAREER_IOS_ENABLED } from "../lib/careerFlag";
 import { houseColors, skyName, useMinute } from "../lib/house";
 import { useLayout } from "../lib/layout";
+import { sabrTheme } from "../lib/theme";
 import { PhoneTabBar } from "./PhoneTabBar";
 
 const PILL_H = 64;
@@ -31,7 +32,7 @@ function isHidden(options: BottomTabBarProps["descriptors"][string]["options"]) 
  * Pressable + RN Animated only (no Reanimated worklets).
  */
 export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
-  const { theme: appTheme, workspace } = useLifeOS();
+  const { theme: appTheme, dark, workspace } = useLifeOS();
   const insets = useSafeAreaInsets();
   const { isTablet } = useLayout();
   const reduceMotion = Boolean(workspace.settings.reduceMotion);
@@ -47,7 +48,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
   const house = houseColors(skyName(useMinute()), workspace.settings.accent);
   const theme = atHouse
     ? { ...appTheme, bg: house.ground, border: house.barBorder, surface: house.bar, soft: house.barOn, accent: house.barOnInk, muted: house.barOff, text: house.text }
-    : appTheme;
+    : activeRoute?.name === "SabrTab" ? sabrTheme(dark) : appTheme;
   const activeHidden = Boolean(activeKey) && !visible.some((route) => route.key === activeKey);
   const activeIndex = Math.max(
     0,

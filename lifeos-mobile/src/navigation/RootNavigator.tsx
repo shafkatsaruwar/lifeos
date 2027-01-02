@@ -50,6 +50,10 @@ import { FocusEnforcerSessionScreen } from "../screens/FocusEnforcerSessionScree
 import { FocusEnforcerHistoryScreen } from "../screens/FocusEnforcerHistoryScreen";
 import { IS_IPHONE } from "../lib/openSettings";
 import { CareerPageScreen } from "../screens/CareerPageScreen";
+import { SabrHomeScreen } from "../screens/SabrHomeScreen";
+import { SabrSectionScreen } from "../screens/SabrSectionScreen";
+import { useIsOwner } from "../lib/owner";
+import { SabrProvider } from "../lib/useSabr";
 import { FinanceScreen } from "../screens/FinanceScreen";
 import { CAREER_PAGE_ENABLED } from "../lib/careerPage";
 import { ExecutiveHomeScreen } from "../screens/ExecutiveHomeScreen";
@@ -67,6 +71,7 @@ const LibraryStack = createNativeStackNavigator();
 const SchoolStack = createNativeStackNavigator();
 const WorkStack = createNativeStackNavigator();
 const CareerStack = createNativeStackNavigator();
+const SabrStack = createNativeStackNavigator();
 
 /** Feather stroke icons — lighter and less boxy than filled Ionicons squares. */
 const TAB_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
@@ -77,6 +82,7 @@ const TAB_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
   CalendarTab: "calendar",
   KeptTab: "bookmark",
   LifeTab: "home",
+  SabrTab: "coffee",
   SchoolTab: "award",
   WorkTab: "briefcase",
   CareerTab: "target",
@@ -125,6 +131,21 @@ function LifeStackNavigator() {
       <LifeStack.Screen name="ProjectsDirectory" component={ProjectsDirectoryScreen} />
       <LifeStack.Screen name="HubCollection" component={HubCollectionScreen} />
     </LifeStack.Navigator>
+  );
+}
+
+/** "A Cup of Sabr". Only the owner's account gets this tab. */
+function SabrStackNavigator() {
+  const screenOptions = useStackScreenOptions();
+  return (
+    <SabrProvider>
+      <SabrStack.Navigator screenOptions={screenOptions}>
+        <SabrStack.Screen name="SabrHome" component={SabrHomeScreen} />
+        <SabrStack.Screen name="SabrSection" component={SabrSectionScreen} />
+        <SabrStack.Screen name="TaskDetail" component={TaskDetailScreen} />
+        <SabrStack.Screen name="ProjectDetail" component={ProjectDetailScreen} />
+      </SabrStack.Navigator>
+    </SabrProvider>
   );
 }
 
@@ -288,7 +309,7 @@ function navigateAfterOnboarding(dest: OnboardingDestination) {
 }
 
 export function RootNavigator() {
-  const { theme, dark, workspace, updateSettings, onboardingReplay, clearOnboardingReplay } = useLifeOS();
+  const { theme, dark, user, workspace, updateSettings, onboardingReplay, clearOnboardingReplay } = useLifeOS();
   const { isTablet } = useLayout();
   const pendingDest = useRef<OnboardingDestination | null>(null);
   const migrated = useRef(false);
@@ -330,6 +351,7 @@ export function RootNavigator() {
   // Never register CareerTab if the screen module failed to load (OTA-safe).
   const careerReady = isCareerHubAvailable();
   const showCareerPage = CAREER_PAGE_ENABLED && isHubVisibleInNav("Career", settings);
+  const owner = useIsOwner(user.email);
   // "Treasury" is the name Finance has in saved settings.
   const showFinance = isHubVisibleInNav("Treasury", settings);
   const linking = buildLinking({ includeCareer: careerReady });
@@ -414,6 +436,7 @@ export function RootNavigator() {
                 : { display: "none", width: 0, height: 0, minWidth: 0, flex: 0, padding: 0 },
             }}
           />
+          {owner ? <Tab.Screen name="SabrTab" component={SabrStackNavigator} options={{ title: "A Cup of Sabr", tabBarLabel: "Sabr" }} /> : null}
           <Tab.Screen
             name="SchoolTab"
             component={SchoolStackNavigator}
