@@ -15,10 +15,11 @@ import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
   isRate, monthsOut, owedOn, parseMoney, PLAN_MONTHS, PLAN_REPEATS, planFor, planLine, planProgress, planWords, readPlan, savePlan, startPlan, stopPlan,
+  EXTRA_HOURS, hoursText, paycheck, paycheckText, payForm, payPeriods, payShifts, shiftText, stubForm, taxText,
   accountForm, addMonths, billForm, BubbleField, categoryForm, clearPending, debtForm, formatMoney, LOG_ANYWAY, notEnough, oneLine, overBudget, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
   overview, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, quietReason, readTap, readTrends, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
   TAP_KINDS, transactionView, treasuryCategories, waitingSlices,
-  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type PinTask, type PlanDraft, type ReviewRow, type Short, type Slice, type Warning, type StatementRow, type Tap, type Transaction, type Values,
+  type Account, type BillDue, type FinanceData, type FinanceIcon, type FinancePatch, type Form, type Pay, type PinTask, type PlanDraft, type ReviewRow, type Short, type Slice, type Warning, type StatementRow, type Tap, type Transaction, type Values,
 } from "@/lib/finance";
 
 type Tab = "overview" | "transactions" | "plan";
@@ -296,7 +297,7 @@ function ImportDialog({ data, onSave, onClose }: { data: FinanceData; onSave: (p
   );
 }
 
-export function FinanceDashboard({ user }: { user: { uid: string; email: string | null; displayName?: string | null } | null }) {
+export function FinanceDashboard({ user, calendar }: { calendar: Parameters<typeof payShifts>[0]; user: { uid: string; email: string | null; displayName?: string | null } | null }) {
   // Without a database (local test login) the page still works, but keeps nothing.
   const uid = user && getClientDatabase() ? user.uid : null;
   const { data, status, error, save } = useFinance(uid);
@@ -370,7 +371,7 @@ export function FinanceDashboard({ user }: { user: { uid: string; email: string 
         <>
           {tab === "overview" ? <Overview data={data} view={view} today={today} open={setForm} save={save} plan={setPlanning} goPlan={() => setTab("plan")} goActivity={() => setTab("transactions")} onImport={() => setImporting(true)} /> : null}
           {tab === "transactions" ? <Transactions data={data} today={today} open={setForm} save={save} onImport={() => (hasAccounts ? setImporting(true) : setForm(accountForm(data, today)))} /> : null}
-          {tab === "plan" ? <Plan data={data} today={today} open={setForm} save={save} plan={setPlanning} treasury={treasury} onOpenTreasury={() => setShowTreasury(true)} onPin={setPinTask} /> : null}
+          {tab === "plan" ? <Plan data={data} today={today} open={setForm} save={save} plan={setPlanning} treasury={treasury} calendar={calendar} onOpenTreasury={() => setShowTreasury(true)} onPin={setPinTask} /> : null}
         </>
       ) : null}
       {tapping ? (
@@ -676,6 +677,83 @@ function PlanDialog({ data, today, account, save, onClose }: { data: FinanceData
 }
 
 /** Leans the way it's pulled. */
+/** About what the next check will be, from the shifts on your calendar. */
+function PaycheckPanel({ data, today, open, calendar }: Pick<PageProps, "data" | "today" | "open"> & { calendar: Parameters<typeof payShifts>[0] }) {
+  const [showing, setShowing] = useState(false);
+  const { pay, payday } = data.settings;
+  if (!pay || !payday) {
+    return (
+      <Panel title="Next paycheck" action={<button type="button" className="fin-link" onClick={() => open(payForm(today, data.settings))}>Set up</button>}>
+        <p className="fin-empty">Say what you make an hour. It counts the shifts on your calendar and does the rest.</p>
+      </Panel>
+    );
+  }
+  const [next] = payPeriods(payday, pay, today);
+  const check = paycheck(pay, next, payShifts(calendar, next, pay));
+  const swap = (form: Form) => {
+    setShowing(false);
+    open(form);
+  };
+  return (
+    <Panel title="Next paycheck">
+      <ul className="fin-list">
+        <li>
+          <button type="button" onClick={() => setShowing(true)}>
+            <span><strong>{check.minutes ? `About ${formatMoney(check.net)}` : "Add your hours"}</strong><small>{dayLabel(next.payday)} · {hoursText(check.minutes)}</small></span>
+            <ChevronRight size={18} aria-hidden />
+          </button>
+        </li>
+      </ul>
+      {showing ? <PaycheckDialog pay={pay} payday={payday} today={today} calendar={calendar} onPay={() => swap(payForm(today, data.settings))} onStub={() => swap(stubForm(pay))} onClose={() => setShowing(false)} /> : null}
+    </Panel>
+  );
+}
+
+function PaycheckDialog({ pay, payday, today, calendar, onPay, onStub, onClose }: { pay: Pay; payday: NonNullable<FinanceData["settings"]["payday"]>; today: string; calendar: Parameters<typeof payShifts>[0]; onPay: () => void; onStub: () => void; onClose: () => void }) {
+  const periods = payPeriods(payday, pay, today);
+  const [which, setWhich] = useState(periods[0].payday);
+  const [out, setOut] = useState<string[]>([]);
+  const [extra, setExtra] = useState(0);
+  const period = periods.find((item) => item.payday === which) ?? periods[0];
+  const shifts = payShifts(calendar, period, pay);
+  const check = paycheck(pay, period, shifts.filter((shift) => !out.includes(shift.id)), extra);
+  return (
+    <Dialog title="You should take home about" onClose={onClose}>
+      <div className="fin-tap">
+        <div className="fin-choices" role="group" aria-label="Payday">
+          {periods.map((item) => <button key={item.payday} type="button" className="fin-choice" aria-pressed={item.payday === period.payday} onClick={() => { setWhich(item.payday); setExtra(0); }}>{dayLabel(item.payday)}</button>)}
+        </div>
+        <div className="fin-tap-amount" aria-live="polite" aria-label={`About ${formatMoney(check.net)}`}>{formatMoney(check.net)}</div>
+        <p>{paycheckText(pay, check)}</p>
+        <fieldset className="fin-shifts">
+          <legend>{dayLabel(period.from)} to {dayLabel(period.to)}</legend>
+          {shifts.map((shift) => (
+            <label key={shift.id}>
+              <input type="checkbox" checked={!out.includes(shift.id)} onChange={(event) => setOut(event.target.checked ? out.filter((item) => item !== shift.id) : [...out, shift.id])} />
+              <span>{dayLabel(shift.day)}<small>{shiftText(shift)}{shift.lunch ? ` · ${shift.lunch} min lunch` : ""}</small></span>
+              <b>{hoursText(shift.minutes)}</b>
+            </label>
+          ))}
+          <small>{shifts.length ? "Not working one? Uncheck it." : "No shifts on your calendar for these days. Add your hours here."}</small>
+          <div>
+            <span>{extra ? `${hoursText(extra)}${shifts.length ? " extra" : ""}` : shifts.length ? "Extra hours" : "Your hours"}</span>
+            <button type="button" className="fin-quiet" aria-label="Half an hour less" disabled={!extra} onClick={() => setExtra(extra - 30)}>−</button>
+            <button type="button" className="fin-quiet" aria-label="Half an hour more" onClick={() => setExtra(extra + 30)}>+</button>
+          </div>
+          <div>
+            {EXTRA_HOURS.map((hours) => <button key={hours} type="button" className="fin-quiet" aria-label={`${hours} hours more`} onClick={() => setExtra(extra + hours * 60)}>+{hours} hr</button>)}
+          </div>
+        </fieldset>
+        <small>{taxText(pay)} This is an estimate. It isn&apos;t in safe to spend until it lands.</small>
+        <div className="fin-choices">
+          <button type="button" className="fin-quiet" onClick={onStub}>{pay.keep ? "Update from a pay stub" : "Use my last pay stub"}</button>
+          <button type="button" className="fin-quiet" onClick={onPay}>Change my pay</button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 function DeckCard({ style, ...props }: HTMLMotionProps<"div">) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-520, 0, 520], [-20, 0, 20]);
@@ -1136,7 +1214,7 @@ function Transactions({ data, today, open, save, onImport }: PageProps & { onImp
   );
 }
 
-function Plan({ data, today, open, save, plan, treasury, onOpenTreasury, onPin }: PageProps & { plan: (account: Account) => void; treasury: unknown; onOpenTreasury: () => void; onPin: (task: PinTask) => void }) {
+function Plan({ data, today, open, save, plan, treasury, calendar, onOpenTreasury, onPin }: PageProps & { calendar: Parameters<typeof payShifts>[0]; plan: (account: Account) => void; treasury: unknown; onOpenTreasury: () => void; onPin: (task: PinTask) => void }) {
   const month = monthOf(today);
   const categories = data.categories.filter((category) => !category.archived);
   const bills = data.bills.filter((bill) => !bill.archived && !bill.plan);
@@ -1195,6 +1273,7 @@ function Plan({ data, today, open, save, plan, treasury, onOpenTreasury, onPin }
           <Panel title="Payday" action={<button type="button" className="fin-link" onClick={() => open(paydayForm(today, data.settings.payday))}>{payday ? "Change" : "Set"}</button>}>
             <p className="fin-empty">{payday && data.settings.payday ? `Next one is ${dayLabel(payday)}. ${REPEAT_LABELS[data.settings.payday.repeat]}.` : "Not set. Safe to spend plans for the next 30 days until it is."}</p>
           </Panel>
+          <PaycheckPanel data={data} today={today} open={open} calendar={calendar} />
           <Panel title="Paying it off" action={<AddButton label="What you owe" onClick={() => open(debtForm(data, today))} />}>
             {debts.length ? (
               <ul className="fin-list">

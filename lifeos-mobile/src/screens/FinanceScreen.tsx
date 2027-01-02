@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LockedFinance, PinEntry, useFinanceLock } from "../components/finance/FinanceLock";
 import { FinanceForm, FinanceSheet } from "../components/finance/FinanceSheet";
 import { PlanSheet } from "../components/finance/PlanSheet";
+import { PaycheckSheet } from "../components/finance/PaycheckSheet";
 import { TapSheet, type TapStart } from "../components/finance/TapSheet";
 import { StatementImport } from "../components/finance/StatementImport";
 import { useFloatingTabBarContentPadding } from "../components/FloatingTabBar";
@@ -26,12 +27,18 @@ import {
   dropRecord,
   formatMoney,
   HEALTH_TEXT,
+  hoursText,
   KIND_LABELS,
   markBillRecorded,
   monthOf,
   monthStart,
   nextPayday,
   overview,
+  paycheck,
+  payForm,
+  payPeriods,
+  payShifts,
+  stubForm,
   LOG_ANYWAY,
   notEnough,
   oneLine,
@@ -464,6 +471,7 @@ function Overview({ data, today, open, tap, plan, save, view, goPlan, goActivity
   const unplanned = accounts.filter((account) => owedOn(data, account, today) && !planFor(data, account.id));
   const steps = [
     { done: safe.hasPayday, label: "Say when payday is", go: () => open(paydayForm(today)) },
+    { done: Boolean(data.settings.pay), label: "Work out your next paycheck", go: () => open(payForm(today, data.settings)) },
     { done: data.bills.some((bill) => !bill.plan), label: "Add your rent or a bill", go: () => open(billForm(data, today)) },
     { done: data.categories.length > 0, label: "Pick your spending categories", go: () => { save(starterCategories()); goPlan(); } },
     { done: !unplanned.length, label: unplanned.length === 1 ? `Plan how to pay off ${unplanned[0].name}` : "Plan how to pay off what you owe", go: () => (unplanned.length === 1 ? plan(unplanned[0]) : goPlan()) },
@@ -536,6 +544,8 @@ function Overview({ data, today, open, tap, plan, save, view, goPlan, goActivity
       )}
 
       {steps.length ? <Panel title={setup ? "Then these" : "Make it more accurate"}>{steps.map((step) => <Row key={step.label} title={step.label} onPress={step.go} />)}</Panel> : null}
+
+      {!setup && data.settings.pay && data.settings.payday ? <PaycheckPanel data={data} today={today} open={open} /> : null}
 
       {data.bills.length ? (
         <Panel title="Coming up" action="Add bill" onAction={() => open(billForm(data, today))}>
@@ -646,6 +656,33 @@ function Transactions({ data, today, open, save, onImport }: PageProps & { onImp
 }
 
 /** One PIN for every device. Face ID is a choice for this phone only. */
+/** About what the next check will be. Opens the shifts behind it. */
+function PaycheckPanel({ data, today, open }: Pick<PageProps, "data" | "today" | "open">) {
+  const { workspace } = useLifeOS();
+  const [showing, setShowing] = useState(false);
+  const { pay, payday } = data.settings;
+  if (!pay || !payday) {
+    return (
+      <Panel title="Next paycheck" action="Set up" onAction={() => open(payForm(today, data.settings))}>
+        <Note>Say what you make an hour. It counts the shifts on your calendar and does the rest.</Note>
+      </Panel>
+    );
+  }
+  const [next] = payPeriods(payday, pay, today);
+  const check = paycheck(pay, next, payShifts(workspace.calendar, next, pay));
+  // iOS drops a sheet that opens while another is still closing.
+  const swap = (form: Form) => {
+    setShowing(false);
+    setTimeout(() => open(form), SHEET_SWAP_MS);
+  };
+  return (
+    <Panel title="Next paycheck">
+      <Row title={check.minutes ? `About ${formatMoney(check.net)}` : "Add your hours"} detail={`${dayLabel(next.payday)} · ${hoursText(check.minutes)}`} onPress={() => setShowing(true)} />
+      {showing ? <PaycheckSheet pay={pay} payday={payday} today={today} onPay={() => swap(payForm(today, data.settings))} onStub={() => swap(stubForm(pay))} onClose={() => setShowing(false)} /> : null}
+    </Panel>
+  );
+}
+
 function LockPanel({ data, onPin }: { data: FinanceData; onPin: (task: PinTask) => void }) {
   const { theme } = useLifeOS();
   const warm = theme.accent;
@@ -692,6 +729,7 @@ function Plan({ data, today, open, plan, save, onPin }: PageProps & { onPin: (ta
       <Panel title="Payday" action={payday ? "Change" : "Set"} onAction={() => open(paydayForm(today, data.settings.payday))}>
         <Note>{payday && data.settings.payday ? `Next one is ${dayLabel(payday)}. ${REPEAT_LABELS[data.settings.payday.repeat]}.` : "Not set. Safe to spend plans for the next 30 days until it is."}</Note>
       </Panel>
+      <PaycheckPanel data={data} today={today} open={open} />
       <Panel title="Paying it off" action="Add" onAction={() => open(debtForm(data, today))}>
         {debts.map((account) => {
           const bill = planFor(data, account.id);
