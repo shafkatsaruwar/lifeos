@@ -11,12 +11,8 @@ export type Pay = {
   rate: number;
   /** Days between the last day a check covers and payday. */
   lag: number;
-  /** Unpaid minutes on a shift over 6 hours. A saved slip for that day wins over all of these. */
-  lunch: number;
-  /** On a shift up to 6 hours. None unless it's set. */
-  lunchShort?: number;
-  /** On a shift over 8 hours. Same as `lunch` unless it's set. */
-  lunchLong?: number;
+  /** Unpaid minutes for each of LUNCH_SHIFTS. A saved slip for that day wins over these. */
+  lunches: number[];
   /** How much of each $100 you keep, in cents, from your last stub. */
   keep?: number;
 };
@@ -28,15 +24,20 @@ export type PayPeriod = { payday: string; from: string; to: string };
 /** Until a stub says otherwise. Close for an hourly job, but it's a guess. */
 export const USUAL_KEEP = 8400;
 const WEEK_MINUTES = 40 * 60;
+/** Longer shifts get longer lunches. Each one starts at this many hours. */
+const LUNCH_SHIFTS = [
+  { from: 0, label: "Under 6 hours", usual: 0 },
+  { from: 6, label: "6 to under 7 hours", usual: 30 },
+  { from: 7, label: "7 to under 10 hours", usual: 45 },
+  { from: 10, label: "10 hours or more", usual: 60 },
+];
 const LUNCHES = [0, 30, 45, 60];
 const LUNCH_OPTIONS = LUNCHES.map((minutes) => ({ value: String(minutes), label: minutes === 0 ? "None" : minutes === 60 ? "1 hour" : `${minutes} min` }));
-const usualLunch = (pay: Pay, length: number) => (length > 8 * 60 ? (pay.lunchLong ?? pay.lunch) : length > 6 * 60 ? pay.lunch : (pay.lunchShort ?? 0));
+const usualLunch = (pay: Pay, length: number) => pay.lunches[LUNCH_SHIFTS.filter((shift) => length >= shift.from * 60).length - 1];
 
 export const readPay = (raw: any): Pay | undefined =>
   Number.isInteger(raw?.rate) && raw.rate > 0 && Number.isInteger(raw.lag) && raw.lag >= 0 && raw.lag <= 31
-    ? { rate: raw.rate, lag: raw.lag, lunch: LUNCHES.includes(raw.lunch) ? raw.lunch : 0,
-        ...(LUNCHES.includes(raw.lunchShort) ? { lunchShort: raw.lunchShort } : {}), ...(LUNCHES.includes(raw.lunchLong) ? { lunchLong: raw.lunchLong } : {}),
-         ...(Number.isInteger(raw.keep) && raw.keep > 0 && raw.keep <= 10000 ? { keep: raw.keep } : {}) }
+    ? { rate: raw.rate, lag: raw.lag, lunches: LUNCH_SHIFTS.map(({ usual }, index) => (LUNCHES.includes(raw.lunches?.[index]) ? raw.lunches[index] : usual)), ...(Number.isInteger(raw.keep) && raw.keep > 0 && raw.keep <= 10000 ? { keep: raw.keep } : {}) }
     : undefined;
 
 /** Most jobs close the week on a Saturday and pay after. */
@@ -113,7 +114,7 @@ export function payForm(today: string, settings: Pick<FinanceSettings, "pay" | "
   return {
     title: "Your pay",
     submitLabel: "Save",
-    initial: { rate: pay ? moneyInput(pay.rate) : "", date: today, repeat: "weekly", lunchShort: String(pay?.lunchShort ?? 0), lunch: String(pay?.lunch ?? 30), lunchLong: String(pay?.lunchLong ?? pay?.lunch ?? 30), to: next ? addDays(next, -(pay?.lag ?? usualLag(next))) : "" },
+    initial: { rate: pay ? moneyInput(pay.rate) : "", date: today, repeat: "weekly", ...Object.fromEntries(LUNCH_SHIFTS.map(({ usual }, index) => [`lunch${index}`, String(pay?.lunches[index] ?? usual)])), to: next ? addDays(next, -(pay?.lag ?? usualLag(next))) : "" },
     fields: [
       { key: "rate", label: "What do you make an hour?", type: "money", hint: "Before taxes." },
       ...(payday
@@ -122,10 +123,14 @@ export function payForm(today: string, settings: Pick<FinanceSettings, "pay" | "
             { key: "date", label: "When's your next payday?", type: "date" },
             { key: "repeat", label: "How often?", type: "choice", options: [{ value: "weekly", label: "Every week" }, { value: "biweekly", label: "Every 2 weeks" }, { value: "monthly", label: "Every month" }] },
           ] as Form["fields"])),
-      { key: "lunchShort", label: "Unpaid lunch, shifts up to 6 hours", type: "choice", options: LUNCH_OPTIONS },
-      { key: "lunch", label: "Over 6, up to 8 hours", type: "choice", options: LUNCH_OPTIONS },
-      { key: "lunchLong", label: "Over 8 hours", type: "choice", options: LUNCH_OPTIONS, hint: "If you saved a work slip that day, it uses that lunch instead." },
       ...(next ? ([{ key: "to", label: "Last day your next check covers", type: "date", hint: "It's on your pay stub, usually as “period ending”." }] as Form["fields"]) : []),
+      ...LUNCH_SHIFTS.map(({ label }, index) => ({
+        key: `lunch${index}`,
+        label: index ? label : `Unpaid lunch: ${label.toLowerCase()}`,
+        type: "choice" as const,
+        options: LUNCH_OPTIONS,
+        ...(index === LUNCH_SHIFTS.length - 1 ? { hint: "If you saved a work slip that day, it uses that lunch instead." } : {}),
+      })),
     ],
     submit: (values) => {
       const rate = parseMoney(String(values.rate ?? ""));
@@ -134,7 +139,7 @@ export function payForm(today: string, settings: Pick<FinanceSettings, "pay" | "
       if (!isDay(date)) return { error: "Pick a payday." };
       const lag = next ? (isDay(values.to) ? daysBetween(String(values.to), next) : -1) : usualLag(date);
       if (lag < 0 || lag > 31) return { error: "The last day it covers should be in the month before payday." };
-      const saved: Pay = { rate, lag, lunch: Number(values.lunch) || 0, lunchShort: Number(values.lunchShort) || 0, lunchLong: Number(values.lunchLong) || 0, ...(pay?.keep ? { keep: pay.keep } : {}) };
+      const saved: Pay = { rate, lag, lunches: LUNCH_SHIFTS.map((_, index) => Number(values[`lunch${index}`]) || 0), ...(pay?.keep ? { keep: pay.keep } : {}) };
       return { patch: { "settings/pay": saved, ...(payday ? {} : { "settings/payday": { date, repeat: values.repeat } }) } };
     },
     remove: pay && { label: "Remove", confirm: "Remove your pay? Your payday stays.", patch: { "settings/pay": null } },
