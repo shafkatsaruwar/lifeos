@@ -15,7 +15,7 @@ import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
   isRate, monthsOut, owedOn, parseMoney, PLAN_MONTHS, PLAN_REPEATS, planFor, planLine, planProgress, planWords, readPlan, savePlan, startPlan, stopPlan,
-  EXTRA_HOURS, hoursText, paycheck, paycheckText, payForm, payPeriods, payShifts, shiftText, stubForm, taxText,
+  EXTRA_HOURS, hoursText, paycheck, paycheckText, payForm, payPeriods, payShifts, shiftText, stubForm, taxText, WEEK_HOURS, weekOfHours,
   accountForm, addMonths, billForm, BubbleField, categoryForm, clearPending, debtForm, formatMoney, LOG_ANYWAY, notEnough, oneLine, overBudget, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
   overview, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, quietReason, readTap, readTrends, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
   TAP_KINDS, transactionView, treasuryCategories, waitingSlices,
@@ -714,18 +714,33 @@ function PaycheckDialog({ pay, payday, today, calendar, onPay, onStub, onClose }
   const [which, setWhich] = useState(periods[0].payday);
   const [out, setOut] = useState<string[]>([]);
   const [extra, setExtra] = useState(0);
+  const [hours, setHours] = useState("32");
+  const whatIf = which === "if";
+  const guess = weekOfHours(pay, hours || "0");
   const period = periods.find((item) => item.payday === which) ?? periods[0];
   const shifts = payShifts(calendar, period, pay);
-  const check = paycheck(pay, period, shifts.filter((shift) => !out.includes(shift.id)), extra);
+  const check = whatIf && guess ? guess.week : paycheck(pay, period, shifts.filter((shift) => !out.includes(shift.id)), extra);
   return (
-    <Dialog title="You should take home about" onClose={onClose}>
+    <Dialog title={whatIf ? "You'd take home about" : "You should take home about"} onClose={onClose}>
       <div className="fin-tap">
         <div className="fin-choices" role="group" aria-label="Payday">
-          {periods.map((item) => <button key={item.payday} type="button" className="fin-choice" aria-pressed={item.payday === period.payday} onClick={() => { setWhich(item.payday); setExtra(0); }}>{dayLabel(item.payday)}</button>)}
+          {periods.map((item) => <button key={item.payday} type="button" className="fin-choice" aria-pressed={!whatIf && item.payday === period.payday} onClick={() => { setWhich(item.payday); setExtra(0); }}>{dayLabel(item.payday)}</button>)}
+          <button type="button" className="fin-choice" aria-pressed={whatIf} onClick={() => setWhich("if")}>What if</button>
         </div>
         <div className="fin-tap-amount" aria-live="polite" aria-label={`About ${formatMoney(check.net)}`}>{formatMoney(check.net)}</div>
         <p>{paycheckText(pay, check)}</p>
-        <fieldset className="fin-shifts">
+        {whatIf && guess ? (
+          <fieldset className="fin-shifts">
+            <legend>If I worked this much a week</legend>
+            <div>
+              <input className="fin-hours" aria-label="Hours a week" inputMode="decimal" autoComplete="off" maxLength={5} placeholder="0" value={hours} onFocus={(event) => event.target.select()} onChange={(event) => weekOfHours(pay, event.target.value || "0") && setHours(event.target.value)} />
+              <span>hours</span>
+            </div>
+            <div>{WEEK_HOURS.map((item) => <button key={item} type="button" className="fin-choice" aria-label={`${item} hours a week`} aria-pressed={Number(hours) === item} onClick={() => setHours(String(item))}>{item}</button>)}</div>
+            <small>That&apos;s for one week. Every week like that is about {formatMoney(guess.month)} a month. Count paid hours, so leave out lunch.</small>
+          </fieldset>
+        ) : null}
+        {whatIf ? null : <fieldset className="fin-shifts">
           <legend>{dayLabel(period.from)} to {dayLabel(period.to)}</legend>
           {shifts.map((shift) => (
             <label key={shift.id}>
@@ -743,8 +758,8 @@ function PaycheckDialog({ pay, payday, today, calendar, onPay, onStub, onClose }
           <div>
             {EXTRA_HOURS.map((hours) => <button key={hours} type="button" className="fin-quiet" aria-label={`${hours} hours more`} onClick={() => setExtra(extra + hours * 60)}>+{hours} hr</button>)}
           </div>
-        </fieldset>
-        <small>{taxText(pay)} This is an estimate. It isn&apos;t in safe to spend until it lands.</small>
+        </fieldset>}
+        <small>{taxText(pay)} {whatIf ? "Just for looking. Nothing here gets saved." : "This is an estimate. It isn't in safe to spend until it lands."}</small>
         <div className="fin-choices">
           <button type="button" className="fin-quiet" onClick={onStub}>{pay.keep ? "Update from a pay stub" : "Use my last pay stub"}</button>
           <button type="button" className="fin-quiet" onClick={onPay}>Change my pay</button>

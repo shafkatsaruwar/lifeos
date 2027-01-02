@@ -89,13 +89,24 @@ export function paycheck(pay: Pay, period: PayPeriod, shifts: PayShift[], extra 
   const weeks = new Map<number, number>();
   for (const shift of shifts) weeks.set(week(shift.day), (weeks.get(week(shift.day)) ?? 0) + shift.minutes);
   if (extra) weeks.set(week(period.to), (weeks.get(week(period.to)) ?? 0) + extra);
-  const all = [...weeks.values()];
+  return payFor(pay, [...weeks.values()]);
+}
+/** Paid minutes, one number per week. */
+function payFor(pay: Pay, all: number[]): Paycheck {
   const minutes = all.reduce((sum, item) => sum + item, 0);
   const overtime = all.reduce((sum, item) => sum + Math.max(0, item - WEEK_MINUTES), 0);
   const gross = Math.round((pay.rate * (minutes + overtime / 2)) / 60);
   return { minutes, overtime, gross, net: Math.round((gross * (pay.keep ?? USUAL_KEEP)) / 10000) };
 }
 
+/** What working this many paid hours every week would bring in. Null when it isn't a number of hours. */
+export function weekOfHours(pay: Pay, typed: string): { week: Paycheck; month: number } | null {
+  const hours = typed.trim() && /^\d*\.?\d*$/.test(typed.trim()) ? Number(typed) : NaN;
+  if (!(hours >= 0 && hours <= 100)) return null;
+  const week = payFor(pay, [Math.round(hours * 60)]);
+  return { week, month: Math.round((week.net * 52) / 12) };
+}
+export const WEEK_HOURS = [16, 24, 32, 40];
 /** Shift lengths to add in one tap. */
 export const EXTRA_HOURS = [4, 5, 6, 8];
 export const hoursText = (minutes: number) => `${Number((minutes / 60).toFixed(2))} ${minutes === 60 ? "hour" : "hours"}`;
