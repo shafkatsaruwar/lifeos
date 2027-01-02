@@ -1,5 +1,6 @@
 import { isDay } from "./days";
 import { balanceOf, carriedDebt, isOwedKind } from "./engine";
+import { readPay } from "./paycheck";
 import type { Account, Bill, FinanceData, FinanceKind, FinancePatch, Repeat, Transaction } from "./types";
 
 export const emptyFinance = (): FinanceData => ({ accounts: [], transactions: [], bills: [], categories: [], reserves: [], settings: {} });
@@ -18,6 +19,7 @@ export function normalizeFinance(raw: unknown): FinanceData {
       .filter(([, item]) => item && typeof item === "object" && valid(item))
       .map(([id, item]) => ({ ...item, id }) as T);
   const payday = root.settings?.payday;
+  const pay = readPay(root.settings?.pay);
   const lock = root.settings?.lock;
   return {
     accounts: list<Account>("accounts", (item) => Boolean(item.name) && KINDS.includes(item.kind) && isCents(item.balance) && isDay(item.balanceDate) && typeof item.balanceAt === "string"),
@@ -30,6 +32,7 @@ export function normalizeFinance(raw: unknown): FinanceData {
     reserves: list("reserves", (item) => Boolean(item.name) && isCents(item.cents)),
     settings: {
       ...(isDay(payday?.date) && ["weekly", "biweekly", "monthly"].includes(payday.repeat) ? { payday } : {}),
+      ...(pay ? { pay } : {}),
       ...(typeof lock?.salt === "string" && lock.hash && typeof lock.hash === "string" ? { lock: { salt: lock.salt, hash: lock.hash } } : {}),
       ...(root.settings?.treasuryHandled ? { treasuryHandled: true } : {}),
       ...(root.settings?.spendingList === true ? { spendingList: true } : {}),

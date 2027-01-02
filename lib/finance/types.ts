@@ -3,6 +3,8 @@
  * All money is whole cents. All days are local "YYYY-MM-DD" keys.
  */
 
+import type { Pay } from "./paycheck";
+
 export type AccountKind = "checking" | "cash" | "savings" | "business" | "asset" | "credit" | "debt";
 
 export type Account = {
@@ -83,6 +85,8 @@ export type FinanceLock = { salt: string; hash: string };
 export type FinanceSettings = {
   lock?: FinanceLock;
   payday?: { date: string; repeat: Exclude<Repeat, "once" | "yearly"> };
+  /** For working out the next paycheck. See paycheck.ts */
+  pay?: Pay;
   /** Old Treasury categories were brought in, or the offer was turned down. */
   treasuryHandled?: boolean;
   /** Show spending as a list. Bubbles otherwise. */

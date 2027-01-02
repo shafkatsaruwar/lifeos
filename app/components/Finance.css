@@ -232,6 +232,14 @@
 .fin-talk[open] summary svg{transform:rotate(180deg)}
 .fin-quiet-talk{padding:0 18px 18px;display:grid;justify-items:start;gap:12px}
 .fin-quiet-talk p{margin:0;color:var(--muted);line-height:1.5}
+.fin-shifts{border:1px solid var(--line);border-radius:20px;padding:4px 16px 12px;margin:0;min-width:0}
+.fin-shifts legend{padding:0 6px;font-weight:700}
+.fin-shifts label,.fin-shifts>div{display:flex;align-items:center;gap:12px;min-height:54px}
+.fin-shifts label{cursor:pointer}
+.fin-shifts input{width:20px;height:20px;accent-color:var(--accent)}
+.fin-shifts span{flex:1;min-width:0;font-weight:650}
+.fin-shifts small{display:block;font-weight:400;color:var(--muted)}
+.fin-shifts>div .fin-quiet{min-width:44px;min-height:44px;padding:0 11px}
 .fin-plan-says strong{display:block;color:var(--ink);font-size:22px;letter-spacing:-.02em}
 .fin .fin-months{justify-content:center}
 .fin .fin-months input{min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:21px;background:var(--canvas);font-size:16px}
