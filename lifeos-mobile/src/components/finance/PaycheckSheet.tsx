@@ -73,7 +73,7 @@ export function PaycheckSheet({ pay, payday, today, onPay, onStub, onClose }: { 
           <Pressable accessibilityRole="button" onPress={onPay} style={({ pressed }) => [styles.card, styles.link, { opacity: pressed ? 0.6 : 1 }]}>
             <View style={{ flex: 1 }}>
               <Text style={styles.text}>Change my pay</Text>
-              <Text style={styles.small}>Hourly pay, lunch, and the days it covers</Text>
+              <Text style={styles.small}>Hourly pay, lunches, and the days it covers</Text>
             </View>
             <Feather name="chevron-right" size={19} color={GLOW.soft} />
           </Pressable>

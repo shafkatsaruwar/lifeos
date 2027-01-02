@@ -39,6 +39,23 @@ it("counts a shift that's on there twice once, and repeats and late nights right
   expect(payShifts([{ ...shift("2027-01-02", "20:00", ""), end: "2027-01-03T01:00" }], next, pay).map((item) => item.minutes)).toEqual([300]);
 });
 
+it("takes a different lunch for short, regular and long shifts", () => {
+  const varied: Pay = { ...pay, lunchShort: 45, lunch: 30, lunchLong: 60 };
+  const week = [
+    shift("2026-12-27", "10:00", "16:00"), // exactly 6
+    shift("2026-12-28", "10:00", "16:15"),
+    shift("2026-12-29", "10:00", "18:00"), // exactly 8
+    shift("2026-12-30", "10:00", "18:30"),
+    shift("2026-12-31", "10:00", "19:00"), // has a slip
+    shift("2026-12-31", "13:00", "13:45", { id: "l", title: "Lunch", shiftBreak: true }),
+  ];
+  expect(payShifts(week, next, varied).map((item) => item.lunch)).toEqual([45, 30, 30, 60, 45]);
+  expect(payShifts(week, next, pay).map((item) => item.lunch)).toEqual([0, 30, 30, 30, 45]);
+  expect(readPay({ ...varied, lunchLong: 7 })).toEqual({ ...varied, lunchLong: undefined });
+  const form = payForm(today, { payday: weekly, pay: varied });
+  expect(form.submit(form.initial)).toEqual({ patch: { "settings/pay": varied } });
+});
+
 it("does the money", () => {
   const shifts = payShifts([shift("2026-12-28", "10:00", "15:00"), shift("2026-12-29", "10:00", "15:00")], next, pay);
   expect(paycheck(pay, next, shifts)).toEqual({ minutes: 600, overtime: 0, gross: 17500, net: 14700 });
@@ -55,12 +72,12 @@ it("pays time and a half over 40, one week at a time", () => {
 
 it("sets up in a couple of taps, payday included", () => {
   const first = payForm(today, {});
-  expect(first.fields.map((field) => field.key)).toEqual(["rate", "date", "repeat", "lunch"]);
-  expect(first.submit({ ...first.initial, rate: "17.50", date: "2027-01-08" })).toEqual({ patch: { "settings/pay": { rate: 1750, lag: 6, lunch: 30 }, "settings/payday": { date: "2027-01-08", repeat: "weekly" } } });
+  expect(first.fields.map((field) => field.key)).toEqual(["rate", "date", "repeat", "lunchShort", "lunch", "lunchLong"]);
+  expect(first.submit({ ...first.initial, rate: "17.50", date: "2027-01-08" })).toEqual({ patch: { "settings/pay": { rate: 1750, lag: 6, lunch: 30, lunchShort: 0, lunchLong: 30 }, "settings/payday": { date: "2027-01-08", repeat: "weekly" } } });
   expect(first.submit({ ...first.initial, rate: "" })).toHaveProperty("error");
   const form = payForm(today, { payday: weekly, pay: { ...pay, keep: 8000 } });
   expect(form.initial).toMatchObject({ rate: "17.50", to: "2027-01-02" });
-  expect(form.submit({ ...form.initial, to: "2027-01-05" })).toEqual({ patch: { "settings/pay": { rate: 1750, lag: 3, lunch: 30, keep: 8000 } } });
+  expect(form.submit({ ...form.initial, to: "2027-01-05" })).toEqual({ patch: { "settings/pay": { rate: 1750, lag: 3, lunch: 30, lunchShort: 0, lunchLong: 30, keep: 8000 } } });
   expect(form.submit({ ...form.initial, to: "2027-02-05" })).toHaveProperty("error");
 });
 it("learns taxes from a real stub", () => {
