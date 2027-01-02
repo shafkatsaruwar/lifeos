@@ -95,6 +95,8 @@ export function paycheck(pay: Pay, period: PayPeriod, shifts: PayShift[], extra 
   return { minutes, overtime, gross, net: Math.round((gross * (pay.keep ?? USUAL_KEEP)) / 10000) };
 }
 
+/** Shift lengths to add in one tap. */
+export const EXTRA_HOURS = [4, 5, 6, 8];
 export const hoursText = (minutes: number) => `${Number((minutes / 60).toFixed(2))} ${minutes === 60 ? "hour" : "hours"}`;
 export const shiftText = ({ start, end }: PayShift) => `${clock(start)} to ${clock(end)}`;
 function clock(time: string) {

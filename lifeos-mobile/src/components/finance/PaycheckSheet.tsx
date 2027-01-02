@@ -2,7 +2,7 @@ import Feather from "@expo/vector-icons/Feather";
 import { useState } from "react";
 import { ImageBackground, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { formatMoney, hoursText, paycheck, paycheckText, payPeriods, payShifts, shiftText, taxText, type FinanceData, type Pay } from "../../lib/finance";
+import { EXTRA_HOURS, formatMoney, hoursText, paycheck, paycheckText, payPeriods, payShifts, shiftText, taxText, type FinanceData, type Pay } from "../../lib/finance";
 import { useLifeOS } from "../../lib/LifeOSContext";
 import { GLOW_ART } from "../../lib/sceneArt";
 import { useStrip } from "../../lib/useStrip";
@@ -22,9 +22,9 @@ export function PaycheckSheet({ pay, payday, today, onPay, onStub, onClose }: { 
   const period = periods.find((item) => item.payday === which) ?? periods[0];
   const shifts = payShifts(workspace.calendar, period, pay);
   const check = paycheck(pay, period, shifts.filter((shift) => !out.includes(shift.id)), extra);
-  const step = (icon: "minus" | "plus" | "+8 hr", label: string, by: number) => (
+  const step = (icon: "minus" | "plus", label: string, by: number) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={extra + by < 0} onPress={() => setExtra(extra + by)} style={({ pressed }) => [styles.step, { opacity: extra + by < 0 ? 0.35 : pressed ? 0.6 : 1 }]}>
-      {icon === "+8 hr" ? <Text style={styles.text}>{icon}</Text> : <Feather name={icon} size={20} color={GLOW.cream} />}
+      <Feather name={icon} size={20} color={GLOW.cream} />
     </Pressable>
   );
   return (
@@ -56,11 +56,17 @@ export function PaycheckSheet({ pay, payday, today, onPay, onStub, onClose }: { 
               );
             })}
             <Text style={styles.small}>{shifts.length ? "Not working one? Tap it to leave it out." : "No shifts on your calendar for these days. Add your hours here."}</Text>
-            <View style={[styles.row, styles.extra, { gap: 8 }]}>
+            <View style={[styles.row, styles.extra]}>
               <Text style={[styles.text, { flex: 1 }]}>{extra ? `${hoursText(extra)}${shifts.length ? " extra" : ""}` : shifts.length ? "Extra hours" : "Your hours"}</Text>
               {step("minus", "Half an hour less", -30)}
               {step("plus", "Half an hour more", 30)}
-              {step("+8 hr", "8 hours more", 480)}
+            </View>
+            <View style={styles.adds}>
+              {EXTRA_HOURS.map((hours) => (
+                <Pressable key={hours} accessibilityRole="button" accessibilityLabel={`${hours} hours more`} onPress={() => setExtra(extra + hours * 60)} style={({ pressed }) => [styles.step, { flex: 1, opacity: pressed ? 0.6 : 1 }]}>
+                  <Text style={styles.text}>+{hours} hr</Text>
+                </Pressable>
+              ))}
             </View>
           </View>
           <Pressable accessibilityRole="button" onPress={onStub} style={({ pressed }) => [styles.card, styles.link, { opacity: pressed ? 0.6 : 1 }]}>
@@ -97,5 +103,6 @@ const styles = StyleSheet.create({
   link: { flexDirection: "row", alignItems: "center", gap: 12 },
   text: { color: GLOW.cream, fontSize: 16, lineHeight: 22, fontWeight: "700" },
   small: { color: GLOW.text, fontSize: 13, lineHeight: 18 },
-  step: { minWidth: 44, paddingHorizontal: 11, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: GLOW.glass },
+  adds: { flexDirection: "row", gap: 8, marginTop: 8, marginBottom: 4 },
+  step: { minWidth: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: GLOW.glass },
 });

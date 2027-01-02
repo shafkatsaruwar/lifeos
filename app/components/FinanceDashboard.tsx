@@ -15,7 +15,7 @@ import { toDateKey } from "@/lib/dateKey";
 import { getClientDatabase } from "@/lib/firebase";
 import {
   isRate, monthsOut, owedOn, parseMoney, PLAN_MONTHS, PLAN_REPEATS, planFor, planLine, planProgress, planWords, readPlan, savePlan, startPlan, stopPlan,
-  hoursText, paycheck, paycheckText, payForm, payPeriods, payShifts, shiftText, stubForm, taxText,
+  EXTRA_HOURS, hoursText, paycheck, paycheckText, payForm, payPeriods, payShifts, shiftText, stubForm, taxText,
   accountForm, addMonths, billForm, BubbleField, categoryForm, clearPending, debtForm, formatMoney, LOG_ANYWAY, notEnough, oneLine, overBudget, HEALTH_TEXT, hintOf, categoryIcon, dropRecord, importRows, KIND_LABELS, looksFlipped, moneyInput, monthOf, monthStart, newId, nextPayday,
   overview, parseQuick, parseStatement, payBillForm, paydayForm, putRecord, quickExample, quietReason, readTap, readTrends, REPEAT_LABELS, reserveForm, reviewStatement, shownBalance, spendingSlices, spentIn, splitMoney, starterCategories, transactionForm, transactionIcon,
   TAP_KINDS, transactionView, treasuryCategories, waitingSlices,
@@ -739,7 +739,9 @@ function PaycheckDialog({ pay, payday, today, calendar, onPay, onStub, onClose }
             <span>{extra ? `${hoursText(extra)}${shifts.length ? " extra" : ""}` : shifts.length ? "Extra hours" : "Your hours"}</span>
             <button type="button" className="fin-quiet" aria-label="Half an hour less" disabled={!extra} onClick={() => setExtra(extra - 30)}>−</button>
             <button type="button" className="fin-quiet" aria-label="Half an hour more" onClick={() => setExtra(extra + 30)}>+</button>
-            <button type="button" className="fin-quiet" aria-label="8 hours more" onClick={() => setExtra(extra + 480)}>+8 hr</button>
+          </div>
+          <div>
+            {EXTRA_HOURS.map((hours) => <button key={hours} type="button" className="fin-quiet" aria-label={`${hours} hours more`} onClick={() => setExtra(extra + hours * 60)}>+{hours} hr</button>)}
           </div>
         </fieldset>
         <small>{taxText(pay)} This is an estimate. It isn&apos;t in safe to spend until it lands.</small>
